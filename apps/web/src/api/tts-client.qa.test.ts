@@ -34,9 +34,9 @@ function client(response: () => Promise<Response>, token: () => Promise<string |
 describe('T-021 QA supabase ApiClient tts', () => {
   it('(QA-41) (AC-T21-14) tts posts {text} as JSON to <functionsUrl>/tts with a Bearer token and parses the response', async () => {
     const { c, fetchImpl } = client(() => Promise.resolve(json(200, OK_BODY)));
-    const r = await c.tts?.('hi');
-    expect(r?.ok).toBe(true);
-    expect(r?.ok === true ? r.value : null).toEqual(OK_BODY);
+    const r = await c.tts('hi');
+    expect(r.ok).toBe(true);
+    expect(r.ok ? r.value : null).toEqual(OK_BODY);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [input, init] = fetchImpl.mock.calls[0] ?? [];
     expect(input).toBe('https://qa-project.supabase.co/functions/v1/api/tts');
@@ -47,22 +47,22 @@ describe('T-021 QA supabase ApiClient tts', () => {
   });
 
   it('(QA-42) (AC-T21-14) server error bodies become AppErrors; non-JSON, bad shapes, a throwing fetch and a throwing token source are internal, never thrown', async () => {
-    const rate = await client(() => Promise.resolve(json(429, { error: { kind: 'rate_limited', message: 'slow', retryable: true, provider: 'azure-speech', capability: 'tts', retryAfterSec: 5 } }))).c.tts?.('hi');
-    expect(rate?.ok === false ? rate.error : null).toMatchObject({ kind: 'rate_limited', retryAfterSec: 5 });
-    const unauth = await client(() => Promise.resolve(json(401, { error: { kind: 'unauthenticated', message: 'no', retryable: false } }))).c.tts?.('hi');
-    expect(unauth?.ok === false ? unauth.error.kind : null).toBe('unauthenticated');
+    const rate = await client(() => Promise.resolve(json(429, { error: { kind: 'rate_limited', message: 'slow', retryable: true, provider: 'azure-speech', capability: 'tts', retryAfterSec: 5 } }))).c.tts('hi');
+    expect(!rate.ok ? rate.error : null).toMatchObject({ kind: 'rate_limited', retryAfterSec: 5 });
+    const unauth = await client(() => Promise.resolve(json(401, { error: { kind: 'unauthenticated', message: 'no', retryable: false } }))).c.tts('hi');
+    expect(!unauth.ok ? unauth.error.kind : null).toBe('unauthenticated');
     for (const response of [
       () => Promise.resolve(new Response('<html>bad gateway</html>', { status: 502 })),
       () => Promise.resolve(json(200, { audioUrl: 'not a url' })),
       () => Promise.resolve(json(500, { nope: true })),
       () => Promise.reject(new Error('offline')),
     ]) {
-      const r = await client(response).c.tts?.('hi');
-      expect(r?.ok === false ? r.error.kind : null).toBe('internal');
+      const r = await client(response).c.tts('hi');
+      expect(!r.ok ? r.error.kind : null).toBe('internal');
     }
     const { c, fetchImpl } = client(() => Promise.resolve(json(200, OK_BODY)), () => Promise.reject(new Error('session store broken')));
-    const t = await c.tts?.('hi');
-    expect(t?.ok).toBe(false);
+    const t = await c.tts('hi');
+    expect(t.ok).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -70,15 +70,15 @@ describe('T-021 QA supabase ApiClient tts', () => {
     const createSignedUrl = vi.fn(() => Promise.resolve({ data: { signedUrl: 'https://qa.example/s?token=t' }, error: null }));
     const fetchImpl = vi.fn<typeof fetch>();
     const c = createSupabaseApiClient(auth(), { fetch: fetchImpl, getAccessToken: () => Promise.resolve(null) }, { ttsBucket: { createSignedUrl } });
-    const r = await c.ttsSignedUrl?.(PATH);
+    const r = await c.ttsSignedUrl(PATH);
     expect(r).toEqual({ ok: true, value: 'https://qa.example/s?token=t' });
     expect(createSignedUrl).toHaveBeenCalledWith(PATH, 3600);
     expect(fetchImpl).not.toHaveBeenCalled();
     const bad = createSupabaseApiClient(auth(), { fetch: fetchImpl, getAccessToken: () => Promise.resolve(null) }, {
       ttsBucket: { createSignedUrl: () => Promise.resolve({ data: null, error: { message: 'denied' } }) },
     });
-    const e = await bad.ttsSignedUrl?.(PATH);
-    expect(e?.ok === false ? e.error : null).toMatchObject({ kind: 'storage_failed', op: 'sign' });
+    const e = await bad.ttsSignedUrl(PATH);
+    expect(!e.ok ? e.error : null).toMatchObject({ kind: 'storage_failed', op: 'sign' });
   });
 
   it('(QA-44) (AC-T21-12) the mock client never fetches and returns /mock/tts.wav for both methods; the resolver maps them', async () => {
