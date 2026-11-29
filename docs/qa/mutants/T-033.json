@@ -1,0 +1,435 @@
+{
+  "task": "T-033",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "if (reviewedIds.has(id)) continue;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "if (mode === 'postpone') {\n      log(`noon: skip ${id} (postpone)`);\n      continue;\n    }\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "log(`noon: skip ${id} (postpone)`)",
+      "after": "log(`noon: skip ${id} (postpone) ${card.chunk}`)",
+      "expectFail": [
+        "(AC-T33-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "const newCards = cards.filter((card) => card.schedule.dueDate === null).length;",
+      "after": "const newCards = cards.filter((card) => card.schedule.dueDate !== null).length;",
+      "expectFail": [
+        "(AC-T33-8)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "placed.length === blocks.length && placed.every((text, i) => text === blocks[i])",
+      "after": "placed.length === blocks.length",
+      "expectFail": [
+        "(AC-T33-4)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/features/noon/session.ts",
+      "before": "crypto.getRandomValues(buffer);",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-2)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "const FULL_DAY = 25;",
+      "after": "const FULL_DAY = 24;",
+      "expectFail": [
+        "(AC-T33-8)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "const DESKTOP_QUERY = '(min-width: 900px)';",
+      "after": "const DESKTOP_QUERY = '(min-width: 800px)';",
+      "expectFail": [
+        "(AC-T33-10)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "mode: view.mode === 'B' ? 'B' : 'A'",
+      "after": "mode: 'A'",
+      "expectFail": [
+        "(AC-T33-5)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "result.ok || result.error.kind === 'conflict'",
+      "after": "result.ok",
+      "expectFail": [
+        "(AC-T33-6)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "await sendCheckin('opened', 'slot');\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-7)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "if (views.length === 0) await sendCheckin('completed', 'cards');\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-7)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "if (pos + 1 >= views.length) void sendCheckin('completed', 'cards');\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-7)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "{seedRemaining === null ? null : <li>種子庫剩餘 {seedRemaining} 條</li>}",
+      "after": "{<li>種子庫剩餘 {seedRemaining} 條</li>}",
+      "expectFail": [
+        "(AC-T33-8)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "今天只有 {total} 張",
+      "after": "今天有 {total} 張",
+      "expectFail": [
+        "(AC-T33-8)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "中午｜複習 ${String(shown)}／${String(total)}",
+      "after": "中午｜複習 ${String(total)}",
+      "expectFail": [
+        "(AC-T33-8)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "apps/web/src/features/noon/ChoiceQuestion.tsx",
+      "before": "sampleWithSeed([...(item.distractors ?? []), card.chunk], 4, seed)",
+      "after": "sampleWithSeed([...(item.distractors ?? []), card.chunk], 3, seed)",
+      "expectFail": [
+        "(AC-T33-2)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "apps/web/src/features/noon/ChoiceQuestion.tsx",
+      "before": "{picked === null ? null : <RatingBar card={card} rate={rate} />}",
+      "after": "<RatingBar card={card} rate={rate} />",
+      "expectFail": [
+        "(AC-T33-2)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "apps/web/src/features/noon/ChoiceQuestion.tsx",
+      "before": "{correct ? '答對' : `答錯，答案是 ${card.chunk}`}",
+      "after": "{correct ? '正確' : `不對，答案是 ${card.chunk}`}",
+      "expectFail": [
+        "(AC-T33-2)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "apps/web/src/features/noon/ChoiceQuestion.tsx",
+      "before": "role=\"status\"",
+      "after": "role=\"note\"",
+      "expectFail": [
+        "(AC-T33-11)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "apps/web/src/features/noon/OrderQuestion.tsx",
+      "before": "disabled={missing > 0}",
+      "after": "disabled={false}",
+      "expectFail": [
+        "(AC-T33-4)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "apps/web/src/features/noon/OrderQuestion.tsx",
+      "before": "{missing > 0 ? `還差 ${String(missing)} 個語塊` : '檢查答案'}",
+      "after": "'檢查答案'",
+      "expectFail": [
+        "(AC-T33-4)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "apps/web/src/features/noon/OrderQuestion.tsx",
+      "before": "isOrderCorrect(placed.map(textOf), blocks)",
+      "after": "true",
+      "expectFail": [
+        "(AC-T33-4)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "apps/web/src/features/noon/OrderQuestion.tsx",
+      "before": "if (!checked) setPlaced(placed.filter((p) => p !== id));",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-4)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "apps/web/src/features/noon/OrderQuestion.tsx",
+      "before": "role=\"status\"",
+      "after": "role=\"note\"",
+      "expectFail": [
+        "(AC-T33-11)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "apps/web/src/features/noon/RecallQuestion.tsx",
+      "before": "setRevealed(true);",
+      "after": "setRevealed(false);",
+      "expectFail": [
+        "(AC-T33-3)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "apps/web/src/features/noon/RecallQuestion.tsx",
+      "before": "{prompt.kind === 'meaning' || card.meaningZh === null ? null : <p>{card.meaningZh}</p>}",
+      "after": "{<p>{card.meaningZh}</p>}",
+      "expectFail": [
+        "(AC-T33-3)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "apps/web/src/features/noon/RecallQuestion.tsx",
+      "before": "{prompt.text}",
+      "after": "{card.chunk}",
+      "expectFail": [
+        "(AC-T33-3)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "apps/web/src/features/noon/RecallQuestion.tsx",
+      "before": "role=\"status\"",
+      "after": "role=\"note\"",
+      "expectFail": [
+        "(AC-T33-11)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "apps/web/src/features/noon/RecallQuestion.tsx",
+      "before": "{revealed ? (\n        <RatingBar card={card} rate={rate} />\n      ) : (",
+      "after": "{true ? (\n        <RatingBar card={card} rate={rate} />\n      ) : (",
+      "expectFail": [
+        "(AC-T33-3)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "apps/web/src/features/noon/parts.tsx",
+      "before": "export const NO_MIC_TEXT = '不用出聲・不需要麥克風';",
+      "after": "export const NO_MIC_TEXT = '不用出聲';",
+      "expectFail": [
+        "(AC-T33-9)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "apps/web/src/features/noon/parts.tsx",
+      "before": "const outcome = applyReview(card.schedule, rating, rate.today, rate.srs);",
+      "after": "const outcome = applyReview(card.schedule, 'fast', rate.today, rate.srs);",
+      "expectFail": [
+        "(AC-T33-5)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "apps/web/src/features/noon/parts.tsx",
+      "before": "return days === 1 ? '明天' : `${String(days)} 天後`;",
+      "after": "return `${String(days)} 天後`;",
+      "expectFail": [
+        "(AC-T33-5)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "apps/web/src/features/noon/Noon.module.css",
+      "before": "@media (min-width: 900px)",
+      "after": "@media (min-width: 800px)",
+      "expectFail": [
+        "(AC-T33-10)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "apps/web/src/features/noon/Noon.module.css",
+      "before": "grid-template-columns: minmax(0, 1fr) var(--space-rail);",
+      "after": "grid-template-columns: minmax(0, 1fr) 240px;",
+      "expectFail": [
+        "(AC-T33-10)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "apps/web/src/features/noon/Noon.module.css",
+      "before": "@media (prefers-reduced-motion: no-preference)",
+      "after": "@media (prefers-reduced-motion: reduce)",
+      "expectFail": [
+        "(AC-T33-11)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "apps/web/src/features/noon/Noon.module.css",
+      "before": "  .actionbar {\n    position: static;",
+      "after": "  .actionbar {\n    position: fixed;",
+      "expectFail": [
+        "(AC-T33-10)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "return new URLSearchParams(search).get('noon') === 'short' ? 18 : 25;",
+      "after": "return new URLSearchParams(search).get('noon') === 'short' ? 20 : 25;",
+      "expectFail": [
+        "(AC-T33-12)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "if (scenario === 'empty') return 0;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-12)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "window.sessionStorage.setItem(key, JSON.stringify([...ids]));",
+      "after": "",
+      "expectFail": [
+        "(AC-T33-6)",
+        "(AC-T33-12)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const json = await postApi('/reviews', req);",
+      "after": "const json = await postApi('/review', req);",
+      "expectFail": [
+        "(AC-T33-13)",
+        "(AC-T33-5)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "return { kind: body.kind, entity: 'card', message: body.message };",
+      "after": "return { kind: body.kind, entity: 'plan', message: body.message };",
+      "expectFail": [
+        "(AC-T33-6)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const json = await postApi('/checkins', e);",
+      "after": "const json = await postApi('/checkin', e);",
+      "expectFail": [
+        "(AC-T33-7)",
+        "(AC-T33-13)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const rows = await getRows(`/card_review?select=card_id&review_date=eq.${planDate}`);",
+      "after": "const rows = await getRows(`/card_review?select=card_id`);",
+      "expectFail": [
+        "(AC-T33-6)",
+        "(AC-T33-13)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "apps/web/src/App.tsx",
+      "before": "path=\"/noon\"",
+      "after": "path=\"/midday\"",
+      "expectFail": [
+        "(AC-T33-7)",
+        "(QA-18)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "apps/web/src/api/test/fakes.ts",
+      "before": "review: () => notStubbed('review'),",
+      "after": "review: () => notStubbed('rate'),",
+      "expectFail": [
+        "(AC-T33-13)",
+        "(AC-T33-12)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "apps/web/src/api/test/fakes.ts",
+      "before": "checkin: () => notStubbed('checkin'),",
+      "after": "checkin: () => notStubbed('punch'),",
+      "expectFail": [
+        "(AC-T33-13)",
+        "(AC-T33-12)"
+      ]
+    }
+  ]
+}
