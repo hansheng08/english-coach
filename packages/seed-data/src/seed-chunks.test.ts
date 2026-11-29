@@ -487,7 +487,7 @@ describe('T-050 real seed data', () => {
   it('(AC-T50-9) (TC-14) every existing batch has its fixed migration file name', () => {
     const { migrations, batches } = realBatches();
     const names = [...migrations.keys()].sort();
-    expect(names).toEqual(batches.map((b) => `2026112900020${String(b.batch)}_t050_seed_chunk_batch_${String(b.batch)}.sql`));
+    expect(names).toEqual(batches.map((b) => `2026112901000${String(b.batch)}_t050_seed_chunk_batch_${String(b.batch)}.sql`));
   });
 });
 
