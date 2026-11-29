@@ -1,4 +1,4 @@
-import { UserIdSchema } from '@english-coach/contracts';
+import { NtdSchema, UserIdSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
@@ -48,7 +48,7 @@ describe('mock api', () => {
     const first = await client.getSettings();
     expect(first.ok && first.value.settings.llm.model).toBe('gemini-3.5-flash-lite');
     expect(first.ok && first.value.paidUsageThisMonthNtd).toBe(42);
-    const saved = await client.saveSettings({ llm: { model: 'gemini-3.8-flash' }, paid: { consent: true, monthly_cap_ntd: 300 } });
+    const saved = await client.saveSettings({ llm: { model: 'gemini-3.8-flash' }, paid: { consent: true, monthly_cap_ntd: NtdSchema.parse(300) } });
     expect(saved.ok && [saved.value.settings.llm.provider, saved.value.settings.llm.model, saved.value.settings.monthly_paid_cap_ntd]).toEqual(['gemini', 'gemini-3.8-flash', 300]);
     const bad = await client.saveSettings({ srs: { step_days: [3, 2, 14], after_last_days: 14, forgot_days: 1 } });
     expect(!bad.ok && bad.error.kind === 'validation' && bad.error.issues[0]?.path).toBe('srs.step_days.1');

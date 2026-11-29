@@ -1,6 +1,7 @@
 import {
   ApiErrorBodySchema,
   err,
+  NtdSchema,
   ok,
   StoragePathSchema,
   TtsResponseSchema,
@@ -13,7 +14,8 @@ import { expectErr } from '@english-coach/contracts/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { TokenClaims } from '../_shared/db/auth.ts';
 import type { ProviderCallRecord } from '../_shared/db/provider-call.ts';
-import { makeTestTtsStore } from '../_shared/db/test/fakes.ts';
+import type { SettingsStore } from '../_shared/db/settings-store.ts';
+import { makeTestSettingsStore, makeTestTtsStore } from '../_shared/db/test/fakes.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import { createRegistry } from '../_shared/providers/registry.ts';
 import { ttsObjectPath } from '../_shared/tts/cache.ts';
@@ -232,6 +234,55 @@ describe('POST /tts provider_call (AC-T21-15)', () => {
     expect(res.status).toBe(200);
     expect(h.upload).toHaveBeenCalledTimes(1);
     expect(h.logs).toEqual(['tts recordCall kind=db_failed']);
+  });
+});
+
+describe('POST /tts usage wiring (AC-T20-6)', () => {
+  const wired = (paidUsage: () => ReturnType<SettingsStore['paidUsageThisMonthNtd']>) => {
+    const synthesize = vi.fn<TtsProvider['synthesize']>(() => Promise.resolve(ok(AUDIO)));
+    const fake: TtsProvider = { id: 'azure-speech', capability: 'tts', tier: 'free', displayName: 'Fake', synthesize };
+    const providers = createRegistry({ providers: [fake], env: () => undefined });
+    const resolve = vi.spyOn(providers, 'resolve');
+    const store = makeTestTtsStore({
+      readVoice: () => Promise.resolve(ok(AVA)),
+      find: () => Promise.resolve(ok(null)),
+      upload: () => Promise.resolve(ok(null)),
+      signedUrl: () => Promise.resolve(ok(SIGNED)),
+      recordCall: () => Promise.resolve(ok(null)),
+    });
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            providers,
+            ttsStore: () => store,
+            settingsStore: () => makeTestSettingsStore({ paidUsageThisMonthNtd: paidUsage }),
+          }),
+        ),
+      }),
+    );
+    const post = () =>
+      handle(new Request('https://example.test/functions/v1/api/tts', { method: 'POST', headers: bearer, body: JSON.stringify({ text: 'hi' }) }));
+    return { post, resolve, synthesize };
+  };
+
+  it('(AC-T20-6) (TC-10) passes the monthly paid usage (120) to resolve as the third argument on a cache miss', async () => {
+    const w = wired(() => Promise.resolve(ok(NtdSchema.parse(120))));
+    const res = await w.post();
+    expect(res.status).toBe(200);
+    expect(w.resolve).toHaveBeenCalledTimes(1);
+    expect(w.resolve.mock.calls[0]?.[0]).toBe('tts');
+    expect(w.resolve.mock.calls[0]?.[2]).toBe(120);
+  });
+
+  it('(AC-T20-6) (TC-10) a failing usage query is its error status; resolve and synthesize are never called', async () => {
+    const w = wired(() => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })));
+    const res = await w.post();
+    expect(res.status).toBe(500);
+    expect((await errorOf(res)).kind).toBe('db_failed');
+    expect(w.resolve).not.toHaveBeenCalled();
+    expect(w.synthesize).not.toHaveBeenCalled();
   });
 });
 
