@@ -47,6 +47,8 @@ const readyPlan = (planDate: PlanDate): DailyPlan => ({
   cardIds: [],
   tonightQuestion: null,
   seedRemaining: null,
+  meta: null,
+  fallbackReason: null,
 });
 
 function setup(

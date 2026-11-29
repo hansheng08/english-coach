@@ -189,6 +189,49 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
     for (const call of calls) expect(scopedToUser(call), call.table).toBe(true);
   });
 
+  it('(AC-T56-4) (TC-6) a ready row reads provider_meta and fallback_reason as camelCase meta and fallbackReason; null stays null', async () => {
+    const readyRow = (extra: Record<string, unknown>): Record<string, unknown> => ({
+      plan_date: '2026-11-28',
+      planned_category: 'ai',
+      actual_category: 'ai',
+      category_skipped: [],
+      article_id: '33333333-3333-4333-8333-333333333333',
+      is_fallback_article: true,
+      shadow_items: [],
+      noon_items: [],
+      card_ids: [],
+      tonight_question_id: null,
+      status: 'ready',
+      failure: null,
+      claimed_at: CLAIMED_AT,
+      seed_remaining: null,
+      ...extra,
+    });
+    const readWith = async (extra: Record<string, unknown>) => {
+      const respond = (call: Call): DbResponse<unknown> => {
+        if (call.table === 'daily_plan') return { data: readyRow(extra), error: null };
+        if (call.table === 'news_article') {
+          return { data: { id: '33333333-3333-4333-8333-333333333333', source_id: 'src', title: 'T', original_url: 'https://example.invalid/a', rewritten_text: 'x', sentences: ['x'], chunks: [] }, error: null };
+        }
+        return { data: { id: 'src', name: 'Source' }, error: null };
+      };
+      const stored = expectOk(await planStoreFrom(recording(respond).client, USER).readPlan(PLAN_DATE));
+      return stored?.plan.status === 'ready' ? stored.plan : null;
+    };
+
+    const nulls = await readWith({ provider_meta: null, fallback_reason: null });
+    expect(nulls?.meta).toBeNull();
+    expect(nulls?.fallbackReason).toBeNull();
+
+    const reason = { step: 'rewrite', error: { kind: 'unavailable', message: 'down', retryable: true }, timeout_sec: null, failed_at: CLAIMED_AT };
+    const filled = await readWith({
+      provider_meta: { llm_provider: 'gemini', llm_model: 'gemini-3.5-flash-lite', tts_provider: null, tts_voice: null },
+      fallback_reason: reason,
+    });
+    expect(filled?.meta).toEqual({ llmProvider: 'gemini', llmModel: 'gemini-3.5-flash-lite', ttsProvider: null, ttsVoice: null });
+    expect(filled?.fallbackReason).toEqual(reason);
+  });
+
   it('(AC-T25-17) (TC-27) readRewriteSource: Taipei previous day, kind first, diagnosis not null, newest one row', async () => {
     const { client, calls } = recording(() => ({ data: { diagnosis: { senior: [] }, upgrade_chunks: [] }, error: null }));
     const r = expectOk(await planStoreFrom(client, USER).readRewriteSource(PLAN_DATE));
