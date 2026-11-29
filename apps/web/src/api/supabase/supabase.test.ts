@@ -1,4 +1,6 @@
+import { CardIdSchema, PlanDateSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { makeTestApiClient } from '../test/fakes';
 import { createSupabaseApiClient } from './index';
 import type { AuthLike } from './index';
 
@@ -59,5 +61,135 @@ describe('supabase api client', () => {
     const failed = await createSupabaseApiClient(fakeAuth({ signOut: vi.fn(() => Promise.resolve({ error: { message: 'x' } })) })).signOut();
     expect(ok.ok).toBe(true);
     expect(!failed.ok && failed.error.kind).toBe('internal');
+  });
+});
+
+const CARD_ID = '00000000-0000-4000-8000-000000000001';
+const TODAY = '2026-11-29';
+const FUNCTIONS = 'https://f.example/functions/v1/api';
+const REST = 'https://f.example/rest/v1';
+
+const cardRow = {
+  id: CARD_ID,
+  user_id: USER_ID,
+  chunk: 'wrap up',
+  meaning_zh: '收尾',
+  example_en: 'We wrap up at noon.',
+  synonyms: [],
+  source_sentence: null,
+  source_type: 'seed',
+  state: 'learning',
+  correct_count: 1,
+  interval_step: 0,
+  due_date: TODAY,
+  priority_new: false,
+  seed_chunk_id: null,
+  tts_path: null,
+  generated_by: null,
+  created_at: '2026-11-01T00:00:00.123456+00:00',
+  mastered_at: null,
+};
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+function noonClient(respond: (url: string) => Response, token: string | null = 'fake-token') {
+  const fetchFake = vi.fn<typeof globalThis.fetch>((input) =>
+    Promise.resolve(respond(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)),
+  );
+  const getAccessToken = vi.fn(() => Promise.resolve(token));
+  const client = createSupabaseApiClient(fakeAuth(), { fetch: fetchFake, getAccessToken }, { functionsUrl: FUNCTIONS, restUrl: REST, publishableKey: 'pk-fake' });
+  return { client, fetchFake, getAccessToken };
+}
+
+describe('supabase api client: noon methods', () => {
+  it('(AC-T33-13) (TC-16) review uses only the injected fetch and token, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const card = {
+      id: CARD_ID,
+      chunk: 'wrap up',
+      meaningZh: null,
+      exampleEn: null,
+      synonyms: [],
+      sourceSentence: null,
+      sourceType: 'seed',
+      schedule: { state: 'reviewing', correctCount: 2, intervalStep: 1, dueDate: TODAY },
+      priorityNew: false,
+      ttsPath: null,
+      generatedBy: null,
+      createdAt: '2026-11-01T00:00:00+08:00',
+      masteredAt: null,
+    };
+    const { client, fetchFake } = noonClient(() => json(200, card));
+    const r = await client.review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
+    expect(r?.ok && r.value.schedule.state).toBe('reviewing');
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/reviews`);
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer fake-token', apikey: 'pk-fake' });
+    expect(JSON.parse(typeof init?.body === 'string' ? init.body : '')).toEqual({ cardId: CARD_ID, mode: 'A', rating: 'fast' });
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T33-13) (TC-16) no token → unauthenticated without any request; the unstubbed factory method returns internal "not stubbed:"', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, {}), null);
+    const r = await client.planToday?.();
+    expect(r && !r.ok && r.error.kind).toBe('unauthenticated');
+    expect(fetchFake).not.toHaveBeenCalled();
+    const stub = await makeTestApiClient().review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
+    expect(stub && !stub.ok && stub.error.kind).toBe('internal');
+    expect(stub && !stub.ok && stub.error.message).toContain('not stubbed:');
+  });
+
+  it('(AC-T33-6) a 409 from /reviews becomes a conflict error; other error bodies keep their kind', async () => {
+    const conflict = noonClient(() => json(409, { error: { kind: 'conflict', message: 'x', retryable: false } }));
+    const a = await conflict.client.review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'B', rating: 'forgot' });
+    expect(a && !a.ok && a.error).toMatchObject({ kind: 'conflict', entity: 'card' });
+    const down = noonClient(() => json(500, { error: { kind: 'db_failed', message: 'x', retryable: true } }));
+    const b = await down.client.checkin?.({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'slot', status: 'opened' });
+    expect(b && !b.ok && b.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T33-7) checkin treats 204 as success and posts the event', async () => {
+    const { client, fetchFake } = noonClient(() => new Response(null, { status: 204 }));
+    const r = await client.checkin?.({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'cards', status: 'completed' });
+    expect(r).toEqual({ ok: true, value: null });
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/checkins`);
+  });
+
+  it('(AC-T33-1) planToday parses a DailyPlan; an unexpected shape is internal', async () => {
+    const pending = noonClient(() => json(200, { status: 'pending', planDate: TODAY }));
+    expect(await pending.client.planToday?.()).toEqual({ ok: true, value: { status: 'pending', planDate: TODAY } });
+    const bad = noonClient(() => json(200, { status: 'nope' }));
+    const r = await bad.client.planToday?.();
+    expect(r && !r.ok && r.error.kind).toBe('internal');
+  });
+
+  it('(AC-T33-1) listCards reads the card table with the ids and maps the row to a Card; no ids means no request', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, [cardRow]));
+    const r = await client.listCards?.([CardIdSchema.parse(CARD_ID)]);
+    expect(r?.ok && r.value[0]).toMatchObject({ id: CARD_ID, chunk: 'wrap up', meaningZh: '收尾', schedule: { state: 'learning', correctCount: 1, intervalStep: 0, dueDate: TODAY } });
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${REST}/card?select=*&id=in.(${CARD_ID})`);
+    expect(fetchFake.mock.calls[0]?.[1]?.method).toBe('GET');
+    fetchFake.mockClear();
+    expect(await client.listCards?.([])).toEqual({ ok: true, value: [] });
+    expect(fetchFake).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T33-6) listReviewedCardIds filters by review_date and returns the card ids', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, [{ card_id: CARD_ID }]));
+    const r = await client.listReviewedCardIds?.(PlanDateSchema.parse(TODAY));
+    expect(r).toEqual({ ok: true, value: [CARD_ID] });
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${REST}/card_review?select=card_id&review_date=eq.${TODAY}`);
+  });
+
+  it('(AC-T33-5) getSrsSettings uses profile.settings.srs, and the schema defaults when it is missing', async () => {
+    const custom = noonClient(() => json(200, [{ settings: { srs: { step_days: [2, 5, 10], after_last_days: 10, forgot_days: 1 } } }]));
+    const a = await custom.client.getSrsSettings?.();
+    expect(a?.ok && a.value.step_days).toEqual([2, 5, 10]);
+    const missing = noonClient(() => json(200, []));
+    const b = await missing.client.getSrsSettings?.();
+    expect(b?.ok && b.value).toEqual({ step_days: [3, 7, 14], after_last_days: 14, forgot_days: 1 });
   });
 });

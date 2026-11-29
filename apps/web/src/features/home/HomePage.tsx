@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { AccountMenu } from '../../ui/AccountMenu';
 import styles from './HomePage.module.css';
 
@@ -12,6 +13,7 @@ export function HomePage() {
       <main className={styles['main']}>
         <h1 className={styles['title']}>今天</h1>
         <p className={styles['hint']}>今日任務會顯示在這裡。</p>
+        <Link to="/noon">中午複習</Link>
       </main>
     </div>
   );
