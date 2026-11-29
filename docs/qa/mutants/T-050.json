@@ -1033,11 +1033,12 @@
     },
     {
       "id": "M106",
-      "file": "supabase/migrations/20261129000201_t050_seed_chunk_batch_1.sql",
+      "file": "supabase/migrations/20261129010001_t050_seed_chunk_batch_1.sql",
       "before": "'負責某件事'",
       "after": "'負責某個事'",
       "expectFail": [
-        "(TC-11)"
+        "(TC-11)",
+        "(TC-17)"
       ]
     },
     {
