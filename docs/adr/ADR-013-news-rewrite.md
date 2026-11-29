@@ -90,3 +90,9 @@ TechLead 寫 T-023 之前提出 5 題（Q1～Q5）。這些問題都和兩段已
   - ADR-008 修訂 6（第 20 條）。
   - ARCHITECTURE §3.1、§4（`news_article` 列）、§6 第 6、7 點、§10、§11.1.1 第 1 點、新增 §11.3。
   - CLAUDE.md §4、§5。
+
+## 修訂 1（ARCHITECTURE v1.20；PM 裁定與 TechLead 意見）：決定 6 的例外與說明原因
+- **`paid_not_allowed` 不退回舊文章**：使用者未同意付費、或本月付費上限已用完時（ADR-003、AC-25），`registry.resolve` 回 `paid_not_allowed`。這是使用者的選擇與額度造成的，不是供應商暫時出錯，退回舊文章會把原因藏起來。所以認領成功的那一方直接把計畫寫成 `failed`（`failure.step = 'rewrite'`、`failure.error.kind = 'paid_not_allowed'`），HTTP 200，不呼叫 LLM、不抓新聞。已 `ready` 的計畫不受影響（ARCHITECTURE §4.13.4）。
+- **其他供應商錯誤仍照決定 6 退回舊文章，但要說明原因**（PM 裁定，AC-25）：`ready` 的計畫帶 `fallback_reason`（`PlanFailureSchema` 的形狀），晨間頁多一行說明今天的文章是舊的以及為什麼。以前是悄悄退回，使用者看不到原因。因「三類都沒有新文章」而用舊文章不是供應商錯誤，不記 `fallback_reason`。
+- 決定 6 其餘文字不變（`judge` 與 `rewriteArticle` 的錯誤處理、不換下一個類別）。
+- 對其他文件：ARCHITECTURE §4.8.5、§4.13.1～§4.13.4、§5.9.2、§11.2、§11.3.5。
