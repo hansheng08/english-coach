@@ -8,6 +8,7 @@ import { setSystemDark } from '../test/setup'; // 同時註冊 afterEach(cleanup
 import { App } from './App';
 import { ApiProvider } from './api';
 import { createMockApi } from './api/mock';
+import { makeTestApiClient } from './api/test/fakes';
 
 const USER = UserIdSchema.safeParse('3f2c1a90-6b7d-4e58-8a14-9c0d5e7b2f61');
 
@@ -16,7 +17,7 @@ function statefulClient(initial: AuthSession | null, signInResult: 'ok' | 'bad')
   const fallback: AuthSession | null = USER.success ? { userId: USER.data, email: 'a@example.com' } : null;
   return {
     preview: null,
-    client: {
+    client: makeTestApiClient({
       getSession: () => Promise.resolve(ok(session)),
       signInWithPassword: () => {
         if (signInResult === 'bad' || fallback === null) return Promise.resolve(err({ kind: 'unauthenticated', message: 'invalid credentials' }));
@@ -24,7 +25,7 @@ function statefulClient(initial: AuthSession | null, signInResult: 'ok' | 'bad')
         return Promise.resolve(ok(fallback));
       },
       signOut: () => Promise.resolve(ok(undefined)),
-    },
+    }),
   };
 }
 
@@ -111,11 +112,11 @@ describe('login page', () => {
   it('(AC-T18-9) (TC-15) a service error shows the form alert and keeps the input', async () => {
     const runtime: ApiRuntime = {
       preview: null,
-      client: {
+      client: makeTestApiClient({
         getSession: () => Promise.resolve(ok(null)),
         signInWithPassword: () => Promise.resolve(err({ kind: 'internal', message: 'down' })),
         signOut: () => Promise.resolve(ok(undefined)),
-      },
+      }),
     };
     renderAt(runtime, '/login');
     fillAndSubmit('a@example.com', 'secret');

@@ -132,6 +132,16 @@
   line-height: var(--font-leading-body);
 }
 
+.link {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-tap-min);
+  margin-top: var(--space-2);
+  color: var(--color-gold-text);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+}
+
 @media (min-width: 900px) {
   .scrim {
     background: transparent;

@@ -1,7 +1,8 @@
-import { DailyPlanSchema, httpStatusOf, map, NtdSchema, toApiErrorBody, type AppError } from '@english-coach/contracts';
+import { DailyPlanSchema, httpStatusOf, map, toApiErrorBody, type AppError } from '@english-coach/contracts';
 import { toTaipeiPlanDate } from '@english-coach/domain';
 import type { AuthContext } from '../_shared/db/auth.ts';
 import type { PlanStore } from '../_shared/db/plan-store.ts';
+import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
 import { preparePlan } from '../_shared/plan/prepare.ts';
 import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';
@@ -10,6 +11,7 @@ import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.t
 type PlanRouteDeps = {
   readonly now: () => Date;
   readonly planStore: (ctx: AuthContext) => PlanStore;
+  readonly settingsStore: (ctx: AuthContext) => SettingsStore;
   readonly providers: Registry;
   readonly fetch: FetchLike;
 };
@@ -29,9 +31,10 @@ export const postPlanToday: PlanRoute = async (_req, ctx, deps) => {
   const today = toTaipeiPlanDate(deps.now());
   if (!today.ok) return failure({ kind: 'internal', message: 'cannot compute today' });
 
-  // 免費供應商不看用量。T-020 的 sumPaidUsageThisMonthNtd 還不在 main：暫傳 0（ARCHITECTURE §4.19 對 T-021 的同一做法），
-  // 由 T-020 的用量接線換成函式（ADR-019 決定 4）；這是本檔唯一的呼叫點。
-  const llm = map(deps.providers.resolve('llm', DEFAULT_SETTINGS, NtdSchema.parse(0)), (provider) => ({
+  // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
+  const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(deps.now());
+  if (!used.ok) return failure(used.error);
+  const llm = map(deps.providers.resolve('llm', DEFAULT_SETTINGS, used.value), (provider) => ({
     llm: provider,
     model: DEFAULT_SETTINGS.llm.model,
   }));

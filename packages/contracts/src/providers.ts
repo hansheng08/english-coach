@@ -23,6 +23,16 @@ export type ProviderError =
       kind: 'unavailable' | 'timeout' | 'auth' | 'region_blocked' | 'invalid_response' | 'not_configured';
     });
 
+/** 付費版是不同的 id（ids.ts）；新增 ProviderId 時這張表會編譯失敗（§5.9.4）。 */
+export const PROVIDER_TIERS: Readonly<Record<ProviderId, Tier>> = {
+  gemini: 'free',
+  'gemini-paid': 'paid',
+  groq: 'free',
+  'azure-speech': 'free',
+  'azure-speech-paid': 'paid',
+  webspeech: 'free',
+};
+
 /** 供應商層的串流片段：只有文字增量與結束；解析 JSON 是呼叫端的事。 */
 export type StreamChunk =
   | { readonly type: 'delta'; readonly text: string }

@@ -1,6 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
-import { ApiErrorBodySchema, err, ok, tryCatchAsync, TtsResponseSchema, UserIdSchema } from '@english-coach/contracts';
-import type { ApiErrorBody, AppError, Result, StoragePath } from '@english-coach/contracts';
+import {
+  ApiErrorBodySchema,
+  err,
+  ok,
+  SettingsResponseSchema,
+  tryCatchAsync,
+  TtsResponseSchema,
+  UserIdSchema,
+} from '@english-coach/contracts';
+import type { ApiErrorBody, AppError, Result, SettingsResponse, StoragePath } from '@english-coach/contracts';
 import type { ApiClient, ApiClientDeps, ApiRuntime, AuthSession } from '../client';
 
 type AuthErrorLike = { readonly message: string; readonly status?: number | undefined; readonly code?: string | undefined };
@@ -88,33 +96,45 @@ const DEFAULT_DEPS: ApiClientDeps = {
 export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DEFAULT_DEPS, config: SupabaseApiConfig = {}): ApiClient {
   const functionsUrl = config.functionsUrl ?? LOCAL_FUNCTIONS_URL;
 
-  async function postTts(text: string): Promise<Result<unknown, AppError>> {
+  /** 帶 token 呼叫 `api`（只用注入的 fetch 與 token；§9.1.7）。`body` 省略＝GET。 */
+  async function callApi(path: string, body?: unknown): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
     if (!token.ok) return token;
     if (token.value === null) return err(unauthenticated());
     const { value: accessToken } = token;
     const res = await tryCatchAsync(
       () =>
-        deps.fetch(`${functionsUrl}/tts`, {
-          method: 'POST',
+        deps.fetch(`${functionsUrl}${path}`, {
+          method: body === undefined ? 'GET' : 'POST',
           headers: {
             Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
             ...(config.publishableKey === undefined ? {} : { apikey: config.publishableKey }),
           },
-          body: JSON.stringify({ text }),
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }),
-      () => internal('tts request failed'),
+      () => internal('request failed'),
     );
     if (!res.ok) return res;
-    const json = await tryCatchAsync(() => res.value.json() as Promise<unknown>, () => internal('tts response is not JSON'));
+    const json = await tryCatchAsync(() => res.value.json() as Promise<unknown>, () => internal('response is not JSON'));
     if (!json.ok) return json;
     if (res.value.ok) return ok(json.value);
-    const body = ApiErrorBodySchema.safeParse(json.value);
-    return err(body.success ? fromErrorBody(body.data.error) : internal('tts error response has an unexpected shape'));
+    const parsedBody = ApiErrorBodySchema.safeParse(json.value);
+    return err(parsedBody.success ? fromErrorBody(parsedBody.data.error) : internal('error response has an unexpected shape'));
+  }
+
+  const postTts = (text: string): Promise<Result<unknown, AppError>> => callApi('/tts', { text });
+
+  async function settingsCall(path: string, body?: unknown): Promise<Result<SettingsResponse, AppError>> {
+    const json = await callApi(path, body);
+    if (!json.ok) return json;
+    const parsed = SettingsResponseSchema.safeParse(json.value);
+    return parsed.success ? ok(parsed.data) : err(internal('settings response has an unexpected shape'));
   }
 
   return {
+    getSettings: () => settingsCall('/settings'),
+    saveSettings: (patch) => settingsCall('/settings', patch),
     async tts(text) {
       const json = await postTts(text);
       if (!json.ok) return json;

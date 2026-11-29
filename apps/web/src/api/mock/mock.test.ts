@@ -1,5 +1,5 @@
 import { UserIdSchema } from '@english-coach/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
 
@@ -40,5 +40,25 @@ describe('mock api', () => {
   it('(AC-T18-8) (TC-13) the preview info carries the marker and any unknown scenario name', () => {
     expect(createMockApi('?scenario=nope').preview).toEqual({ marker: '__EC_MOCK__', unknownScenario: 'nope' });
     expect(createMockApi('').preview?.unknownScenario).toBeNull();
+  });
+
+  it('(AC-T20-15) (TC-22) settings live in memory: defaults first, a patch overrides group by group, no network', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const first = await client.getSettings();
+    expect(first.ok && first.value.settings.llm.model).toBe('gemini-3.5-flash-lite');
+    expect(first.ok && first.value.paidUsageThisMonthNtd).toBe(42);
+    const saved = await client.saveSettings({ llm: { model: 'gemini-3.8-flash' }, paid: { consent: true, monthly_cap_ntd: 300 } });
+    expect(saved.ok && [saved.value.settings.llm.provider, saved.value.settings.llm.model, saved.value.settings.monthly_paid_cap_ntd]).toEqual(['gemini', 'gemini-3.8-flash', 300]);
+    const bad = await client.saveSettings({ srs: { step_days: [3, 2, 14], after_last_days: 14, forgot_days: 1 } });
+    expect(!bad.ok && bad.error.kind === 'validation' && bad.error.issues[0]?.path).toBe('srs.step_days.1');
+    const noCap = await client.saveSettings({ paid: { consent: true } });
+    expect(!noCap.ok && noCap.error.kind).toBe('validation');
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T20-9) (TC-14) the error scenario makes a save fail', async () => {
+    const r = await createMockApi('?scenario=error').client.saveSettings({ cards: { prefetch: false } });
+    expect(r.ok).toBe(false);
   });
 });

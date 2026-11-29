@@ -51,6 +51,9 @@ describe('insertProviderCall (_shared/db)', () => {
           status: 'error',
           error_kind: 'rate_limited',
           latency_ms: 850,
+          cost_ntd: 0,
+          input_tokens: null,
+          output_tokens: null,
         },
       },
     ]);

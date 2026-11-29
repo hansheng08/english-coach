@@ -1,7 +1,6 @@
 import {
   httpStatusOf,
   normalizeTtsText,
-  NtdSchema,
   toApiErrorBody,
   TtsRequestSchema,
   TtsResponseSchema,
@@ -9,6 +8,7 @@ import {
 } from '@english-coach/contracts';
 import type { AuthContext } from '../_shared/db/auth.ts';
 import type { ProviderCallRecord } from '../_shared/db/provider-call.ts';
+import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';
 import { mp3DurationMs, ttsObjectPath } from '../_shared/tts/cache.ts';
@@ -17,6 +17,7 @@ import { mp3DurationMs, ttsObjectPath } from '../_shared/tts/cache.ts';
 type TtsRouteDeps = {
   readonly now: () => Date;
   readonly ttsStore: (ctx: AuthContext) => TtsStore;
+  readonly settingsStore: (ctx: AuthContext) => SettingsStore;
   readonly providers: Registry;
   /** 記帳失敗只留一行 log（§4.19）。 */
   readonly log: (line: string) => void;
@@ -77,11 +78,13 @@ export const postTts: TtsRoute = async (req, ctx, deps) => {
     cached = true;
     durationMs = mp3DurationMs(found.value.bytes);
   } else {
-    // T-020 的 sumPaidUsageThisMonthNtd 還不在 main：暫傳 0（ARCHITECTURE §4.19 過渡），T-020 的用量接線改接；本檔唯一的呼叫點。
-    const provider = deps.providers.resolve('tts', DEFAULT_SETTINGS, NtdSchema.parse(0));
+    // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
+    const startedAt = deps.now().getTime();
+    const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(new Date(startedAt));
+    if (!used.ok) return failure(used.error);
+    const provider = deps.providers.resolve('tts', DEFAULT_SETTINGS, used.value);
     if (!provider.ok) return failure(provider.error);
 
-    const startedAt = deps.now().getTime();
     const audio = await provider.value.synthesize(text, voice.value, { timeoutMs: TTS_TIMEOUT_MS });
     const latencyMs = deps.now().getTime() - startedAt;
     const record: ProviderCallRecord = {

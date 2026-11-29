@@ -12,8 +12,9 @@ import {
   type Result,
   type SttModelId,
   type SttProvider,
-  type Tier,
   type TtsProvider,
+  PROVIDER_TIERS,
+  SettingsSchema,
 } from '@english-coach/contracts';
 import { loadGeminiPaidKey } from '../config/paid.ts';
 import type { EnvGetter } from '../config/env.ts';
@@ -32,24 +33,18 @@ export type ProviderSettings = {
 
 export type PaidRefusal = { readonly reason: 'no_consent' | 'monthly_cap_reached' };
 
-/** 付費版是不同的 id（ids.ts）；新增 ProviderId 時這張表會編譯失敗。 */
-export const PROVIDER_TIERS: Readonly<Record<ProviderId, Tier>> = {
-  gemini: 'free',
-  'gemini-paid': 'paid',
-  groq: 'free',
-  'azure-speech': 'free',
-  'azure-speech-paid': 'paid',
-  webspeech: 'free',
-};
+export { PROVIDER_TIERS };
 
-/** ARCHITECTURE §5.3 預設欄：全部 free，付費同意兩欄是 null（AC-25）。 */
+const PARSED_DEFAULTS = SettingsSchema.parse({});
+
+/** ARCHITECTURE §4.15.1：預設值只寫在 `SettingsSchema`；全部 free，付費同意兩欄是 null（AC-25）。 */
 export const DEFAULT_SETTINGS: ProviderSettings = {
-  llm: { provider: 'gemini', model: 'gemini-3.5-flash-lite' },
-  stt: { provider: 'groq', model: 'whisper-large-v3-turbo' },
-  pronunciation: { provider: 'azure-speech' },
-  tts: { provider: 'azure-speech' },
-  paid_consent_at: null,
-  monthly_paid_cap_ntd: null,
+  llm: { provider: PARSED_DEFAULTS.llm.provider, model: PARSED_DEFAULTS.llm.model },
+  stt: { provider: PARSED_DEFAULTS.stt.provider, model: PARSED_DEFAULTS.stt.model },
+  pronunciation: { provider: PARSED_DEFAULTS.pronunciation.provider },
+  tts: { provider: PARSED_DEFAULTS.tts.provider },
+  paid_consent_at: PARSED_DEFAULTS.paid_consent_at,
+  monthly_paid_cap_ntd: PARSED_DEFAULTS.monthly_paid_cap_ntd,
 };
 
 export interface Registry {

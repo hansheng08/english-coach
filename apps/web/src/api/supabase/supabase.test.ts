@@ -1,3 +1,4 @@
+import { SettingsResponseSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createSupabaseApiClient } from './index';
 import type { AuthLike } from './index';
@@ -59,5 +60,37 @@ describe('supabase api client', () => {
     const failed = await createSupabaseApiClient(fakeAuth({ signOut: vi.fn(() => Promise.resolve({ error: { message: 'x' } })) })).signOut();
     expect(ok.ok).toBe(true);
     expect(!failed.ok && failed.error.kind).toBe('internal');
+  });
+
+  it('(AC-T20-15) (TC-22) getSettings and saveSettings use only the injected fetch and token, and parse the response', async () => {
+    const body = SettingsResponseSchema.parse({ settings: {}, slotStart: {}, paidUsageThisMonthNtd: 7 });
+    const seen: { url: string; method: string | undefined; auth: string | null; body: unknown }[] = [];
+    const fetchSpy = vi.fn((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      seen.push({ url, method: init?.method, auth: new Headers(init?.headers).get('Authorization'), body: init?.body });
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    });
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const client = createSupabaseApiClient(fakeAuth(), { fetch: fetchSpy, getAccessToken: () => Promise.resolve('fake-token') }, { functionsUrl: 'https://x.test/api' });
+    const got = await client.getSettings();
+    const saved = await client.saveSettings({ cards: { prefetch: false } });
+    expect(got.ok && got.value.paidUsageThisMonthNtd).toBe(7);
+    expect(saved.ok).toBe(true);
+    expect(seen.map((s) => `${s.method ?? ''} ${s.url} ${s.auth ?? ''}`)).toEqual([
+      'GET https://x.test/api/settings Bearer fake-token',
+      'POST https://x.test/api/settings Bearer fake-token',
+    ]);
+    expect(seen[1]?.body).toBe(JSON.stringify({ cards: { prefetch: false } }));
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T20-15) a signed-out user and a server validation error map to AppError', async () => {
+    const noToken = createSupabaseApiClient(fakeAuth(), { fetch: vi.fn(), getAccessToken: () => Promise.resolve(null) });
+    const a = await noToken.getSettings();
+    expect(!a.ok && a.error.kind).toBe('unauthenticated');
+    const bad = new Response(JSON.stringify({ error: { kind: 'validation', message: 'bad', retryable: false, issues: [{ path: 'srs.step_days.1', message: 'x' }] } }), { status: 400 });
+    const withError = createSupabaseApiClient(fakeAuth(), { fetch: () => Promise.resolve(bad), getAccessToken: () => Promise.resolve('t') });
+    const b = await withError.saveSettings({});
+    expect(!b.ok && b.error.kind === 'validation' && b.error.issues[0]?.path).toBe('srs.step_days.1');
   });
 });
