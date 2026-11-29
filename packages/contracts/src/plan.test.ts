@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { APP_ERROR_KINDS } from './errors.ts';
 import {
   AnswerFailureSchema,
@@ -9,6 +9,9 @@ import {
   PlanFailureSchema,
   PlanMetaSchema,
   ShadowItemsSchema,
+  type DailyPlan,
+  type PlanFailure,
+  type PlanMeta,
 } from './plan.ts';
 
 const UUID_A = '11111111-1111-4111-8111-111111111111';
@@ -160,10 +163,28 @@ describe('plan contracts', () => {
     expect(DailyPlanSchema.safeParse(ready({ cardIds: ids(26) })).success).toBe(false);
   });
 
-  it('(AC-T56-3) (TC-5) an extra key and a bad step are rejected', () => {
+  it('(AC-T56-3) (TC-5) a missing key and a bad step are rejected', () => {
     expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null }).success).toBe(false);
-    expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null, extra: 1 }).success).toBe(false);
     expect(DailyPlanSchema.safeParse(ready({ fallbackReason: failure({ step: 'rss' }) })).success).toBe(false);
+  });
+
+  it('(AC-T56-7) (TC-9) an extra key is dropped and parse succeeds; a missing key or bad step still fails', () => {
+    const four = { llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null };
+    const meta = PlanMetaSchema.safeParse({ ...four, extra: 1 });
+    expect(meta.success).toBe(true);
+    if (meta.success) expect('extra' in meta.data).toBe(false);
+    const plan = DailyPlanSchema.safeParse(ready({ meta: { ...four, extra: 1 } }));
+    expect(plan.success).toBe(true);
+    if (plan.success && plan.data.status === 'ready') expect(plan.data.meta && 'extra' in plan.data.meta).toBe(false);
+    expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null }).success).toBe(false);
+    expect(DailyPlanSchema.safeParse(ready({ fallbackReason: failure({ step: 'rss' }) })).success).toBe(false);
+  });
+
+  it('(AC-T56-8) (TC-10) ready DailyPlan keeps meta and fallbackReason as required nullable fields', () => {
+    type Ready = Extract<DailyPlan, { status: 'ready' }>;
+    expectTypeOf<Ready['meta']>().toEqualTypeOf<PlanMeta | null>();
+    expectTypeOf<Ready['fallbackReason']>().toEqualTypeOf<PlanFailure | null>();
+    expectTypeOf<undefined>().not.toExtend<Ready['meta']>();
   });
 
   it('(AC-T25-1) (TC-1) AnswerFailureSchema accepts a valid failure and rejects attempt 0', () => {

@@ -48,7 +48,7 @@ export type PlanFailure = z.infer<typeof PlanFailureSchema>;
 export const DAILY_PLAN_STATUSES = ['pending', 'ready', 'failed'] as const;
 
 /** 本次備料實際送出請求用到的名稱（§4.8.5、§4.13.4）。沒送出該能力的請求就是 null；不得用設定或預設值補。 */
-export const PlanMetaSchema = z.strictObject({
+export const PlanMetaSchema = z.object({
   llmProvider: ProviderIdSchema.nullable(),
   llmModel: LlmModelIdSchema.nullable(),
   ttsProvider: ProviderIdSchema.nullable(),
