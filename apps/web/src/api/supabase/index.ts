@@ -73,6 +73,7 @@ function fromErrorBody(body: ApiErrorBody['error']): AppError {
     case 'internal':
       return { kind: body.kind, message: body.message };
     case 'storage_failed':
+      // op 不跨網路，不得依 op 分支（ARCHITECTURE §5.0.4）；這裡固定還原成 'download'。
       return { kind: 'storage_failed', op: 'download', message: body.message };
     case 'not_found':
     case 'conflict':

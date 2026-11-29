@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import migration from '../supabase/migrations/20261124160000_t006_attempts_answers_checkins_metrics.sql?raw';
-import costMigration from '../supabase/migrations/20261129100000_t020_provider_call_cost.sql?raw';
+import costMigration from '../supabase/migrations/20261129120437_t020_provider_call_cost.sql?raw';
 import repository from '../supabase/functions/_shared/db/provider-call.ts?raw';
 import t006Pgtap from '../supabase/tests/t006_rls_test.sql?raw';
 

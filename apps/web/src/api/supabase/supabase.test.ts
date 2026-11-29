@@ -1,6 +1,7 @@
 import { SettingsResponseSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createSupabaseApiClient } from './index';
+import supabaseSource from './index.ts?raw';
 import type { AuthLike } from './index';
 
 const USER_ID = '8c1f3b52-4d6e-4a7b-9c10-2e5d7f9a0b31';
@@ -92,5 +93,13 @@ describe('supabase api client', () => {
     const withError = createSupabaseApiClient(fakeAuth(), { fetch: () => Promise.resolve(bad), getAccessToken: () => Promise.resolve('t') });
     const b = await withError.saveSettings({});
     expect(!b.ok && b.error.kind === 'validation' && b.error.issues[0]?.path).toBe('srs.step_days.1');
+  });
+
+  it('(AC-T20-22) (TC-31) storage_failed without op is restored as op download, keeping message and retryable', async () => {
+    const res = new Response(JSON.stringify({ error: { kind: 'storage_failed', message: 'storage down', retryable: true } }), { status: 502 });
+    const client = createSupabaseApiClient(fakeAuth(), { fetch: () => Promise.resolve(res), getAccessToken: () => Promise.resolve('t') });
+    const r = await client.getSettings();
+    expect(!r.ok && r.error.kind === 'storage_failed' && { op: r.error.op, message: r.error.message }).toEqual({ op: 'download', message: 'storage down' });
+    expect(supabaseSource).toContain('op 不跨網路，不得依 op 分支');
   });
 });
