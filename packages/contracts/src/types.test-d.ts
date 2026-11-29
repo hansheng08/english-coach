@@ -6,6 +6,7 @@ import type {
   Capability,
   CapabilitySchema,
   CardId,
+  DailyPlan,
   Entity,
   HttpErrorStatus,
   LlmModelId,
@@ -13,6 +14,8 @@ import type {
   NewsCategory,
   Ntd,
   PlanDate,
+  PlanFailure,
+  PlanMeta,
   PronunciationProvider,
   ProviderError,
   ProviderErrorKind,
@@ -106,3 +109,16 @@ expectTypeOf<LlmProvider['capability']>().toEqualTypeOf<'llm'>();
 expectTypeOf<SttProvider['capability']>().toEqualTypeOf<'stt'>();
 expectTypeOf<PronunciationProvider['capability']>().toEqualTypeOf<'pronunciation'>();
 expectTypeOf<TtsProvider['capability']>().toEqualTypeOf<'tts'>();
+
+// ── (AC-T56-8) (TC-10) ready 的 DailyPlan：meta、fallbackReason 組裝時必填（可為 null） ──
+type ReadyPlan = Extract<DailyPlan, { status: 'ready' }>;
+declare const readyWithoutMeta: Omit<ReadyPlan, 'meta'>;
+declare const readyWithoutFallback: Omit<ReadyPlan, 'fallbackReason'>;
+declare const readyWithBoth: Omit<ReadyPlan, 'meta' | 'fallbackReason'>;
+// @ts-expect-error 少 meta
+export const missingMeta: ReadyPlan = readyWithoutMeta;
+// @ts-expect-error 少 fallbackReason
+export const missingFallback: ReadyPlan = readyWithoutFallback;
+export const bothNull: ReadyPlan = { ...readyWithBoth, meta: null, fallbackReason: null };
+expectTypeOf<ReadyPlan['meta']>().toEqualTypeOf<PlanMeta | null>();
+expectTypeOf<ReadyPlan['fallbackReason']>().toEqualTypeOf<PlanFailure | null>();

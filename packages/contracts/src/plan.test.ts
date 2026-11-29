@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { APP_ERROR_KINDS } from './errors.ts';
 import {
   AnswerFailureSchema,
@@ -7,7 +7,11 @@ import {
   NoonItemsSchema,
   PLAN_FAILURE_STEPS,
   PlanFailureSchema,
+  PlanMetaSchema,
   ShadowItemsSchema,
+  type DailyPlan,
+  type PlanFailure,
+  type PlanMeta,
 } from './plan.ts';
 
 const UUID_A = '11111111-1111-4111-8111-111111111111';
@@ -54,6 +58,8 @@ const ready = (over: Record<string, unknown> = {}): Record<string, unknown> => (
   cardIds: [UUID_A],
   tonightQuestion: { id: UUID_C, text: 'Tell me about yourself.', category: 'intro' },
   seedRemaining: null,
+  meta: null,
+  fallbackReason: null,
   ...over,
 });
 
@@ -125,6 +131,60 @@ describe('plan contracts', () => {
     expect(DailyPlanSchema.safeParse(ready({ seedRemaining: null })).success).toBe(true);
     expect(DailyPlanSchema.safeParse(ready({ seedRemaining: 3 })).success).toBe(true);
     expect(DailyPlanSchema.safeParse(ready({ seedRemaining: -1 })).success).toBe(false);
+  });
+
+  it('(AC-T56-3) (TC-5) ready parses with meta and fallbackReason null; a PlanMeta of four nulls parses', () => {
+    expect(DailyPlanSchema.safeParse(ready({ meta: null, fallbackReason: null })).success).toBe(true);
+    expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null }).success).toBe(true);
+  });
+
+  it('(AC-T56-3) (TC-5) ready parses with a full PlanMeta and a valid PlanFailure as fallbackReason', () => {
+    const meta = { llmProvider: 'gemini', llmModel: 'gemini-3.5-flash-lite', ttsProvider: 'azure-speech', ttsVoice: 'azure:en-US-AvaNeural' };
+    const parsed = DailyPlanSchema.safeParse(ready({ meta, fallbackReason: failure({ step: 'rewrite' }), isFallbackArticle: true }));
+    expect(parsed.success).toBe(true);
+    expect(PlanFailureSchema.safeParse(failure({ step: 'rewrite' })).success).toBe(true);
+  });
+
+  it('(AC-T56-5) (TC-7) a missing meta or fallbackReason key parses as null', () => {
+    const without = (...keys: string[]): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(ready()).filter(([k]) => !keys.includes(k)));
+    for (const keys of [['meta'], ['fallbackReason'], ['meta', 'fallbackReason']]) {
+      const parsed = DailyPlanSchema.safeParse(without(...keys));
+      expect(parsed.success).toBe(true);
+      if (parsed.success && parsed.data.status === 'ready') {
+        expect(parsed.data.meta).toBeNull();
+        expect(parsed.data.fallbackReason).toBeNull();
+      }
+    }
+    expect(DailyPlanSchema.safeParse(ready({ meta: null, fallbackReason: null })).success).toBe(true);
+    const ids = (n: number): string[] => Array.from({ length: n }, () => UUID_A);
+    expect(DailyPlanSchema.safeParse(without('meta', 'fallbackReason')).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ cardIds: ids(25) })).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ cardIds: ids(26) })).success).toBe(false);
+  });
+
+  it('(AC-T56-3) (TC-5) a missing key and a bad step are rejected', () => {
+    expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null }).success).toBe(false);
+    expect(DailyPlanSchema.safeParse(ready({ fallbackReason: failure({ step: 'rss' }) })).success).toBe(false);
+  });
+
+  it('(AC-T56-7) (TC-9) an extra key is dropped and parse succeeds; a missing key or bad step still fails', () => {
+    const four = { llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null };
+    const meta = PlanMetaSchema.safeParse({ ...four, extra: 1 });
+    expect(meta.success).toBe(true);
+    if (meta.success) expect('extra' in meta.data).toBe(false);
+    const plan = DailyPlanSchema.safeParse(ready({ meta: { ...four, extra: 1 } }));
+    expect(plan.success).toBe(true);
+    if (plan.success && plan.data.status === 'ready') expect(plan.data.meta && 'extra' in plan.data.meta).toBe(false);
+    expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null }).success).toBe(false);
+    expect(DailyPlanSchema.safeParse(ready({ fallbackReason: failure({ step: 'rss' }) })).success).toBe(false);
+  });
+
+  it('(AC-T56-8) (TC-10) ready DailyPlan keeps meta and fallbackReason as required nullable fields', () => {
+    type Ready = Extract<DailyPlan, { status: 'ready' }>;
+    expectTypeOf<Ready['meta']>().toEqualTypeOf<PlanMeta | null>();
+    expectTypeOf<Ready['fallbackReason']>().toEqualTypeOf<PlanFailure | null>();
+    expectTypeOf<undefined>().not.toExtend<Ready['meta']>();
   });
 
   it('(AC-T25-1) (TC-1) AnswerFailureSchema accepts a valid failure and rejects attempt 0', () => {
