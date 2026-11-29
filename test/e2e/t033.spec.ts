@@ -174,6 +174,20 @@ for (const scheme of SCHEMES) {
   }
 }
 
+for (const { width, height } of VIEWPORTS) {
+  test(`(AC-T33-14) (TC-17) home noon link is ≥ 48×48 at ${String(width)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const link = page.getByRole('link', { name: '中午複習' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/noon');
+    const box = await boxOf(link);
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+  });
+}
+
 for (const scheme of SCHEMES) {
   test(`(AC-T33-11) (TC-14) ${scheme} at 1280: gold only on the primary action and progress; one status region; no animations when reduced`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
