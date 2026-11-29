@@ -9,11 +9,18 @@ import planStoreSrc from '../supabase/functions/_shared/db/plan-store.ts?raw';
 const REQUIRED = '20261129205123_t056_daily_plan_provider_meta.sql';
 const AFTER = '20261129120437';
 
-const migrationFiles: Record<string, string> = import.meta.glob('../supabase/migrations/*.sql', {
+const rawMigrations = import.meta.glob('../supabase/migrations/*.sql', {
   query: '?raw',
   import: 'default',
   eager: true,
 });
+const migrationFiles: Record<string, string> = {};
+for (const [path, content] of Object.entries(rawMigrations)) {
+  if (typeof content !== 'string') {
+    throw new Error(`expected ${path} to be a raw SQL string`);
+  }
+  migrationFiles[path] = content;
+}
 
 function fileName(path: string): string {
   const parts = path.split('/');
