@@ -91,12 +91,12 @@ describe('T-025a-fix1 (static text)', () => {
     expect(testDepsSrc).toContain('(AC-T32-12) (TC-20)');
   });
 
-  it('(AC-T25-31) (TC-45) t005 daily_plan columns_are lists 17 columns', () => {
+  it('(AC-T25-31) (TC-45) t005 daily_plan columns_are lists 19 columns (AC-T56-6) (TC-8)', () => {
     const line = t005Sql.split('\n').find((l) => l.startsWith("select columns_are('public', 'daily_plan'")) ?? '';
     const list = /array\[([^\]]*)\]/.exec(line)?.[1] ?? '';
     const names = list.split(',').map((s) => s.trim().replaceAll("'", ''));
-    expect(names).toHaveLength(17);
-    for (const c of ['created_at', 'claimed_at', 'noon_items', 'failure', 'seed_remaining']) {
+    expect(names).toHaveLength(19);
+    for (const c of ['created_at', 'claimed_at', 'noon_items', 'failure', 'seed_remaining', 'provider_meta', 'fallback_reason']) {
       expect(names).toContain(c);
     }
     expect(t005Sql.split('\n').length - 1).toBe(128);

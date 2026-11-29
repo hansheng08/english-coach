@@ -142,10 +142,25 @@ describe('plan contracts', () => {
     expect(PlanFailureSchema.safeParse(failure({ step: 'rewrite' })).success).toBe(true);
   });
 
-  it('(AC-T56-3) (TC-5) a missing key, an extra key and a bad step are rejected', () => {
-    const without = (key: string): Record<string, unknown> => Object.fromEntries(Object.entries(ready()).filter(([k]) => k !== key));
-    expect(DailyPlanSchema.safeParse(without('meta')).success).toBe(false);
-    expect(DailyPlanSchema.safeParse(without('fallbackReason')).success).toBe(false);
+  it('(AC-T56-5) (TC-7) a missing meta or fallbackReason key parses as null', () => {
+    const without = (...keys: string[]): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(ready()).filter(([k]) => !keys.includes(k)));
+    for (const keys of [['meta'], ['fallbackReason'], ['meta', 'fallbackReason']]) {
+      const parsed = DailyPlanSchema.safeParse(without(...keys));
+      expect(parsed.success).toBe(true);
+      if (parsed.success && parsed.data.status === 'ready') {
+        expect(parsed.data.meta).toBeNull();
+        expect(parsed.data.fallbackReason).toBeNull();
+      }
+    }
+    expect(DailyPlanSchema.safeParse(ready({ meta: null, fallbackReason: null })).success).toBe(true);
+    const ids = (n: number): string[] => Array.from({ length: n }, () => UUID_A);
+    expect(DailyPlanSchema.safeParse(without('meta', 'fallbackReason')).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ cardIds: ids(25) })).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ cardIds: ids(26) })).success).toBe(false);
+  });
+
+  it('(AC-T56-3) (TC-5) an extra key and a bad step are rejected', () => {
     expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null }).success).toBe(false);
     expect(PlanMetaSchema.safeParse({ llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null, extra: 1 }).success).toBe(false);
     expect(DailyPlanSchema.safeParse(ready({ fallbackReason: failure({ step: 'rss' }) })).success).toBe(false);

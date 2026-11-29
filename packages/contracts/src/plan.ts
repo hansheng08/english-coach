@@ -83,8 +83,8 @@ export const DailyPlanSchema = z.discriminatedUnion('status', [
       .object({ id: QuestionIdSchema, text: z.string(), category: z.enum(['intro', 'behavioral', 'technical']) })
       .nullable(),
     seedRemaining: z.number().int().min(0).nullable(),
-    meta: PlanMetaSchema.nullable(),
-    fallbackReason: PlanFailureSchema.nullable(),
+    meta: PlanMetaSchema.nullable().default(null),
+    fallbackReason: PlanFailureSchema.nullable().default(null),
   }),
 ]);
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;
