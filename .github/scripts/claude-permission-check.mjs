@@ -75,6 +75,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // O-033: the trusted-snapshot rules (Claude-written pure function).
 import { trustedScriptProblems } from '../../tooling/trusted-scripts.mjs';
+import { mergeMainStepProblems } from '../../tooling/merge-main-step.mjs';
 
 export const REAL_ENV_FILES = [
   '.env',
@@ -403,6 +404,7 @@ export const O032_SCRIPT_DEFS = {
   'run-task-pre-head.sh': [TASK_ID_RE_SRC, BRANCH_RE_SRC],
   'run-task-post-check.sh': [TASK_ID_RE_SRC, BRANCH_RE_SRC],
   'run-task-usage-limit.sh': [TASK_ID_RE_SRC],
+  'run-task-merge-main.sh': [TASK_ID_RE_SRC, BRANCH_RE_SRC],
   'taskcheck.sh': [BRANCH_RE_SRC],
 };
 const VALIDATE_TASK_LINES = ['if [[ -n "${TASK-}" && "${TASK}" =~ $TASK_ID_RE ]]; then', 'safe="${TASK-}"'];
@@ -640,6 +642,28 @@ export function checkPermissions(inputs) {
     const trusted = trustedScriptProblems(yml).map((p) => `claude-run-task.yml: ${p} (O-033)`);
     errors.push(...trusted);
     if (!trusted.length) report.push('O-033: Snapshot trusted scripts at step 2; every step after the task-branch switch runs .github/scripts and tooling from $RUNNER_TEMP/trusted, TOOLING_DIR trusted');
+    const merge = mergeMainStepProblems(yml).map((p) => `claude-run-task.yml: ${p} (O-034)`);
+    errors.push(...merge);
+    if (!merge.length) report.push('O-034: Merge origin/main step after the branch checkout, before Claude, from the trusted snapshot');
+    if (!yml.includes('steps.merge_main.outputs.claude_hint')) {
+      errors.push('claude-run-task.yml: Claude prompt does not interpolate steps.merge_main.outputs.claude_hint (O-034)');
+    }
+    if (!yml.includes('不合併')) {
+      errors.push('claude-run-task.yml: Claude prompt no longer says 不合併 (O-034)');
+    }
+    const deny = perms.deny ?? [];
+    if (!deny.includes('Bash(git merge*)')) {
+      errors.push('settings.json deny does not include Bash(git merge*) (O-034)');
+    } else {
+      report.push('O-034: settings.json deny keeps Bash(git merge*)');
+    }
+    const allowAsk = [...(perms.allow ?? []), ...(perms.ask ?? [])];
+    if (allowAsk.some((r) => /git merge/.test(r))) {
+      errors.push('settings.json allow/ask lists a git merge rule (O-034)');
+    }
+    if ((workflowTools ?? []).some((r) => /git merge/.test(r))) {
+      errors.push('claude-run-task.yml --allowedTools lists git merge (O-034)');
+    }
   }
   return { errors, report };
 }

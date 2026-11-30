@@ -116,4 +116,5 @@ supabase start        # 本機後端（需要 Docker）——模式 C 的 Claude
 - 只在任務單指定的分支工作；commit 訊息 `[ClaudeCode] <編號> <摘要>`；`git push -u origin <分支>`。
 - 分支：T-xxx、O-xxx → `task/<編號>`；QA 修復 → `fix/Q-xxx`；PoC A-xxx → `poc/A-xxx`（**永遠不合併到 main**）。pushguard（O-001）只放行「推送目前所在的 `task/*`、`fix/*`、`poc/*` 分支到 origin 同名分支」，其他 push 一律拒絕或問人。
 - 不碰 main、不 merge、不開 PR、不 force push、不刪分支或既有檔案。
+- 例外（O-034）：仍不得執行 `git merge`、`git merge --abort`，也不得把 HEAD 重設回遠端舊尖端。若派工的可信步驟已把 origin/main 併入任務分支、衝突留在 index（有 `MERGE_HEAD`），可以用編輯、`git add <明確路徑>`、`git commit --no-edit` 或 `git commit -m` 完成這個進行中的 merge。
 - 完成後寫 `docs/reports/<編號>.md`，每個驗證項目貼原始輸出（最後 20 行以內）。

@@ -12,6 +12,17 @@ describe('task-file', () => {
     expect(matchGlob('vitest.config.ts', 'vitest.config.ts')).toBe(true);
   });
 
+  it('(AC-O34-1) (TC-1) (TC-2) (TC-3) mergeOriginMain is true only for a section whose body is exactly one line 是', () => {
+    const base = readFileSync(new URL('./fixtures/tasks/O-901.md', import.meta.url), 'utf8');
+    const parse = (extra) => parseTaskFile({ id: 'O-901', path: 'O-901.md', text: `${base}${extra}` }).mergeOriginMain;
+    expect(parse('')).toBe(false);
+    expect(parse('\n## 合併 origin/main\n是\n')).toBe(true);
+    expect(parse('\n## 合併 origin/main\n\n是\n\n')).toBe(true);
+    for (const body of ['否', '', 'origin/task/T-001', '是\n其他文字', '是，但先確認', '是\n是']) {
+      expect(parse(`\n## 合併 origin/main\n${body}\n`), body).toBe(false);
+    }
+  });
+
   it('(AC-O8-4) (TC-15) acPrefix maps task ids to AC prefixes', () => {
     expect(acPrefix('T-023')).toBe('T23');
     expect(acPrefix('T-012-fix1')).toBe('T12');
