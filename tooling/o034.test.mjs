@@ -184,3 +184,41 @@ describe('O-034 RUNBOOK dispatch section', () => {
     expect(o034Text).toMatch(/不新增 job/);
   });
 });
+
+// ---------- name mapping check (AC-O34-19 / TC-23, covers O-034-fix1 TC-20) ----------
+const FIX1_PAIRS = [
+  ['AC-O34-2', 'TC-4'], ['AC-O34-3', 'TC-5'], ['AC-O34-4', 'TC-6'], ['AC-O34-4', 'TC-7'],
+  ['AC-O34-5', 'TC-8'], ['AC-O34-6', 'TC-9'], ['AC-O34-7', 'TC-10'], ['AC-O34-8', 'TC-11'],
+  ['AC-O34-11', 'TC-14'], ['AC-O34-15', 'TC-18'],
+];
+
+// Test names declared in this file via it(...) or wrap(...) with a literal first argument.
+const declaredTestNames = (src) => {
+  const names = [];
+  const re = /\b(?:it|wrap)\(\s*'((?:[^'\\]|\\.)*)'/g;
+  for (let m = re.exec(src); m !== null; m = re.exec(src)) names.push(m[1] ?? '');
+  return names;
+};
+
+// Every pair needs at least one name carrying both its (AC-…) and (TC-…) tags.
+const missingNamePairs = (names, pairs) =>
+  pairs.filter(([ac, tc]) => !names.some((n) => n.includes(`(${ac})`) && n.includes(`(${tc})`)));
+
+describe('O-034 test-name mapping', () => {
+  it('(AC-O34-16) (TC-20) (AC-O34-19) (TC-23) every AC/TC pair appears in a test name; lists missing any pair, TC-6 or TC-7 fail', () => {
+    const names = declaredTestNames(readFileSync(fileURLToPath(import.meta.url), 'utf8'));
+    expect(names.length).toBeGreaterThan(10);
+    expect(missingNamePairs(names, FIX1_PAIRS)).toEqual([]);
+    expect(names.some((n) => n.includes('(TC-6)'))).toBe(true);
+    expect(names.some((n) => n.includes('(TC-7)'))).toBe(true);
+
+    for (const pair of FIX1_PAIRS) {
+      const without = names.filter((n) => !(n.includes(`(${pair[0]})`) && n.includes(`(${pair[1]})`)));
+      expect(missingNamePairs(without, FIX1_PAIRS), `dropping ${pair.join(' ')}`).toEqual([pair]);
+    }
+    for (const tc of ['(TC-6)', '(TC-7)']) {
+      const without = names.filter((n) => !n.includes(tc));
+      expect(missingNamePairs(without, FIX1_PAIRS).length, `dropping ${tc}`).toBeGreaterThan(0);
+    }
+  });
+});
