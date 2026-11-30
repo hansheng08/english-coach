@@ -48,10 +48,21 @@ describe('O-034 locks', () => {
     expect(skill.replace(/不得執行 `git merge`/g, '')).not.toMatch(/不得執行 `git merge`/);
   });
 
+  it('(AC-O34-10) (TC-13) mergeMainStepProblems accepts the real workflow after wiring', async () => {
+    const { mergeMainStepProblems } = await import('./merge-main-step.mjs');
+    expect(mergeMainStepProblems(wf)).toEqual([]);
+    expect(wf).toMatch(/steps\.merge_main\.outputs\.claude_hint/);
+    expect(wf).toMatch(/不合併/);
+    expect(wf).toMatch(/persist-credentials:\s*false/);
+  });
+
   it('(AC-O34-14) (TC-17) new files carry no fail-open patterns and ci.yml runs tooling tests via the existing step', () => {
     for (const f of ['task-file.mjs', 'task-lint.mjs', 'merge-main-step.mjs', 'merge-main-step.test.mjs', 'o034.test.mjs']) {
       expect(lintText(read(`./${f}`), `tooling/${f}`), f).toEqual([]);
     }
+    expect(lintText(read('../.github/scripts/run-task-merge-main.sh'), '.github/scripts/run-task-merge-main.sh')).toEqual([]);
+    expect(lintText(read('../.github/scripts/run-task-merge-main-test.sh'), '.github/scripts/run-task-merge-main-test.sh')).toEqual([]);
     expect(read('../.github/workflows/ci.yml')).toMatch(/pnpm test|pnpm check/);
+    expect(read('../.github/workflows/ci.yml')).toMatch(/run-task-merge-main-test\.sh/);
   });
 });

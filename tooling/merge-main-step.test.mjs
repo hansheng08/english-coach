@@ -20,21 +20,30 @@ function insertBefore(yml, before, step) {
   return `${yml.slice(0, at)}${step}\n${yml.slice(at)}`;
 }
 
-const good = insertBefore(real, 'Start local Supabase for pnpm db:test', STEP);
+function stripMergeStep(yml) {
+  const start = yml.indexOf(`      - name: ${MERGE_STEP}\n`);
+  if (start < 0) throw new Error('merge step not found');
+  const next = yml.indexOf('\n      - ', start + 1);
+  if (next < 0) throw new Error('next step after merge not found');
+  return `${yml.slice(0, start)}${yml.slice(next + 1)}`;
+}
+
+const without = stripMergeStep(real);
+const good = real;
 
 describe('mergeMainStepProblems', () => {
-  it('(AC-O34-10) (TC-13) a workflow with the step after the branch checkout and before Claude passes', () => {
+  it('(AC-O34-10) (TC-13) the real workflow has the step after the branch checkout and before Claude', () => {
     expect(mergeMainStepProblems(good)).toEqual([]);
   });
 
   it('(AC-O34-10) (TC-13) (AC-O34-13) (TC-16) work-tree path, after Claude, missing, duplicated, fail-open, or bad input is rejected', () => {
     const relative = good.replace('"${RUNNER_TEMP}/trusted/.github/scripts/run-task-merge-main.sh"', '.github/scripts/run-task-merge-main.sh');
     expect(mergeMainStepProblems(relative).length).toBeGreaterThan(0);
-    const afterClaude = insertBefore(real, 'Summarize permission denials', STEP);
+    const afterClaude = insertBefore(without, 'Summarize permission denials', STEP);
     expect(mergeMainStepProblems(afterClaude).join('\n')).toMatch(/before "Run Claude Code"/);
-    const beforeCheckout = insertBefore(real, 'Check out existing task branch', STEP);
+    const beforeCheckout = insertBefore(without, 'Check out existing task branch', STEP);
     expect(mergeMainStepProblems(beforeCheckout).join('\n')).toMatch(/after "Check out existing task branch"/);
-    expect(mergeMainStepProblems(real).join('\n')).toMatch(/exactly once/);
+    expect(mergeMainStepProblems(without).join('\n')).toMatch(/exactly once/);
     expect(mergeMainStepProblems(insertBefore(good, 'Start local Supabase for pnpm db:test', STEP)).join('\n')).toMatch(/exactly once/);
     const failOpen = good.replace(`      - name: ${MERGE_STEP}\n`, `      - name: ${MERGE_STEP}\n        continue-on-error: true\n`);
     expect(mergeMainStepProblems(failOpen).join('\n')).toMatch(/continue-on-error/);
