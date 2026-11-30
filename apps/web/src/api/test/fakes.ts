@@ -17,6 +17,12 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     ttsSignedUrl: () => notStubbed('ttsSignedUrl'),
     getSettings: () => notStubbed('getSettings'),
     saveSettings: () => notStubbed('saveSettings'),
+    planToday: () => notStubbed('planToday'),
+    listCards: () => notStubbed('listCards'),
+    listReviewedCardIds: () => notStubbed('listReviewedCardIds'),
+    getSrsSettings: () => notStubbed('getSrsSettings'),
+    review: () => notStubbed('review'),
+    checkin: () => notStubbed('checkin'),
     ...overrides,
   };
 }

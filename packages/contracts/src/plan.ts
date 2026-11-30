@@ -1,7 +1,17 @@
 // daily_plan 的跨網路與 jsonb 形狀（ARCHITECTURE §4.13.1、§4.14.1、§5.9.2；T-025a）。
 import { z } from 'zod';
 import { ApiErrorBodySchema } from './errors.ts';
-import { ArticleIdSchema, CardIdSchema, NewsCategorySchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema } from './ids.ts';
+import {
+  ArticleIdSchema,
+  CardIdSchema,
+  LlmModelIdSchema,
+  NewsCategorySchema,
+  PlanDateSchema,
+  ProviderIdSchema,
+  QuestionIdSchema,
+  StoragePathSchema,
+  VoiceIdSchema,
+} from './ids.ts';
 import { NewsChunkSchema } from './news.ts';
 
 /** daily_plan.shadow_items 的一個元素（jsonb 的鍵用 snake_case）；陣列位置就是 item_index（0～4）。 */
@@ -37,6 +47,15 @@ export type PlanFailure = z.infer<typeof PlanFailureSchema>;
 
 export const DAILY_PLAN_STATUSES = ['pending', 'ready', 'failed'] as const;
 
+/** 本次備料實際送出請求用到的名稱（§4.8.5、§4.13.4）。沒送出該能力的請求就是 null；不得用設定或預設值補。 */
+export const PlanMetaSchema = z.object({
+  llmProvider: ProviderIdSchema.nullable(),
+  llmModel: LlmModelIdSchema.nullable(),
+  ttsProvider: ProviderIdSchema.nullable(),
+  ttsVoice: VoiceIdSchema.nullable(),
+});
+export type PlanMeta = z.infer<typeof PlanMetaSchema>;
+
 /** POST /plan/today 的回應（跨網路）。最外層 camelCase；裡面重用既有的 jsonb 形狀。 */
 export const DailyPlanSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('pending'), planDate: PlanDateSchema }),
@@ -64,6 +83,8 @@ export const DailyPlanSchema = z.discriminatedUnion('status', [
       .object({ id: QuestionIdSchema, text: z.string(), category: z.enum(['intro', 'behavioral', 'technical']) })
       .nullable(),
     seedRemaining: z.number().int().min(0).nullable(),
+    meta: PlanMetaSchema.nullable().default(null),
+    fallbackReason: PlanFailureSchema.nullable().default(null),
   }),
 ]);
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;

@@ -1,0 +1,132 @@
+{
+  "task": "T-056",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "add column provider_meta jsonb,",
+      "after": "add column provider_meta jsonb not null,",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "add column fallback_reason jsonb;",
+      "after": "add column fallback_reason jsonb not null;",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "jsonb_typeof(provider_meta) = 'object'",
+      "after": "jsonb_typeof(provider_meta) = 'array'",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "jsonb_typeof(fallback_reason) = 'object'",
+      "after": "jsonb_typeof(fallback_reason) = 'array'",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "check (status = 'ready' or (provider_meta is null and fallback_reason is null))",
+      "after": "check (true)",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/migrations/20261129205123_t056_daily_plan_provider_meta.sql",
+      "before": "check (fallback_reason is null or is_fallback_article)",
+      "after": "check (true)",
+      "expectFail": [
+        "(AC-T56-1)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "export const PlanMetaSchema = z.object({",
+      "after": "export const PlanMetaSchema = z.strictObject({",
+      "expectFail": [
+        "(AC-T56-7)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "  ttsVoice: VoiceIdSchema.nullable(),",
+      "after": "",
+      "expectFail": [
+        "(AC-T56-3)",
+        "(AC-T56-7)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "    meta: PlanMetaSchema.nullable().default(null),",
+      "after": "    meta: PlanMetaSchema.nullable(),",
+      "expectFail": [
+        "(AC-T56-5)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "    fallbackReason: PlanFailureSchema.nullable().default(null),",
+      "after": "    fallbackReason: PlanFailureSchema.nullable(),",
+      "expectFail": [
+        "(AC-T56-5)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining, provider_meta, fallback_reason';",
+      "after": "  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining';",
+      "expectFail": [
+        "(AC-T56-4)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    const rawMeta = row['provider_meta'] ?? null;",
+      "after": "    const rawMeta = null;",
+      "expectFail": [
+        "(AC-T56-4)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "      fallbackReason: row['fallback_reason'] ?? null,",
+      "after": "      fallbackReason: null,",
+      "expectFail": [
+        "(AC-T56-4)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            llmProvider: metaRow.data.llm_provider,\n            llmModel: metaRow.data.llm_model,\n            ttsProvider: metaRow.data.tts_provider,\n            ttsVoice: metaRow.data.tts_voice,",
+      "after": "            llmProvider: metaRow.data.llm_provider ?? 'gemini',\n            llmModel: metaRow.data.llm_model ?? 'gemini-3.5-flash-lite',\n            ttsProvider: metaRow.data.tts_provider ?? 'azure-speech',\n            ttsVoice: metaRow.data.tts_voice ?? 'en-US-AvaNeural',",
+      "expectFail": [
+        "(AC-T56-4)"
+      ]
+    }
+  ]
+}

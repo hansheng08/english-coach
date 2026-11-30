@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { useApi } from './api';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
+import { NoonPage } from './features/noon/NoonPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useOnlineStatus, useUpdateApply } from './pwa/hooks';
 import { OfflineBar } from './pwa/OfflineBar';
@@ -97,6 +98,14 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <SettingsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/noon"
+          element={
+            <RequireSession>
+              <NoonPage />
             </RequireSession>
           }
         />

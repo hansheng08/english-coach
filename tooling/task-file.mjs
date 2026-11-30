@@ -197,6 +197,16 @@ export function parseTcTable(lines, inFence) {
   return result;
 }
 
+export const MERGE_SECTION = '## 合併 origin/main';
+
+// O-034：可選段「## 合併 origin/main」。無該段回 null；有則 valid 僅當本文（略過空行）恰好一行「是」。
+export function mergeSection(lines, inFence) {
+  const sec = findSection(lines, inFence, MERGE_SECTION);
+  if (sec === null) return null;
+  const body = lines.slice(sec.start + 1, sec.end).map((l) => l.trim()).filter((l) => l !== '');
+  return { line: sec.start + 1, valid: body.length === 1 && body[0] === '是' };
+}
+
 // 解析任務單。不丟例外。額外欄位（hasDo、acDefs 等）供 lint 與 scope-check 使用。
 export function parseTaskFile(task) {
   const lines = splitLines(task.text);
@@ -242,9 +252,12 @@ export function parseTaskFile(task) {
     for (const e of listBackticks(lines, findSub(lines, inFence, scopeSec, '### 範圍外'))) deny.push(e.path);
   }
 
+  const merge = mergeSection(lines, inFence);
+
   return {
     id: task.id,
     branch,
+    mergeOriginMain: merge !== null && merge.valid,
     acIds: acDefs.map((d) => d.id),
     tcRows: tc.rows.map((r) => ({ tc: r.tc, acs: r.acs, line: r.line })),
     allow,

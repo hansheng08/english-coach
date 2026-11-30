@@ -119,6 +119,7 @@ jobs:
           bash .github/scripts/g3-comment-guard-test.sh
           bash .github/scripts/run-task-post-check-test.sh
           bash .github/scripts/run-task-pre-head-test.sh
+          bash .github/scripts/run-task-merge-main-test.sh
           bash .github/scripts/run-task-usage-limit-test.sh
           bash .github/scripts/run-task-validate-id-test.sh
           bash .github/scripts/ci-guard-mode-test.sh

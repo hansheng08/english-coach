@@ -13,7 +13,10 @@ import {
   ok,
   PlanDateSchema,
   PlanFailureSchema,
+  LlmModelIdSchema,
+  ProviderIdSchema,
   QuestionIdSchema,
+  VoiceIdSchema,
   type AppError,
   type ArticleId,
   type DailyPlan,
@@ -161,7 +164,15 @@ const QuestionRowSchema = z.object({
 const AnswerRowSchema = z.object({ question_id: z.string(), created_at: z.string() });
 
 const PLAN_COLUMNS =
-  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining';
+  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining, provider_meta, fallback_reason';
+
+/** daily_plan.provider_meta（jsonb，snake_case）。 */
+const ProviderMetaRowSchema = z.object({
+  llm_provider: ProviderIdSchema.nullable(),
+  llm_model: LlmModelIdSchema.nullable(),
+  tts_provider: ProviderIdSchema.nullable(),
+  tts_voice: VoiceIdSchema.nullable(),
+});
 
 const ARTICLE_COLUMNS = 'id, source_id, title, original_url, rewritten_text, sentences, chunks';
 
@@ -198,6 +209,18 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
           )
         : ok(null);
     if (!question.ok) return err(question.error);
+    const rawMeta = row['provider_meta'] ?? null;
+    const metaRow = rawMeta === null ? null : ProviderMetaRowSchema.safeParse(rawMeta);
+    if (metaRow !== null && !metaRow.success) return err(shapeError('select daily_plan'));
+    const meta =
+      metaRow === null
+        ? null
+        : {
+            llmProvider: metaRow.data.llm_provider,
+            llmModel: metaRow.data.llm_model,
+            ttsProvider: metaRow.data.tts_provider,
+            ttsVoice: metaRow.data.tts_voice,
+          };
     const parsed = DailyPlanSchema.safeParse({
       status: 'ready',
       planDate: row['plan_date'],
@@ -222,6 +245,8 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
           ? null
           : { id: question.value['id'], text: question.value['text'], category: question.value['category'] },
       seedRemaining: row['seed_remaining'] ?? null,
+      meta,
+      fallbackReason: row['fallback_reason'] ?? null,
     });
     return parsed.success ? ok(parsed.data) : err(shapeError('select daily_plan'));
   };

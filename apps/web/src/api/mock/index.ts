@@ -3,14 +3,19 @@ import {
   err,
   NtdSchema,
   ok,
+  PlanDateSchema,
   SettingsPatchSchema,
   SettingsSchema,
   SlotStartSchema,
+  SrsSettingsSchema,
   StoragePathSchema,
 } from '@english-coach/contracts';
-import type { AppError, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
+import type { AppError, Card, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
+import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
+import { noonFixture } from './fixtures/noon';
+import type { NoonFixtureSize } from './fixtures/noon';
 
 export const MOCK_MARKER = '__EC_MOCK__';
 /** public/mock/tts.wav（約 0.1 秒的靜音）。 */
@@ -57,12 +62,44 @@ const issuesOf = (e: { readonly issues: readonly { readonly path: readonly Prope
   issues: e.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
 });
 
-/** 資料在記憶體、不發任何網路請求。`error` 讓登入與存設定失敗；其他已知名稱暫同 default。 */
+/** 中午複習的張數：`empty` 是 0 張；`?noon=short` 是 18 張（沒有對應的情境名稱，名稱清單由 QA 固定）；其餘 25 張。 */
+function noonSizeOf(scenario: MockScenario, search: string): NoonFixtureSize {
+  if (scenario === 'empty') return 0;
+  return new URLSearchParams(search).get('noon') === 'short' ? 18 : 25;
+}
+
+/** 已評過的卡存在這個分頁的 sessionStorage（重新整理後接著做；關掉分頁就沒了）。讀寫失敗就只留在記憶體。 */
+function loadReviewed(key: string): Set<string> {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? (parsed as readonly unknown[]).filter((v): v is string => typeof v === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReviewed(key: string, ids: ReadonlySet<string>): void {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // 寫不進去就算了：mock 資料本來就只是示範。
+  }
+}
+
+/** 資料在記憶體、不發任何網路請求。`error` 讓登入與存設定失敗、`empty` 是 0 張、`prep-pending` 是素材準備中，其他已知名稱同 default。 */
 export function createMockApi(search: string): ApiRuntime {
   const { scenario, unknown } = parseScenario(search);
   let settings = SettingsSchema.parse({});
   let slotStart = SlotStartSchema.parse({});
   const snapshot = (): SettingsResponse => ({ settings, slotStart, paidUsageThisMonthNtd: MOCK_PAID_USAGE_NTD });
+  const todayResult = toTaipeiPlanDate(new Date());
+  const today = todayResult.ok ? todayResult.value : PlanDateSchema.parse('2026-11-29');
+  const size = noonSizeOf(scenario, search);
+  const fixture = noonFixture(size, today);
+  const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
+  const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
+  const reviewed = loadReviewed(reviewKey);
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -81,6 +118,23 @@ export function createMockApi(search: string): ApiRuntime {
       slotStart = patch.data.slot_start ?? slotStart;
       return Promise.resolve(ok(snapshot()));
     },
+    planToday: () => Promise.resolve(ok(scenario === 'prep-pending' ? { status: 'pending' as const, planDate: today } : fixture.plan)),
+    listCards: (ids) => Promise.resolve(ok(ids.flatMap((id) => cards.get(id) ?? []))),
+    listReviewedCardIds: () => Promise.resolve(ok(fixture.cards.map((card) => card.id).filter((id) => reviewed.has(id)))),
+    getSrsSettings: () => Promise.resolve(ok(SrsSettingsSchema.parse({}))),
+    review: (req) => {
+      const card = cards.get(req.cardId);
+      if (card === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock card not found' }));
+      if (reviewed.has(req.cardId)) return Promise.resolve(err({ kind: 'conflict', entity: 'card', message: 'mock card already reviewed today' }));
+      const outcome = applyReview(card.schedule, req.rating, today, SrsSettingsSchema.parse({}));
+      if (!outcome.ok) return Promise.resolve(err(outcome.error));
+      const next: Card = { ...card, schedule: outcome.value.schedule };
+      cards.set(req.cardId, next);
+      reviewed.add(req.cardId);
+      saveReviewed(reviewKey, reviewed);
+      return Promise.resolve(ok(next));
+    },
+    checkin: () => Promise.resolve(ok(null)),
     getSession: () => Promise.resolve(demoSession()),
     signInWithPassword: () =>
       Promise.resolve(

@@ -1,4 +1,19 @@
-import type { AppError, Result, SettingsPatch, SettingsResponse, StoragePath, TtsResponse, UserId } from '@english-coach/contracts';
+import type {
+  AppError,
+  Card,
+  CardId,
+  CheckinEvent,
+  DailyPlan,
+  PlanDate,
+  Result,
+  ReviewRequest,
+  SettingsPatch,
+  SettingsResponse,
+  SrsSettings,
+  StoragePath,
+  TtsResponse,
+  UserId,
+} from '@english-coach/contracts';
 
 export type AuthSession = { readonly userId: UserId; readonly email: string };
 
@@ -28,6 +43,19 @@ export interface ApiClient {
   getSettings(): Promise<Result<SettingsResponse, AppError>>;
   /** POST /settings（§4.15.2）：送 patch，回完整設定；伺服器驗證不合格回 `validation`（`issues` 帶路徑）。 */
   saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
+  // T-033 的六個方法（§9.1.7 過渡 1：QA 探針仍寫完整字面值，所以暫時選填；改回必填由 T-020 之後第一張改 `ApiClient` 的單做）。
+  /** POST /plan/today（冪等）。 */
+  planToday?: () => Promise<Result<DailyPlan, AppError>>;
+  /** 讀 `card` 表（只回請求的 id 中讀得到的）。 */
+  listCards?: (ids: readonly CardId[]) => Promise<Result<readonly Card[], AppError>>;
+  /** 這個台北日期已評過的卡（`card_review.review_date`）。 */
+  listReviewedCardIds?: (planDate: PlanDate) => Promise<Result<readonly CardId[], AppError>>;
+  /** `profile.settings.srs`；缺就用預設值。 */
+  getSrsSettings?: () => Promise<Result<SrsSettings, AppError>>;
+  /** POST /reviews；今天已評過回 `conflict`。 */
+  review?: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
+  /** POST /checkins（冪等）。 */
+  checkin?: (e: CheckinEvent) => Promise<Result<null, AppError>>;
 }
 
 /** 預覽（mock 模式）才有：畫面據此顯示「預覽：假資料」，不需要知道資料模式。 */

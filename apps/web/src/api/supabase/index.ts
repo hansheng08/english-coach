@@ -1,14 +1,31 @@
 import { createClient } from '@supabase/supabase-js';
 import {
   ApiErrorBodySchema,
+  CardIdSchema,
+  CardSchema,
+  DailyPlanSchema,
   err,
   ok,
   SettingsResponseSchema,
+  SrsSettingsSchema,
   tryCatchAsync,
   TtsResponseSchema,
   UserIdSchema,
 } from '@english-coach/contracts';
-import type { ApiErrorBody, AppError, Result, SettingsResponse, StoragePath } from '@english-coach/contracts';
+import type {
+  ApiErrorBody,
+  AppError,
+  Card,
+  CardId,
+  CheckinEvent,
+  DailyPlan,
+  PlanDate,
+  Result,
+  ReviewRequest,
+  SettingsResponse,
+  SrsSettings,
+  StoragePath,
+} from '@english-coach/contracts';
 import type { ApiClient, ApiClientDeps, ApiRuntime, AuthSession } from '../client';
 
 type AuthErrorLike = { readonly message: string; readonly status?: number | undefined; readonly code?: string | undefined };
@@ -42,13 +59,35 @@ export type SupabaseApiConfig = {
   readonly functionsUrl?: string;
   readonly publishableKey?: string;
   readonly ttsBucket?: SignedUrlSource;
+  /** PostgREST 的網址（不含結尾 `/`），讀表用；`createApi` 一定傳入真正的網址。 */
+  readonly restUrl?: string;
 };
 
 const TTS_SIGNED_URL_SECONDS = 3600;
 /** 沒有設定 `functionsUrl` 時的預設：本機 `supabase start` 的位址（絕對網址）。`createApi` 一定傳入真正的網址。 */
 const LOCAL_FUNCTIONS_URL = 'http://127.0.0.1:54321/functions/v1/api';
+const LOCAL_REST_URL = 'http://127.0.0.1:54321/rest/v1';
 
-/** 伺服器的 `ApiErrorBody`（§5.0.4）→ 前端的 `AppError`；/tts 不會回的種類（not_found 等）統一成 internal。 */
+/** `card` 表的一列（snake_case）→ `CardSchema` 的候選物件；欄位型別由 `CardSchema.safeParse` 檢查。 */
+function cardCandidate(row: Readonly<Record<string, unknown>>): unknown {
+  return {
+    id: row['id'],
+    chunk: row['chunk'],
+    meaningZh: row['meaning_zh'],
+    exampleEn: row['example_en'],
+    synonyms: row['synonyms'],
+    sourceSentence: row['source_sentence'],
+    sourceType: row['source_type'],
+    schedule: { state: row['state'], correctCount: row['correct_count'], intervalStep: row['interval_step'], dueDate: row['due_date'] },
+    priorityNew: row['priority_new'],
+    ttsPath: row['tts_path'],
+    generatedBy: row['generated_by'],
+    createdAt: row['created_at'],
+    masteredAt: row['mastered_at'],
+  };
+}
+
+/** 伺服器的 `ApiErrorBody`（§5.0.4）→ 前端的 `AppError`；不會從 api 函式回來的種類（news_unavailable）統一成 internal。 */
 function fromErrorBody(body: ApiErrorBody['error']): AppError {
   const provider = body.provider ?? 'azure-speech';
   const capability = body.capability ?? 'tts';
@@ -77,6 +116,8 @@ function fromErrorBody(body: ApiErrorBody['error']): AppError {
       return { kind: 'storage_failed', op: 'download', message: body.message };
     case 'not_found':
     case 'conflict':
+      // 目前只有 /reviews 會回這兩種（對象是卡片）。
+      return { kind: body.kind, entity: 'card', message: body.message };
     case 'news_unavailable':
       return internal(`unexpected error kind ${body.kind}`);
     default: {
@@ -97,34 +138,41 @@ const DEFAULT_DEPS: ApiClientDeps = {
 export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DEFAULT_DEPS, config: SupabaseApiConfig = {}): ApiClient {
   const functionsUrl = config.functionsUrl ?? LOCAL_FUNCTIONS_URL;
 
-  /** 帶 token 呼叫 `api`（只用注入的 fetch 與 token；§9.1.7）。`body` 省略＝GET。 */
-  async function callApi(path: string, body?: unknown): Promise<Result<unknown, AppError>> {
+  const restUrl = config.restUrl ?? LOCAL_REST_URL;
+
+  /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
+  async function send(url: string, init: { readonly method: 'GET' | 'POST'; readonly body?: unknown }, label: string): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
     if (!token.ok) return token;
     if (token.value === null) return err(unauthenticated());
     const { value: accessToken } = token;
     const res = await tryCatchAsync(
       () =>
-        deps.fetch(`${functionsUrl}${path}`, {
-          method: body === undefined ? 'GET' : 'POST',
+        deps.fetch(url, {
+          method: init.method,
           headers: {
             Authorization: `Bearer ${accessToken}`,
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
             ...(config.publishableKey === undefined ? {} : { apikey: config.publishableKey }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
         }),
-      () => internal('request failed'),
+      () => internal(`${label} request failed`),
     );
     if (!res.ok) return res;
-    const json = await tryCatchAsync(() => res.value.json() as Promise<unknown>, () => internal('response is not JSON'));
+    if (res.value.status === 204) return ok(null);
+    const json = await tryCatchAsync(() => res.value.json() as Promise<unknown>, () => internal(`${label} response is not JSON`));
     if (!json.ok) return json;
     if (res.value.ok) return ok(json.value);
-    const parsedBody = ApiErrorBodySchema.safeParse(json.value);
-    return err(parsedBody.success ? fromErrorBody(parsedBody.data.error) : internal('error response has an unexpected shape'));
+    const body = ApiErrorBodySchema.safeParse(json.value);
+    return err(body.success ? fromErrorBody(body.data.error) : internal(`${label} error response has an unexpected shape`));
   }
 
-  const postTts = (text: string): Promise<Result<unknown, AppError>> => callApi('/tts', { text });
+  const postTts = (text: string) => send(`${functionsUrl}/tts`, { method: 'POST', body: { text } }, 'tts');
+  const postApi = (path: string, body: unknown) => send(`${functionsUrl}${path}`, { method: 'POST', body }, path);
+  /** 設定頁用：`body` 省略＝GET，否則 POST。 */
+  const callApi = (path: string, body?: unknown) =>
+    send(`${functionsUrl}${path}`, body === undefined ? { method: 'GET' } : { method: 'POST', body }, path);
 
   async function settingsCall(path: string, body?: unknown): Promise<Result<SettingsResponse, AppError>> {
     const json = await callApi(path, body);
@@ -133,9 +181,69 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
     return parsed.success ? ok(parsed.data) : err(internal('settings response has an unexpected shape'));
   }
 
+  /** PostgREST 讀表（RLS 限制只讀得到自己的列）；回應是列的陣列。 */
+  async function getRows(query: string): Promise<Result<readonly Record<string, unknown>[], AppError>> {
+    const r = await send(`${restUrl}${query}`, { method: 'GET' }, 'rest');
+    if (!r.ok) return r;
+    if (!Array.isArray(r.value)) return err(internal('rest response is not an array'));
+    const rows: Record<string, unknown>[] = [];
+    for (const row of r.value as readonly unknown[]) {
+      if (typeof row !== 'object' || row === null) return err(internal('rest row is not an object'));
+      rows.push({ ...row });
+    }
+    return ok(rows);
+  }
+
   return {
     getSettings: () => settingsCall('/settings'),
     saveSettings: (patch) => settingsCall('/settings', patch),
+    async planToday() {
+      const json = await postApi('/plan/today', {});
+      if (!json.ok) return json;
+      const parsed = DailyPlanSchema.safeParse(json.value);
+      return parsed.success ? ok<DailyPlan>(parsed.data) : err(internal('plan response has an unexpected shape'));
+    },
+    async listCards(ids: readonly CardId[]) {
+      if (ids.length === 0) return ok<readonly Card[]>([]);
+      const rows = await getRows(`/card?select=*&id=in.(${ids.join(',')})`);
+      if (!rows.ok) return rows;
+      const cards: Card[] = [];
+      for (const row of rows.value) {
+        const parsed = CardSchema.safeParse(cardCandidate(row));
+        if (!parsed.success) return err(internal('card row has an unexpected shape'));
+        cards.push(parsed.data);
+      }
+      return ok<readonly Card[]>(cards);
+    },
+    async listReviewedCardIds(planDate: PlanDate) {
+      const rows = await getRows(`/card_review?select=card_id&review_date=eq.${planDate}`);
+      if (!rows.ok) return rows;
+      const ids: CardId[] = [];
+      for (const row of rows.value) {
+        const parsed = CardIdSchema.safeParse(row['card_id']);
+        if (!parsed.success) return err(internal('card_review row has an unexpected shape'));
+        ids.push(parsed.data);
+      }
+      return ok<readonly CardId[]>(ids);
+    },
+    async getSrsSettings() {
+      const rows = await getRows('/profile?select=settings&limit=1');
+      if (!rows.ok) return rows;
+      const settings = rows.value[0]?.['settings'];
+      const srs = typeof settings === 'object' && settings !== null && 'srs' in settings ? settings.srs : {};
+      const parsed = SrsSettingsSchema.safeParse(srs);
+      return parsed.success ? ok<SrsSettings>(parsed.data) : err(internal('srs settings are invalid'));
+    },
+    async review(req: ReviewRequest) {
+      const json = await postApi('/reviews', req);
+      if (!json.ok) return json;
+      const parsed = CardSchema.safeParse(json.value);
+      return parsed.success ? ok<Card>(parsed.data) : err(internal('review response has an unexpected shape'));
+    },
+    async checkin(e: CheckinEvent) {
+      const json = await postApi('/checkins', e);
+      return json.ok ? ok(null) : json;
+    },
     async tts(text) {
       const json = await postTts(text);
       if (!json.ok) return json;
@@ -194,6 +302,7 @@ export function createApi(): ApiRuntime {
   };
   const client = createSupabaseApiClient(supabase.auth, deps, {
     functionsUrl: `${url}/functions/v1/api`,
+    restUrl: `${url}/rest/v1`,
     publishableKey: key,
     ttsBucket: supabase.storage.from('tts'),
   });
