@@ -124,6 +124,8 @@ export function noonFixture(size: NoonFixtureSize, today: PlanDate): { readonly 
     cardIds: cards.map((card) => card.id),
     tonightQuestion: null,
     seedRemaining: size === 25 ? 512 : 0,
+    meta: null,
+    fallbackReason: null,
   };
   return { plan, cards };
 }
