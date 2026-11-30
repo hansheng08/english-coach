@@ -122,6 +122,7 @@ jobs:
           bash .github/scripts/run-task-merge-main-test.sh
           bash .github/scripts/run-task-usage-limit-test.sh
           bash .github/scripts/run-task-validate-id-test.sh
+          bash .github/scripts/run-task-validate-dispatch-test.sh
           bash .github/scripts/ci-guard-mode-test.sh
           bash .github/scripts/pr-body-check-test.sh
           bash .github/scripts/ci-supersede-test.sh

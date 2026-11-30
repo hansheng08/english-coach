@@ -3,7 +3,7 @@
   "max_jobs": {
     "ci-supersede.yml": 1,
     "ci.yml": 7,
-    "claude-run-task.yml": 1,
+    "claude-run-task.yml": 2,
     "claude.yml": 1,
     "g3-comment-guard.yml": 1,
     "notify-grok.yml": 1,

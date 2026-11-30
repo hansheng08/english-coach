@@ -23,7 +23,14 @@ export function gateProblems(text) {
   if (gate === null) return ['no gate job'];
   const out = [];
   if (hasConcurrency(gate)) out.push('gate has concurrency');
-  if (/^concurrency:/m.test(text)) out.push('workflow-level concurrency');
+  // A top-level group is required by CL-2, but it must not serialize by task
+  // (that would queue this gate). A group mentioning github.run_id is allowed.
+  if (/^concurrency:/m.test(text)) {
+    const gm = /^concurrency:\n  group: ([^\n]+)$/m.exec(text);
+    if (!gm || !/github\.run_id/.test(gm[1] ?? '') || /client_payload\.task/.test(gm[1] ?? '')) {
+      out.push('workflow-level concurrency');
+    }
+  }
   const claudeJob = Object.keys({ claude: 1, 'run-task': 1 }).map((n) => jobText(text, n)).find((j) => j !== null);
   if (!claudeJob || !hasConcurrency(claudeJob)) out.push('claude job lacks concurrency');
   if (!/^ {4}needs:.*gate/m.test(claudeJob ?? '')) out.push('claude job does not need gate');
@@ -57,6 +64,7 @@ describe('O-036 wrapper', () => {
   it('(AC-O36-5) (TC-14) gate/concurrency structure: fixture accepted, workflow-level concurrency or gate concurrency rejected', () => {
     expect(gateProblems(GOOD)).toEqual([]);
     expect(gateProblems(`concurrency:\n  group: g\n${GOOD}`)).toContain('workflow-level concurrency');
+    expect(gateProblems(`concurrency:\n  group: claude-run-task-run-\${{ github.run_id }}\n  cancel-in-progress: false\n${GOOD}`)).toEqual([]);
     expect(gateProblems(GOOD.replace('    steps: []\n', '    concurrency:\n      group: g\n    steps: []\n'))).toContain('gate has concurrency');
     expect(gateProblems(GOOD.replace('needs: gate', 'needs: x'))).toContain('claude job does not need gate');
   });

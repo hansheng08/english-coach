@@ -488,12 +488,57 @@ export function runTaskOrderProblems(yml) {
     const i = named(n);
     if (i < 0 || !/^ {8}if: always\(\)\s*$/m.test(blocks[i])) problems.push(`claude-run-task.yml: "${n}" is not if: always() (O-032)`);
   }
-  if (!yml.includes('\nconcurrency:\n  group: claude-run-task-${{ github.event.client_payload.task }}\n  cancel-in-progress: false\n')) {
-    problems.push('claude-run-task.yml: concurrency group / cancel-in-progress changed (O-032)');
+  // O-036: the original task group stays on the run-task job (indented).
+  // A workflow-level copy of that group would queue the gate job.
+  if (yml.includes('\nconcurrency:\n  group: claude-run-task-${{ github.event.client_payload.task }}\n')) {
+    problems.push('claude-run-task.yml: task concurrency group must not be workflow-level (O-036)');
+  }
+  if (!yml.includes('\n    concurrency:\n      group: claude-run-task-${{ github.event.client_payload.task }}\n      cancel-in-progress: false\n')) {
+    problems.push('claude-run-task.yml: run-task job concurrency group / cancel-in-progress changed (O-032, O-036)');
   }
   const up = named('Upload run-task outcome');
   if (up < 0 || !blocks[up].includes('\n          name: run-task-outcome-${{ github.event.client_payload.task }}\n')) problems.push('claude-run-task.yml: run-task-outcome artifact name changed (O-032)');
   if (!yml.includes('\n          name: claude-execution-output-${{ github.event.client_payload.task }}-${{ github.run_id }}\n')) problems.push('claude-run-task.yml: claude-execution-output artifact name changed (O-032)');
+  return problems;
+}
+
+// O-036: gate job with no concurrency, dispatch check from the trusted copy,
+// Notify only on failure, run-name frozen, top-level concurrency per run id.
+export function runTaskGateProblems(yml) {
+  const problems = [];
+  if (typeof yml !== 'string' || yml.trim() === '') return ['claude-run-task.yml: workflow text is empty (O-036)'];
+  if (!yml.includes('\nrun-name: run-task ${{ github.event.client_payload.task }}\n')) {
+    problems.push('claude-run-task.yml: run-name is not the frozen run-task <id> form (O-036)');
+  }
+  if (!yml.includes('\nconcurrency:\n  group: claude-run-task-run-${{ github.run_id }}\n  cancel-in-progress: false\n')) {
+    problems.push('claude-run-task.yml: top-level concurrency must be per github.run_id (O-036, CL-2)');
+  }
+  const gateStart = yml.search(/\n  gate:\n/);
+  if (gateStart < 0) {
+    problems.push('claude-run-task.yml: gate job is missing (O-036)');
+    return problems;
+  }
+  const rest = yml.slice(gateStart + 1);
+  const next = rest.search(/\n  [A-Za-z0-9_-]+:\n/);
+  const gate = next < 0 ? yml.slice(gateStart) : yml.slice(gateStart, gateStart + 1 + next);
+  if (/^    concurrency:/m.test(gate)) problems.push('claude-run-task.yml: gate job must not have concurrency (O-036)');
+  if (!/^    timeout-minutes: 10\s*$/m.test(gate)) problems.push('claude-run-task.yml: gate job timeout-minutes must be 10 (O-036)');
+  if (!/persist-credentials: false/.test(gate)) problems.push('claude-run-task.yml: gate checkout must set persist-credentials: false (O-036)');
+  if (!/bash "\$\{RUNNER_TEMP\}\/trusted\/\.github\/scripts\/run-task-validate-dispatch\.sh"/.test(gate)) {
+    problems.push('claude-run-task.yml: Validate dispatch must run from the trusted copy (O-036)');
+  }
+  if (!/^      - name: Notify Grok chief of staff\n        if: failure\(\)/m.test(gate)) {
+    problems.push('claude-run-task.yml: gate Notify must be if: failure() (O-036)');
+  }
+  if (/outcome['"]?\s*[:=]\s*['"]?success/.test(gate)) {
+    problems.push('claude-run-task.yml: gate job must not announce a successful outcome (O-036)');
+  }
+  if (/continue-on-error:/.test(gate)) {
+    problems.push('claude-run-task.yml: gate job must not set continue-on-error (O-036)');
+  }
+  if (!/^    needs: gate\s*$/m.test(yml)) {
+    problems.push('claude-run-task.yml: run-task job must need gate (O-036)');
+  }
   return problems;
 }
 
@@ -651,6 +696,9 @@ export function checkPermissions(inputs) {
     if (!yml.includes('不合併')) {
       errors.push('claude-run-task.yml: Claude prompt no longer says 不合併 (O-034)');
     }
+    const gate = runTaskGateProblems(yml);
+    errors.push(...gate);
+    if (!gate.length) report.push('O-036: gate job has no concurrency, dispatch check from trusted copy, Notify on failure only, run-name frozen, top-level concurrency per run id');
     const deny = perms.deny ?? [];
     if (!deny.includes('Bash(git merge*)')) {
       errors.push('settings.json deny does not include Bash(git merge*) (O-034)');
