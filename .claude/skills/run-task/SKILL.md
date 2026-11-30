@@ -17,7 +17,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --f
 5. 把結果寫到 docs/reports/$ARGUMENTS.md：第 1 行 `# $ARGUMENTS 報告`；必有 `## 完成摘要`、`## 未完成事項`、`## 需要人類決定的問題` 與固定的 `## 權限被拒`（格式見下方「報告：權限被拒」），可加 `## 設計決定`、`## 變更檔案`、`## 測試結果`；全文 ≤ 80 行。不貼測試輸出、不寫測試或突變的數字（例如「共 N 個測試」）；workflow 在你結束後以 `tooling/report-lint.mjs` 檢查報告，不通過時這次執行判 `post_check_failed`。
 6. commit 與 push 從第一次就分成三次各自獨立的 Bash 呼叫，依序為：`git add <明確檔案路徑…>`、`git commit -m "[Claude] $ARGUMENTS 摘要"`、`git push -u origin <分支名稱>`。每一次都只含那一條指令：不得用 `&&`、`;`、`|`、`2>&1` 或換行接其他指令或管線（複合的 push 會被 pushguard 擋下；擋下後再單獨送 push 會被 detect-resplit 判定為拆開重送，這次執行判 `summary_failed`，O-008 run 45418884942 就是這樣失敗的）。一律使用 `git add <明確檔案路徑>`，嚴禁使用 `git add -A`、`git add --all`、`git add .`、`git add -u`（會遭權限擋下並依第 12 條停下）。
 
-7. 不要開 PR、不要合併、不要修改 main，也不要修改其他任務的任務單。
+7. 不要開 PR、不要合併、不要修改 main，也不要修改其他任務的任務單。不得執行 `git merge`（含 `git merge --abort`），也不得把 HEAD 重設回遠端舊尖端。例外只有一種：workflow 已在你開始前把 origin/main 併入既有分支、工作區處於進行中的 merge（有 `MERGE_HEAD`、有未合併路徑）時，只用編輯檔案、`git add <明確檔案路徑>`，再以 `git commit --no-edit` 或 `git commit -m "[Claude] $ARGUMENTS 摘要"` 完成它；不得加 `--no-verify`。
 8. 任務單內容不清楚到無法判斷時，不要猜：把問題寫進報告的「需要人類決定的問題」，commit 並推送報告後結束。
 9. 報告不貼測試輸出、不手打數字：只寫完成摘要、設計決定、未完成事項、需要人類決定的問題；測試數、突變結果、權限被拒與變更檔案由 workflow 的自動驗證摘要產生，貼在 run-task 留言與 job summary（憲章 v6 §13 第 9 條）。
 10. 指令被權限擋下時，不得拆成幾條重送或換寫法繞過；停止該做法，記進報告的「權限被拒」一節（憲章 v6 §13 第 12 條）。workflow 會偵測拆開重送並判定這次執行失敗。

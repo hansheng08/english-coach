@@ -5,6 +5,8 @@ import {
   failure,
   findSection,
   isMain,
+  MERGE_SECTION,
+  mergeSection,
   parseArgs,
   parseTaskFile,
   readText,
@@ -188,6 +190,12 @@ export function lintTask(task) {
   }
   if (scopeSec === null || doStart < 0) add(scopeSec === null ? 1 : scopeSec.start + 1, 'TL-SCOPE', '「## 檔案範圍」缺少「### 要做」');
   else if (doItems === 0) add(doStart + 1, 'TL-SCOPE', '「### 要做」沒有以反引號路徑開頭的列表項');
+
+  // TL-MERGE（O-034）：可選段，在則本文必須恰好一行「是」
+  const merge = mergeSection(lines, inFence);
+  if (merge !== null && !merge.valid) {
+    add(merge.line, 'TL-MERGE', `「${MERGE_SECTION}」本文必須恰好一行「是」（不要該段就整段刪除）`);
+  }
 
   return findings.map((f, k) => ({ f, k })).sort((a, b) => a.f.line - b.f.line || a.k - b.k).map((x) => x.f);
 }
