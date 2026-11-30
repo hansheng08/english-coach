@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { acPrefix, matchGlob, parseTaskFile } from './task-file.mjs';
+import { acPrefix, globOverlaps, hasStringMarks, isRepoPathMention, matchGlob, mentionsInLintedSections, parseTaskFile } from './task-file.mjs';
 
 describe('task-file', () => {
   it('(AC-O8-5) (TC-20) matchGlob: * and ? stay inside a segment, ** crosses segments', () => {
@@ -10,6 +10,52 @@ describe('task-file', () => {
     expect(matchGlob('a/**/b', 'a/b')).toBe(true);
     expect(matchGlob('a.b', 'aXb')).toBe(false);
     expect(matchGlob('vitest.config.ts', 'vitest.config.ts')).toBe(true);
+  });
+
+  it('(AC-O35-1) (TC-1) globOverlaps: four overlapping pairs true, a/x.ts vs a/x.test.ts false, bad input false', () => {
+    expect(globOverlaps('a/**', 'a/b/c.ts')).toBe(true);
+    expect(globOverlaps('a/*.ts', 'a/b.ts')).toBe(true);
+    expect(globOverlaps('a/**', 'a/b/**')).toBe(true);
+    expect(globOverlaps('a/x.ts', 'a/x.ts')).toBe(true);
+    expect(globOverlaps('a/x.ts', 'a/x.test.ts')).toBe(false);
+    expect(globOverlaps('a/*.ts', 'a/b/c.ts')).toBe(false);
+    expect(globOverlaps('a/**/b.ts', 'a/b.ts')).toBe(true);
+    expect(globOverlaps('**/*.qa.test.ts', 'apps/web/x.ts')).toBe(false);
+    expect(globOverlaps('a?.ts', 'ab.ts')).toBe(true);
+    expect(globOverlaps('a?.ts', 'a/.ts')).toBe(false);
+    expect(globOverlaps(undefined, 'a')).toBe(false);
+    expect(globOverlaps('', '')).toBe(false);
+  });
+
+  it('(AC-O35-1) (TC-2) isRepoPathMention rejects commands, unrooted names, branch names, spaces, URLs', () => {
+    for (const t of ['pnpm check', 'git push -u origin task/O-035', 'foo/bar.ts', 'docs/o-035-o-036', 'docs/tasks/ x', 'https://docs/x.md', 'isQaTestFile', 'a.md', '', 'docs', 'tooling/task file.mjs']) {
+      expect(isRepoPathMention(t), t).toBe(false);
+    }
+    expect(isRepoPathMention(undefined)).toBe(false);
+  });
+
+  it('(AC-O35-1) (TC-3) isRepoPathMention accepts root files, rooted files, rooted globs, directories', () => {
+    for (const t of ['CLAUDE.md', 'package.json', '.gitleaksignore', 'tooling/task-file.mjs', 'docs/tasks/O-035.md', 'apps/**', 'packages/contracts/*', 'tooling/', 'docs/tasks', 'docs/adr', 'test/a?.ts', '.github/workflows/x.yml']) {
+      expect(isRepoPathMention(t), t).toBe(true);
+    }
+  });
+
+  it('(AC-O35-1) (TC-4) mentionsInLintedSections: only three sections, outside fences, suppression within 40 chars', () => {
+    const text = [
+      '# X', '## 背景', '`tooling/bg.mjs`', '## 驗收標準', '- `tooling/a.mjs` 與 `docs/tasks/`',
+      '```', '`tooling/fenced.mjs`', '```', '- `tooling/s.mjs` <!-- tl-not-path -->', `- \`tooling/far.mjs\`${' '.repeat(41)}<!-- tl-not-path -->`,
+      '## 測試案例', '| `apps/**` |', '## 限制', '`tooling/lim.mjs`', '## 驗證方式', '`pnpm check` `package.json`', '',
+    ].join('\n');
+    expect(mentionsInLintedSections(text).map((m) => [m.path, m.line])).toEqual([
+      ['tooling/a.mjs', 5], ['docs/tasks/', 5], ['tooling/far.mjs', 10], ['apps/**', 12], ['package.json', 16],
+    ]);
+    expect(mentionsInLintedSections(undefined)).toEqual([]);
+  });
+
+  it('(AC-O35-5) (TC-14) hasStringMarks finds exact marks outside fences only', () => {
+    const text = ['- 含文：`a/b.ts`「hello」', '```', '含文：`c/d.ts`「no」', '```', '說明 `含文：`＋路徑＋`「`字面', ''].join('\n');
+    expect(hasStringMarks(text)).toEqual([{ path: 'a/b.ts', literal: 'hello', line: 1 }]);
+    expect(hasStringMarks(undefined)).toEqual([]);
   });
 
   it('(AC-O34-1) (TC-1) (TC-2) (TC-3) mergeOriginMain is true only for a section whose body is exactly one line 是', () => {

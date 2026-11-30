@@ -33,6 +33,18 @@ describe('scope-check', () => {
     expect(rules(check([t], ['apps/ok.ts']))).toEqual([]);
   });
 
+  it('(AC-O35-6) (TC-16) SC-DENY verdict unchanged and message names the source task of the deny pattern', () => {
+    const orig = task('O-901', 'task/O-901', ['apps/**'], ['apps/secret/**']);
+    const fix = task('O-901-fix1', 'task/O-901', ['docs/extra.md'], ['docs/locked/**']);
+    const fs = checkScope({ branch: 'task/O-901', tasks: [orig, fix], changed: ['apps/secret/a.ts', 'docs/locked/b.md', 'apps/ok.ts'] });
+    expect(rules(fs)).toEqual(['SC-DENY', 'SC-DENY']);
+    expect(fs[0].message).toContain('apps/secret/**');
+    expect(fs[0].message).toContain('O-901');
+    expect(fs[0].message).not.toContain('fix1');
+    expect(fs[1].message).toContain('docs/locked/**');
+    expect(fs[1].message).toContain('O-901-fix1');
+  });
+
   it('(AC-O8-5) (TC-20) glob: * does not cross /, ** does', () => {
     const star = task('O-901', 'task/O-901', ['tooling/*.mjs']);
     const globstar = task('O-901', 'task/O-901', ['tooling/**']);

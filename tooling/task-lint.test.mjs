@@ -141,3 +141,114 @@ describe('task-lint', () => {
     expect(rulesOf(lint(noItems))).toEqual(['TL-SCOPE']);
   });
 });
+
+// ---- O-035 ---------------------------------------------------------------
+const mk = ({ id = 'O-901', branch = 'task/O-901', allow = ['tooling/*.mjs'], other = [], deny = ['apps/**'], ac = [], bg = [], withDo = true }) => {
+  const out = [];
+  for (const l of BASE) {
+    if (l === '`task/O-901`') out.push(`\`${branch}\``);
+    else if (l === '### 要做') out.push(...(withDo ? ['### 要做', ...allow.map((a) => `- \`${a}\`（新增）`)] : []));
+    else if (l.startsWith('- `tooling/*.mjs`') || l.startsWith('- `apps/**`')) continue;
+    else if (l === '### 範圍外') out.push(...(other.length > 0 ? ['### 其他角色', ...other.map((a) => `- \`${a}\``)] : []), '### 範圍外', ...deny.map((d) => `- \`${d}\``));
+    else if (l === '## 背景') out.push(l, ...bg);
+    else if (l.startsWith('- **AC-O901-2**')) out.push(l, ...ac);
+    else out.push(l.replace('O-901', id));
+  }
+  return { id, path: `${id}.md`, text: `${out.join('\n')}\n` };
+};
+const lintCtx = (t, siblings = []) => lintTask(t, { siblings });
+const only = (fs, rule) => fs.filter((f) => f.rule === rule);
+
+describe('task-lint O-035', () => {
+  const orig = mk({ id: 'O-901', allow: ['tooling/*.mjs'], deny: ['apps/**'] });
+  const fix = (over) => mk({ id: 'O-901-fix1', ...over });
+
+  it('(AC-O35-2) (TC-5) fix task deny over original allow, and the reverse direction, both -> TL-FIX-OVERLAP naming both tasks, patterns and lines', () => {
+    const f = fix({ allow: ['docs/extra.md'], deny: ['tooling/**'] });
+    const a = only(lintCtx(f, [orig]), 'TL-FIX-OVERLAP');
+    expect(a).toHaveLength(1);
+    expect(a[0].message).toContain('O-901-fix1');
+    expect(a[0].message).toContain('O-901');
+    expect(a[0].message).toContain('tooling/**');
+    expect(a[0].message).toContain('tooling/*.mjs');
+    expect(a[0].message).toMatch(/第 \d+ 行/);
+    const b = only(lintCtx(orig, [f]), 'TL-FIX-OVERLAP');
+    expect(b).toHaveLength(1);
+  });
+
+  it('(AC-O35-2) (TC-6) original deny over fix allow -> TL-FIX-OVERLAP', () => {
+    const f = fix({ allow: ['apps/web/x.ts'], deny: ['docs/**'] });
+    expect(only(lintCtx(f, [orig]), 'TL-FIX-OVERLAP')).toHaveLength(1);
+    expect(only(lintCtx(orig, [f]), 'TL-FIX-OVERLAP')).toHaveLength(1);
+  });
+
+  it('(AC-O35-2) (TC-7) near-literal non-overlap and different branches pass', () => {
+    const f = fix({ allow: ['tooling/x.test.mjs'], deny: ['tooling/x.mjs'] });
+    const o = mk({ allow: ['tooling/x.test.mjs'], deny: ['tooling/x.mjs'] });
+    expect(only(lintCtx(f, [o]), 'TL-FIX-OVERLAP')).toEqual([]);
+    const other = fix({ branch: 'task/O-777', allow: ['docs/extra.md'], deny: ['tooling/**'] });
+    expect(only(lintCtx(other, [orig]), 'TL-FIX-OVERLAP')).toEqual([]);
+  });
+
+  it('(AC-O35-2) (TC-8) QA test files in deny are not compared', () => {
+    const f = fix({ allow: ['docs/x.md'], deny: ['apps/web/a.qa.test.ts', 'supabase/tests/qa_a.sql'] });
+    const o = mk({ allow: ['apps/**', 'supabase/**'], deny: ['tooling/**'] });
+    expect(only(lintCtx(f, [o]), 'TL-FIX-OVERLAP')).toEqual([]);
+    const f2 = fix({ allow: ['docs/x.md'], deny: ['apps/web/a.ts'] });
+    expect(only(lintCtx(f2, [o]), 'TL-FIX-OVERLAP')).toHaveLength(1);
+  });
+
+  it('(AC-O35-2) (TC-9) old-format task without 要做 is not subject to the overlap rule', () => {
+    const f = fix({ allow: ['docs/extra.md'], deny: ['tooling/**'] });
+    const old = mk({ withDo: false });
+    expect(only(lintCtx(f, [old]), 'TL-FIX-OVERLAP')).toEqual([]);
+    const f0 = fix({ withDo: false, deny: ['tooling/**'] });
+    expect(only(lintCtx(f0, [orig]), 'TL-FIX-OVERLAP')).toEqual([]);
+  });
+
+  it('(AC-O35-3) (TC-10) the rules are off without a sibling context (legacy callers) and only the given file is judged', () => {
+    const f = fix({ allow: ['docs/extra.md'], deny: ['tooling/**'], ac: ['- 需要 `docs/nowhere.md`'] });
+    expect(only(lintTask(f), 'TL-PATH-IN-SCOPE')).toEqual([]);
+    expect(only(lintCtx(orig, []), 'TL-FIX-OVERLAP')).toEqual([]);
+  });
+
+  it('(AC-O35-4) (TC-11) path in 驗收標準 not in own 要做/其他角色 -> TL-PATH-IN-SCOPE; same-branch union does not rescue it', () => {
+    const t = mk({ ac: ['- 檢查 `docs/nowhere.md` 與 `tooling/a.mjs`'] });
+    const hit = only(lintCtx(t, []), 'TL-PATH-IN-SCOPE');
+    expect(hit.map((h) => h.message.split(' ')[0])).toEqual(['docs/nowhere.md']);
+    const sibling = mk({ id: 'O-901-fix1', allow: ['docs/nowhere.md'] });
+    expect(only(lintCtx(t, [sibling]), 'TL-PATH-IN-SCOPE')).toHaveLength(1);
+    const ver = mk({}); ver.text = ver.text.replace('## 驗證方式\n範例。', '## 驗證方式\n跑 `docs/zzz.md`');
+    expect(only(lintCtx(ver, []), 'TL-PATH-IN-SCOPE')).toHaveLength(1);
+  });
+
+  it('(AC-O35-4) (TC-12) path only in 背景 passes; tl-not-path suppresses', () => {
+    expect(only(lintCtx(mk({ bg: ['看 `docs/nowhere.md`'] }), []), 'TL-PATH-IN-SCOPE')).toEqual([]);
+    expect(only(lintCtx(mk({ ac: ['- `docs/nowhere.md` <!-- tl-not-path -->'] }), []), 'TL-PATH-IN-SCOPE')).toEqual([]);
+  });
+
+  it('(AC-O35-4) (TC-13) path in 其他角色 or covered by an allowed glob passes', () => {
+    const t = mk({ other: ['tooling/qa-owner.mjs'], allow: ['docs/reports/**'], ac: ['- `tooling/qa-owner.mjs` `docs/reports/O-901.md` `tooling/*.mjs`'] });
+    expect(only(lintCtx(t, []), 'TL-PATH-IN-SCOPE')).toEqual([]);
+  });
+
+  it('(AC-O35-5) (TC-14) 含文 mark whose path is unowned, even if listed in 範圍外 -> TL-ASSERT-OWNER', () => {
+    const t = mk({ ac: ['- 含文：`apps/web/a.ts`「hello」'], deny: ['apps/**'] });
+    expect(only(lintCtx(t, []), 'TL-ASSERT-OWNER')).toHaveLength(1);
+  });
+
+  it('(AC-O35-5) (TC-15) 含文 mark owned via 其他角色 passes without reading the file', () => {
+    const t = mk({ other: ['.github/workflows/x.yml'], ac: ['- 含文：`.github/workflows/x.yml`「hello」'] });
+    expect(only(lintCtx(t, []), 'TL-ASSERT-OWNER')).toEqual([]);
+    expect(only(lintCtx(mk({ ac: ['- 說明 `含文：`＋路徑＋`「`字面'] }), []), 'TL-ASSERT-OWNER')).toEqual([]);
+  });
+
+  it('(AC-O35-7) (TC-17) weakened rules would be caught: each distinguishing case holds', () => {
+    // 兩個方向都要查；QA 檔不算；本單未列路徑不得被聯集放行；標記必查
+    expect(only(lintCtx(fix({ allow: ['docs/e.md'], deny: ['tooling/**'] }), [orig]), 'TL-FIX-OVERLAP')).toHaveLength(1);
+    expect(only(lintCtx(orig, [fix({ allow: ['docs/e.md'], deny: ['tooling/**'] })]), 'TL-FIX-OVERLAP')).toHaveLength(1);
+    expect(only(lintCtx(fix({ deny: ['x/a.qa.test.ts'] }), [mk({ allow: ['x/**'] })]), 'TL-FIX-OVERLAP')).toEqual([]);
+    expect(only(lintCtx(mk({ ac: ['- `docs/q.md`'] }), [mk({ id: 'O-901-fix1', allow: ['docs/q.md'] })]), 'TL-PATH-IN-SCOPE')).toHaveLength(1);
+    expect(only(lintCtx(mk({ ac: ['- 含文：`docs/q.md`「x」'], deny: ['docs/**'] }), []), 'TL-ASSERT-OWNER')).toHaveLength(1);
+  });
+});
