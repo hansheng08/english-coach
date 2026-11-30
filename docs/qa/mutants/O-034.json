@@ -1,0 +1,68 @@
+{
+  "task": "O-034",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "tooling/task-file.mjs",
+      "before": "mergeOriginMain: merge !== null && merge.valid,",
+      "after": "mergeOriginMain: true,",
+      "expectFail": [
+        "(AC-O34-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "tooling/task-file.mjs",
+      "before": "valid: body.length === 1 && body[0] === '是'",
+      "after": "valid: true",
+      "expectFail": [
+        "(AC-O34-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "tooling/task-lint.mjs",
+      "before": "if (merge !== null && !merge.valid) {",
+      "after": "if (false && merge !== null && !merge.valid) {",
+      "expectFail": [
+        "(AC-O34-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "tooling/merge-main-step.mjs",
+      "before": "if (claude && step.index >= claude.index) problems.push(`\"${MERGE_STEP}\" must come before \"${CLAUDE}\"`);",
+      "after": "",
+      "expectFail": [
+        "(AC-O34-10)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "tooling/merge-main-step.mjs",
+      "before": "if (!SCRIPT_RE.test(step.text)) problems.push(`\"${MERGE_STEP}\" must run run-task-merge-main.sh from the trusted root`);",
+      "after": "",
+      "expectFail": [
+        "(AC-O34-10)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "tooling/merge-main-step.mjs",
+      "before": "if (/continue-on-error\\s*:/.test(step.text)) problems.push(`\"${MERGE_STEP}\" must not have continue-on-error`);",
+      "after": "",
+      "expectFail": [
+        "(AC-O34-10)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "tooling/merge-main-step.mjs",
+      "before": "if (checkout && step.index <= checkout.index) problems.push(`\"${MERGE_STEP}\" must come after \"${CHECKOUT}\"`);",
+      "after": "",
+      "expectFail": [
+        "(AC-O34-10)"
+      ]
+    }
+  ]
+}
