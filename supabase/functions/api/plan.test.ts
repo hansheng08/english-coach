@@ -1,6 +1,8 @@
-import { ApiErrorBodySchema, DailyPlanSchema, err, ok, PlanDateSchema, type LlmProvider } from '@english-coach/contracts';
-import { describe, expect, it } from 'vitest';
+import { ApiErrorBodySchema, DailyPlanSchema, err, NtdSchema, ok, PlanDateSchema, type LlmProvider } from '@english-coach/contracts';
+import { describe, expect, it, vi } from 'vitest';
 import type { TokenClaims } from '../_shared/db/auth.ts';
+import { makeTestSettingsStore } from '../_shared/db/test/fakes.ts';
+import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import { defaultFallback, memStore, type MemOptions } from '../_shared/plan/test/mem-store.ts';
 import { createRegistry } from '../_shared/providers/registry.ts';
 import type { NewsSource } from '../_shared/news/types.ts';
@@ -116,5 +118,44 @@ describe('POST /plan/today (ARCHITECTURE §5.1, §11.2 v1.12)', () => {
     const res = await s.handle(post());
     expect(res.status).toBe(500);
     expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('db_failed');
+  });
+});
+
+describe('POST /plan/today usage wiring (AC-T20-6)', () => {
+  const wired = (paidUsage: () => ReturnType<SettingsStore['paidUsageThisMonthNtd']>) => {
+    const { store } = memStore({ sources, fallback: ok(defaultFallback('semiconductor')) });
+    const providers = createRegistry({ providers: [fakeLlm], env: () => undefined });
+    const resolve = vi.spyOn(providers, 'resolve');
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            now: () => NOW,
+            planStore: () => store,
+            providers,
+            settingsStore: () => makeTestSettingsStore({ paidUsageThisMonthNtd: paidUsage }),
+            fetch: () => Promise.resolve(new Response('', { status: 404 })),
+          }),
+        ),
+      }),
+    );
+    return { handle, resolve };
+  };
+
+  it('(AC-T20-6) (TC-10) passes the monthly paid usage (120) to resolve as the third argument', async () => {
+    const w = wired(() => Promise.resolve(ok(NtdSchema.parse(120))));
+    await w.handle(post());
+    expect(w.resolve).toHaveBeenCalledTimes(1);
+    expect(w.resolve.mock.calls[0]?.[0]).toBe('llm');
+    expect(w.resolve.mock.calls[0]?.[2]).toBe(120);
+  });
+
+  it('(AC-T20-6) (TC-10) a failing usage query is its error status and resolve is never called', async () => {
+    const w = wired(() => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })));
+    const res = await w.handle(post());
+    expect(res.status).toBe(500);
+    expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('db_failed');
+    expect(w.resolve).not.toHaveBeenCalled();
   });
 });

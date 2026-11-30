@@ -1,6 +1,7 @@
-import { err, type AppError, type Result } from '@english-coach/contracts';
+import { err, NtdSchema, ok, type AppError, type Result } from '@english-coach/contracts';
 import type { DbClient, DbResponse } from '../client.ts';
 import type { PlanStore } from '../plan-store.ts';
+import type { SettingsStore } from '../settings-store.ts';
 import type { TtsStore } from '../tts-store.ts';
 import type { UserDb } from '../user-db.ts';
 
@@ -55,6 +56,20 @@ export function makeTestTtsStore(overrides?: Partial<TtsStore>): TtsStore {
     upload: () => notStubbed('upload'),
     signedUrl: () => notStubbed('signedUrl'),
     recordCall: () => notStubbed('recordCall'),
+    ...overrides,
+  };
+}
+
+/**
+ * 測試用 SettingsStore：沒覆寫的方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`（ARCHITECTURE §5.1.1）；
+ * 例外：`paidUsageThisMonthNtd` 預設回 NT$0（免費供應商不看用量，plan／tts 等既有路由的測試不必為此覆寫）。
+ */
+export function makeTestSettingsStore(overrides?: Partial<SettingsStore>): SettingsStore {
+  return {
+    read: () => notStubbed('read'),
+    write: () => notStubbed('write'),
+    setPaidConsent: () => notStubbed('setPaidConsent'),
+    paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(0))),
     ...overrides,
   };
 }

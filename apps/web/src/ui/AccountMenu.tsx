@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import styles from './AccountMenu.module.css';
 import { CloseIcon, HalfIcon, MoonIcon, PersonIcon, SunIcon } from './icons';
 import { readThemePreference, setThemePreference } from './theme';
@@ -139,6 +140,9 @@ export function AccountMenu() {
             <p className={styles['note']} aria-live="polite">
               {describeTheme(pref, systemDark)}
             </p>
+            <Link to="/settings" className={styles['link']}>
+              設定
+            </Link>
           </div>
         </>
       ) : null}

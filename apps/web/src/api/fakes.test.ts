@@ -21,8 +21,8 @@ describe('makeTestApiClient / makeTestApiRuntime (AC-T21-14)', () => {
 
   it('(AC-T21-14) (TC-19) the tts methods have defaults that return not stubbed', async () => {
     const client = makeTestApiClient();
-    expect(await client.tts?.('hi')).toEqual({ ok: false, error: { kind: 'internal', message: 'not stubbed: tts' } });
-    expect(await client.ttsSignedUrl?.(StoragePathSchema.parse(`${USER.userId}/${'f'.repeat(64)}.mp3`))).toMatchObject({ ok: false, error: { kind: 'internal' } });
+    expect(await client.tts('hi')).toEqual({ ok: false, error: { kind: 'internal', message: 'not stubbed: tts' } });
+    expect(await client.ttsSignedUrl(StoragePathSchema.parse(`${USER.userId}/${'f'.repeat(64)}.mp3`))).toMatchObject({ ok: false, error: { kind: 'internal' } });
   });
 
   it('(AC-T21-14) (TC-19) makeTestApiRuntime({ preview: null }) is valid and the override is applied', async () => {
@@ -58,8 +58,8 @@ describe('createSupabaseApiClient composition (AC-T21-14)', () => {
     };
     const global = vi.spyOn(globalThis, 'fetch');
     const client = createSupabaseApiClient(fakeAuth(), { fetch: injected, getAccessToken: () => Promise.resolve('fake-token') });
-    const r = await client.tts?.('hi');
-    expect(r?.ok).toBe(true);
+    const r = await client.tts('hi');
+    expect(r.ok).toBe(true);
     expect(seen).toHaveLength(1);
     const init = seen[0]?.init;
     expect(seen[0]?.url).toMatch(/\/tts$/);
@@ -73,7 +73,7 @@ describe('createSupabaseApiClient composition (AC-T21-14)', () => {
   it('(AC-T21-14) (TC-23) a null access token gives unauthenticated, does not call fetch and does not throw', async () => {
     const injected = vi.fn();
     const client = createSupabaseApiClient(fakeAuth(), { fetch: injected, getAccessToken: () => Promise.resolve(null) });
-    expect(await client.tts?.('hi')).toEqual({ ok: false, error: { kind: 'unauthenticated', message: 'not signed in' } });
+    expect(await client.tts('hi')).toEqual({ ok: false, error: { kind: 'unauthenticated', message: 'not signed in' } });
     expect(injected).not.toHaveBeenCalled();
   });
 
@@ -81,6 +81,6 @@ describe('createSupabaseApiClient composition (AC-T21-14)', () => {
     const body = { error: { kind: 'rate_limited', message: 'slow', retryable: true, provider: 'azure-speech', capability: 'tts', retryAfterSec: 5 } };
     const injected = vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status: 429 })));
     const client = createSupabaseApiClient(fakeAuth(), { fetch: injected, getAccessToken: () => Promise.resolve('t') });
-    expect(await client.tts?.('hi')).toMatchObject({ ok: false, error: { kind: 'rate_limited', retryAfterSec: 5 } });
+    expect(await client.tts('hi')).toMatchObject({ ok: false, error: { kind: 'rate_limited', retryAfterSec: 5 } });
   });
 });

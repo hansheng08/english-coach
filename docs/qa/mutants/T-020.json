@@ -1,0 +1,1457 @@
+{
+  "task": "T-020",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "const DaysSchema = z.number().int().min(1).max(365);",
+      "after": "const DaysSchema = z.number().int().min(1).max(366);",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "const DaysSchema = z.number().int().min(1).max(365);",
+      "after": "const DaysSchema = z.number().int().min(0).max(365);",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (second <= first)",
+      "after": "if (second < first)",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (third <= second)",
+      "after": "if (third < second)",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (s.after_last_days < third)",
+      "after": "if (s.after_last_days <= third)",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (s.forgot_days > first)",
+      "after": "if (s.forgot_days >= first)",
+      "expectFail": [
+        "(AC-T20-3)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "packages/contracts/src/settings.ts",
+      "before": ".default([3, 7, 14])",
+      "after": ".default([3, 7, 15])",
+      "expectFail": [
+        "(AC-T20-1)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "after_last_days: DaysSchema.default(14)",
+      "after": "after_last_days: DaysSchema.default(15)",
+      "expectFail": [
+        "(AC-T20-1)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "forgot_days: DaysSchema.default(1)",
+      "after": "forgot_days: DaysSchema.default(2)",
+      "expectFail": [
+        "(AC-T20-1)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "provider: LlmProviderIdSchema.default('gemini')",
+      "after": "provider: LlmProviderIdSchema.default('gemini-paid')",
+      "expectFail": [
+        "(AC-T20-1)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "model: LlmModelIdSchema.default('gemini-3.5-flash-lite')",
+      "after": "model: LlmModelIdSchema.default('gemini-3.8-flash')",
+      "expectFail": [
+        "(AC-T20-1)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "diagnose_model: LlmModelIdSchema.nullable().default(null)",
+      "after": "diagnose_model: LlmModelIdSchema.nullable().default('gemini-3.8-flash')",
+      "expectFail": [
+        "(AC-T20-1)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "? provider.startsWith('azure-speech') : provider.startsWith('gemini')",
+      "after": "? true : provider.startsWith('gemini')",
+      "expectFail": [
+        "(AC-T20-1)",
+        "(AC-T20-3)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "packages/contracts/src/settings.ts",
+      "before": ": provider.startsWith('gemini')",
+      "after": ": true",
+      "expectFail": [
+        "(AC-T20-1)",
+        "(AC-T20-3)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "MONTHLY_PAID_CAP_NTD_MAX = 1000",
+      "after": "MONTHLY_PAID_CAP_NTD_MAX = 1001",
+      "expectFail": [
+        "(AC-T20-7)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "MONTHLY_PAID_CAP_NTD_PREFILL = 300",
+      "after": "MONTHLY_PAID_CAP_NTD_PREFILL = 301",
+      "expectFail": [
+        "(AC-T20-7)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "z.number().int().min(0).max(MONTHLY_PAID_CAP_NTD_MAX)",
+      "after": "z.number().min(0).max(MONTHLY_PAID_CAP_NTD_MAX)",
+      "expectFail": [
+        "(AC-T20-7)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "z.number().int().min(0).max(MONTHLY_PAID_CAP_NTD_MAX)",
+      "after": "z.number().int().min(1).max(MONTHLY_PAID_CAP_NTD_MAX)",
+      "expectFail": [
+        "(AC-T20-7)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (p.consent && (p.monthly_cap_ntd === undefined || p.monthly_cap_ntd === null))",
+      "after": "if (p.consent && p.monthly_cap_ntd === undefined)",
+      "expectFail": [
+        "(AC-T20-7)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (p.consent && (p.monthly_cap_ntd === undefined || p.monthly_cap_ntd === null))",
+      "after": "if (p.monthly_cap_ntd === undefined || p.monthly_cap_ntd === null)",
+      "expectFail": [
+        "(AC-T20-7)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "if (s.paid_consent_at !== null && s.monthly_paid_cap_ntd === null)",
+      "after": "if (s.paid_consent_at !== null && s.monthly_paid_cap_ntd === undefined)",
+      "expectFail": [
+        "(AC-T20-7)",
+        "(AC-T20-1)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "stt: z.object({ provider: SttProviderIdSchema, model: SttModelIdSchema }).partial().strict().optional(),",
+      "after": "stt: z.object({ provider: SttProviderIdSchema, model: SttModelIdSchema }).partial().optional(),",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "ui: z.object({ m2_seen: M2SeenSchema }).strict().optional(),",
+      "after": "ui: z.object({ m2_seen: M2SeenSchema }).optional(),",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "      .strict()\n      .superRefine((p, ctx) => {",
+      "after": "      .superRefine((p, ctx) => {",
+      "expectFail": [
+        "(AC-T20-2)",
+        "(AC-T20-7)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "  .strict();\nexport type SettingsPatch",
+      "after": "  ;\nexport type SettingsPatch",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "paidUsageThisMonthNtd: NtdSchema,",
+      "after": "paidUsageThisMonthNtd: NtdSchema.optional(),",
+      "expectFail": [
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "slotStart: SlotStartSchema,",
+      "after": "slotStart: SlotStartSchema.optional(),",
+      "expectFail": [
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "packages/contracts/src/billing.ts",
+      "before": "USD_TO_NTD = 35",
+      "after": "USD_TO_NTD = 36",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": ".sort((a, b) => a - b)",
+      "after": ".sort((a, b) => b - a)",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])",
+      "after": "new Set([...(patch.ui?.m2_seen ?? [])])",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    srs: patch.srs ?? current.srs,",
+      "after": "    srs: current.srs,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    news: patch.news ?? current.news,",
+      "after": "    news: current.news,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    llm: overlay(current.llm, patch.llm),",
+      "after": "    llm: current.llm,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    stt: overlay(current.stt, patch.stt),",
+      "after": "    stt: current.stt,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    pronunciation: overlay(current.pronunciation, patch.pronunciation),",
+      "after": "    pronunciation: current.pronunciation,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    tts: overlay(current.tts, patch.tts),",
+      "after": "    tts: current.tts,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "    cards: overlay(current.cards, patch.cards),",
+      "after": "    cards: current.cards,",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": ".filter(([, v]) => v !== undefined)",
+      "after": ".filter(() => true)",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "  if (part === undefined) return base;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "supabase/functions/_shared/settings/merge.ts",
+      "before": "  return {\n    ...current,\n",
+      "after": "  return {\n",
+      "expectFail": [
+        "(AC-T20-2)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "return Math.ceil(usd * USD_TO_NTD);",
+      "after": "return Math.round(usd * USD_TO_NTD);",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "return Math.ceil(usd * USD_TO_NTD);",
+      "after": "return Math.floor(usd * USD_TO_NTD);",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "if (r.tier === 'free') return 0;",
+      "after": "if (r.tier === 'free') return 1;",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "if (r.tier === 'free') return 0;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "|| r.errorKind === 'paid_not_allowed') return 0;",
+      "after": ") return 0;",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "if (r.errorKind === 'not_configured' || r.errorKind === 'paid_not_allowed')",
+      "after": "if (r.errorKind === 'paid_not_allowed')",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "input === null || output === null || price === null",
+      "after": "input === null && output === null || price === null",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "input === null || output === null || price === null",
+      "after": "input === null || price === null",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "PAID_NO_USAGE_COST_NTD = 1",
+      "after": "PAID_NO_USAGE_COST_NTD = 2",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "(input * price.inputPerMillion + output * price.outputPerMillion) / 1_000_000",
+      "after": "(input * price.outputPerMillion + output * price.inputPerMillion) / 1_000_000",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "supabase/functions/_shared/billing/estimate.ts",
+      "before": "return (STT_PRICE_USD_PER_MILLION as Readonly<Record<string, TokenPriceUsd | undefined>>)[r.model] ?? null;",
+      "after": "return null;",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000",
+      "after": "TAIPEI_OFFSET_MS = 7 * 60 * 60 * 1000",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": ".eq('tier', 'paid')",
+      "after": ".eq('tier', 'free')",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "      .eq('user_id', userId)\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": ".gte('created_at', taipeiMonthStart(now).toISOString())",
+      "after": ".gte('created_at', now.toISOString())",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1)",
+      "after": "Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 2)",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "z.number().int().nonnegative()",
+      "after": "z.number().int()",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M58",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "z.number().int().nonnegative()",
+      "after": "z.number().nonnegative()",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M59",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "rows.data.reduce((sum, r) => sum + r.cost_ntd, 0)",
+      "after": "rows.data.reduce((sum, r) => Math.max(sum, r.cost_ntd), 0)",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M60",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "res.value ?? []",
+      "after": "res.value",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M61",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "if (!res.ok) return err(res.error);",
+      "after": "if (!res.ok) return ok(0 as Ntd);",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M62",
+      "file": "supabase/functions/_shared/db/paid-usage.ts",
+      "before": "if (!rows.success) return err({ kind: 'db_failed', message: 'select provider_call returned an unexpected shape' });",
+      "after": "if (!rows.success) return ok(0 as Ntd);",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M63",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "  'latency_ms',\n  'cost_ntd',\n",
+      "after": "  'latency_ms',\n",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M64",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "  'input_tokens',\n  'output_tokens',\n] as const",
+      "after": "  'input_tokens',\n] as const",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M65",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "cost_ntd: estimateCostNtd(r),",
+      "after": "cost_ntd: 0,",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M66",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "input_tokens: r.inputTokens ?? null,",
+      "after": "input_tokens: r.inputTokens ?? 0,",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M67",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "output_tokens: r.outputTokens ?? null,",
+      "after": "output_tokens: r.outputTokens ?? 0,",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M68",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "status: r.errorKind === null ? 'ok' : 'error',",
+      "after": "status: r.errorKind === null ? 'error' : 'ok',",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M69",
+      "file": "supabase/functions/_shared/db/provider-call.ts",
+      "before": "Math.max(0, Math.round(r.latencyMs))",
+      "after": "Math.max(0, Math.floor(r.latencyMs))",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-17)"
+      ]
+    },
+    {
+      "id": "M70",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "key !== 'paid_consent_at' && key !== 'monthly_paid_cap_ntd'",
+      "after": "key !== 'paid_consent_at'",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M71",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "key !== 'paid_consent_at' && key !== 'monthly_paid_cap_ntd'",
+      "after": "key !== 'monthly_paid_cap_ntd'",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M72",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": ".eq('user_id', userId).maybeSingle()",
+      "after": ".maybeSingle()",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M73",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "if (row === null || row === undefined) return ok({ settings: {}, slotStart: {} });",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M74",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "settings: row['settings'] ?? {}",
+      "after": "settings: row['settings']",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M75",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "slotStart: row['slot_start'] ?? {}",
+      "after": "slotStart: row['slot_start']",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M76",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "p_slot_start: slotStart }",
+      "after": "p_slot_start: null }",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M77",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "    setPaidConsent: setPaid,",
+      "after": "    setPaidConsent: () => Promise.resolve(ok(null)),",
+      "expectFail": [
+        "(AC-T20-18)",
+        "(AC-T20-19)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M78",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "paidUsageThisMonthNtd: (now) => sumPaidUsageThisMonthNtd(client.plan, userId, now),",
+      "after": "paidUsageThisMonthNtd: () => Promise.resolve(ok(0 as Ntd)),",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-5)",
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M79",
+      "file": "supabase/functions/_shared/db/settings-store.ts",
+      "before": "return res.ok ? ok(null) : err(res.error);",
+      "after": "return ok(null);",
+      "expectFail": [
+        "(AC-T20-19)",
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M80",
+      "file": "supabase/functions/_shared/db/paid-consent.ts",
+      "before": "p_monthly_cap_ntd: consent ? capNtd : null,",
+      "after": "p_monthly_cap_ntd: capNtd,",
+      "expectFail": [
+        "(AC-T20-18)"
+      ]
+    },
+    {
+      "id": "M81",
+      "file": "supabase/functions/_shared/db/paid-consent.ts",
+      "before": "p_granted: consent,",
+      "after": "p_granted: true,",
+      "expectFail": [
+        "(AC-T20-18)"
+      ]
+    },
+    {
+      "id": "M82",
+      "file": "supabase/functions/_shared/db/paid-consent.ts",
+      "before": "if (!res.ok) return err(res.error);\n  return ok(null);",
+      "after": "return ok(null);",
+      "expectFail": [
+        "(AC-T20-18)"
+      ]
+    },
+    {
+      "id": "M83",
+      "file": "supabase/functions/_shared/db/paid-consent.ts",
+      "before": "p_user_id: userId,",
+      "after": "p_user_id: 'x',",
+      "expectFail": [
+        "(AC-T20-18)"
+      ]
+    },
+    {
+      "id": "M84",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "if (!patch.success) return validation(toIssues(patch.error.issues));",
+      "after": "if (!patch.success) return validation([]);",
+      "expectFail": [
+        "(AC-T20-2)",
+        "(AC-T20-3)",
+        "(AC-T20-7)"
+      ]
+    },
+    {
+      "id": "M85",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  if (!merged.success) return validation(toIssues(merged.error.issues));\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-3)"
+      ]
+    },
+    {
+      "id": "M86",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  if (patch.data.paid !== undefined) {\n    const paid = await store.setPaidConsent(patch.data.paid.consent, patch.data.paid.monthly_cap_ntd ?? null);\n    if (!paid.ok) return failure(paid.error);\n  }\n  const written = await store.write(merged.data, patch.data.slot_start ?? null);\n  if (!written.ok) return failure(written.error);\n",
+      "after": "  const written = await store.write(merged.data, patch.data.slot_start ?? null);\n  if (!written.ok) return failure(written.error);\n  if (patch.data.paid !== undefined) {\n    const paid = await store.setPaidConsent(patch.data.paid.consent, patch.data.paid.monthly_cap_ntd ?? null);\n    if (!paid.ok) return failure(paid.error);\n  }\n",
+      "expectFail": [
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M87",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "patch.data.paid.monthly_cap_ntd ?? null",
+      "after": "patch.data.paid.monthly_cap_ntd || null",
+      "expectFail": [
+        "(AC-T20-4)",
+        "(AC-T20-7)"
+      ]
+    },
+    {
+      "id": "M88",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "patch.data.slot_start ?? null",
+      "after": "patch.data.slot_start ?? SlotStartSchema.parse({})",
+      "expectFail": [
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M89",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "    if (!paid.ok) return failure(paid.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M90",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  if (!written.ok) return failure(written.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-4)"
+      ]
+    },
+    {
+      "id": "M91",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "if (!current.success || !currentSlot.success) return failure",
+      "after": "if (!current.success) return failure",
+      "expectFail": [
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M92",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  if (!usage.ok) return failure(usage.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-4)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M93",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  const read = await store.read();\n  if (!read.ok) return failure(read.error);\n  const settings",
+      "after": "  const read = await store.read();\n  const settings",
+      "expectFail": [
+        "(AC-T20-4)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M94",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "  const read = await store.read();\n  if (!read.ok) return failure(read.error);\n  const current",
+      "after": "  const read = await store.read();\n  const current",
+      "expectFail": [
+        "(AC-T20-4)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M95",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "{ status: 200, headers: JSON_HEADERS }",
+      "after": "{ status: 201, headers: JSON_HEADERS }",
+      "expectFail": [
+        "(AC-T20-4)",
+        "(AC-T20-5)"
+      ]
+    },
+    {
+      "id": "M96",
+      "file": "supabase/functions/api/settings.ts",
+      "before": "const usage = await store.paidUsageThisMonthNtd(now);",
+      "after": "const usage = await store.paidUsageThisMonthNtd(new Date(0));",
+      "expectFail": [
+        "(AC-T20-5)",
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M97",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "deps.providers.resolve('llm', DEFAULT_SETTINGS, used.value)",
+      "after": "deps.providers.resolve('llm', DEFAULT_SETTINGS, 0 as never)",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-21)"
+      ]
+    },
+    {
+      "id": "M98",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "  if (!used.ok) return failure(used.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M99",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "deps.providers.resolve('tts', DEFAULT_SETTINGS, used.value)",
+      "after": "deps.providers.resolve('tts', DEFAULT_SETTINGS, 0 as never)",
+      "expectFail": [
+        "(AC-T20-6)",
+        "(AC-T20-21)"
+      ]
+    },
+    {
+      "id": "M100",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "    if (!used.ok) return failure(used.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M101",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "if (!used.ok) return err(used.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-20)",
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M102",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "deps.providers.resolve('llm', DEFAULT_SETTINGS, used.value)",
+      "after": "deps.providers.resolve('llm', DEFAULT_SETTINGS, 0 as never)",
+      "expectFail": [
+        "(AC-T20-20)",
+        "(AC-T20-21)"
+      ]
+    },
+    {
+      "id": "M103",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "await deps.usage(userId, now)",
+      "after": "await deps.usage(userId, new Date(0))",
+      "expectFail": [
+        "(AC-T20-20)"
+      ]
+    },
+    {
+      "id": "M104",
+      "file": "supabase/functions/daily-prep/index.ts",
+      "before": "usage: (userId, at) => sumPaidUsageThisMonthNtd(client.plan, userId, at),",
+      "after": "usage: (userId, at) => Promise.resolve({ ok: true as const, value: (at.getTime() * 0) as never }),",
+      "expectFail": [
+        "(AC-T20-20)"
+      ]
+    },
+    {
+      "id": "M105",
+      "file": "supabase/migrations/20261129120437_t020_provider_call_cost.sql",
+      "before": "grant insert (cost_ntd, input_tokens, output_tokens)",
+      "after": "grant insert (cost_ntd, input_tokens)",
+      "expectFail": [
+        "(AC-T20-17)",
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M106",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "const RANGE_MESSAGE = '請填 1～365 的整數。';",
+      "after": "const RANGE_MESSAGE = '請填 1～366 的整數。';",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M107",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "errors[field] = issue.code === 'custom' ? ruleMessage(field, [a, b, c, after, forgot]) : RANGE_MESSAGE;",
+      "after": "errors[field] = RANGE_MESSAGE;",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M108",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "if (field === null || errors[field] !== undefined) continue;",
+      "after": "if (field === null) continue;",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M109",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "      return 'step1';",
+      "after": "      return 'step2';",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M110",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "要比第 1 階（${String(n[0])} 天）長。",
+      "after": "要比第 1 階（${String(n[1])} 天）長。",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M111",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "要比第 2 階（${String(n[1])} 天）長。",
+      "after": "要比第 2 階（${String(n[0])} 天）長。",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M112",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "要不小於第 3 階（${String(n[2])} 天）。",
+      "after": "要不小於第 3 階（${String(n[1])} 天）。",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M113",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "要不大於第 1 階（${String(n[0])} 天）。",
+      "after": "要不大於第 1 階（${String(n[1])} 天）。",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M114",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": ".replace(/^srs\\./u, '')",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M115",
+      "file": "apps/web/src/features/settings/srs-form.ts",
+      "before": "after: String(s.after_last_days),",
+      "after": "after: String(s.forgot_days),",
+      "expectFail": [
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M116",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "if (capText === '') setCapText(String(MONTHLY_PAID_CAP_NTD_PREFILL));",
+      "after": "setCapText(String(MONTHLY_PAID_CAP_NTD_PREFILL));",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M117",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "    if (!consent) return;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M118",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "if (PROVIDER_TIERS[settings.llm.provider] === 'paid')",
+      "after": "if (PROVIDER_TIERS[settings.llm.provider] === 'free')",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M119",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "if (PROVIDER_TIERS[settings.stt.provider] === 'paid')",
+      "after": "if (false)",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M120",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "if (PROVIDER_TIERS[settings.pronunciation.provider] === 'paid')",
+      "after": "if (false)",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M121",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "if (PROVIDER_TIERS[settings.tts.provider] === 'paid')",
+      "after": "if (false)",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M122",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "capText.trim() === '' ? Number.NaN : Number(capText)",
+      "after": "capText.trim() === '' ? 0 : Number(capText)",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M123",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "{ paid: { consent: true, monthly_cap_ntd: value.data } }",
+      "after": "{ paid: { consent: false, monthly_cap_ntd: value.data } }",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M124",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "{enabled && cap === 0 ?",
+      "after": "{enabled && cap === 1 ?",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M125",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "disabled={!enabled}",
+      "after": "disabled={false}",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M126",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "（估算，實際費用以供應商帳單為準）",
+      "after": "（實際費用以供應商帳單為準）",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M127",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "{ ...freePatch(data.settings), paid: { consent: false } }",
+      "after": "{ paid: { consent: false } }",
+      "expectFail": [
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M128",
+      "file": "apps/web/src/features/settings/PaidSection.tsx",
+      "before": "    if (r.ok) flag.flash();\n    else {\n      setEnabled(true);",
+      "after": "    flag.flash();\n    if (!r.ok) {\n      setEnabled(true);",
+      "expectFail": [
+        "(AC-T20-10)",
+        "(AC-T20-11)"
+      ]
+    },
+    {
+      "id": "M129",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "id === 'gemini-3.8-flash' ?",
+      "after": "id === 'gemini-3.5-flash-lite' ?",
+      "expectFail": [
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M130",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "disabled={o.paid === true && !props.consent}",
+      "after": "disabled={o.paid === true}",
+      "expectFail": [
+        "(AC-T20-9)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M131",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "disabled={o.paid === true && !props.consent}",
+      "after": "disabled={!props.consent}",
+      "expectFail": [
+        "(AC-T20-9)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M132",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "paid: p.endsWith('-paid')",
+      "after": "paid: p.endsWith('-free')",
+      "expectFail": [
+        "(AC-T20-9)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M133",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "(provider.startsWith('azure-speech') ? 'azure:' : 'gemini:')",
+      "after": "(provider.startsWith('azure-speech') ? 'gemini:' : 'azure:')",
+      "expectFail": [
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M134",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "v.startsWith(voicePrefix(provider))",
+      "after": "v.startsWith('azure:')",
+      "expectFail": [
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M135",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "if (v === '') return { llm: { diagnose_model: null } };",
+      "after": "if (v === '') return { llm: { diagnose_model: 'gemini-3.8-flash' } };",
+      "expectFail": [
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M136",
+      "file": "apps/web/src/features/settings/ProviderSection.tsx",
+      "before": "{ provider: 'gemini', model: 'gemini-3.5-transcribe' },",
+      "after": "{ provider: 'groq', model: 'gemini-3.5-transcribe' },",
+      "expectFail": [
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M137",
+      "file": "apps/web/src/features/settings/shared.ts",
+      "before": "SAVED_FLAG_MS = 3000",
+      "after": "SAVED_FLAG_MS = 2000",
+      "expectFail": [
+        "(AC-T20-11)"
+      ]
+    },
+    {
+      "id": "M138",
+      "file": "apps/web/src/features/settings/shared.ts",
+      "before": "SAVED_FLAG_MS = 3000",
+      "after": "SAVED_FLAG_MS = 4000",
+      "expectFail": [
+        "(AC-T20-11)"
+      ]
+    },
+    {
+      "id": "M139",
+      "file": "apps/web/src/features/settings/shared.ts",
+      "before": "if (e.kind === 'unauthenticated') return '登入已失效，請重新登入。';\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-11)"
+      ]
+    },
+    {
+      "id": "M140",
+      "file": "apps/web/src/features/settings/SettingsPage.tsx",
+      "before": "{ id: 'srs', label: '複習間隔' },",
+      "after": "{ id: 'srs', label: '間隔' },",
+      "expectFail": [
+        "(AC-T20-9)",
+        "(AC-T20-5)",
+        "(AC-T20-12)"
+      ]
+    },
+    {
+      "id": "M141",
+      "file": "apps/web/src/features/settings/SettingsPage.tsx",
+      "before": "if (r.ok) setState({ kind: 'ready', data: r.value });",
+      "after": "if (r.ok) setState((s) => s);",
+      "expectFail": [
+        "(AC-T20-11)"
+      ]
+    },
+    {
+      "id": "M142",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": ".sort((a, b) => a - b) },",
+      "after": ".sort((a, b) => b - a) },",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M143",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])",
+      "after": "new Set([...(patch.ui?.m2_seen ?? [])])",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-2)"
+      ]
+    },
+    {
+      "id": "M144",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "MOCK_PAID_USAGE_NTD = NtdSchema.parse(42)",
+      "after": "MOCK_PAID_USAGE_NTD = NtdSchema.parse(43)",
+      "expectFail": [
+        "(AC-T20-10)",
+        "(AC-T20-15)"
+      ]
+    },
+    {
+      "id": "M145",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "paid_consent_at: new Date().toISOString(),",
+      "after": "paid_consent_at: null,",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M146",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": ": { ...next, paid_consent_at: null, monthly_paid_cap_ntd: null };",
+      "after": ": next;",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-10)"
+      ]
+    },
+    {
+      "id": "M147",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "if (scenario === 'error') return Promise.resolve(err({ kind: 'internal', message: 'mock scenario \"error\": save failed' }));",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M148",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "slotStart = patch.data.slot_start ?? slotStart;",
+      "after": "slotStart = SlotStartSchema.parse({});",
+      "expectFail": [
+        "(AC-T20-15)"
+      ]
+    },
+    {
+      "id": "M149",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "if (!patch.success) return Promise.resolve(err(issuesOf(patch.error)));",
+      "after": "",
+      "expectFail": [
+        "(AC-T20-15)",
+        "(AC-T20-8)"
+      ]
+    },
+    {
+      "id": "M150",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "parsed.success ? ok(parsed.data) : err(internal('settings response has an unexpected shape'))",
+      "after": "ok(json.value as SettingsResponse)",
+      "expectFail": [
+        "(AC-T20-5)",
+        "(AC-T20-15)"
+      ]
+    },
+    {
+      "id": "M151",
+      "file": "apps/web/src/ui/provider-labels.ts",
+      "before": "'gemini-paid': 'Gemini（付費）',",
+      "after": "'gemini-paid': 'Gemini 付費',",
+      "expectFail": [
+        "(AC-T20-14)"
+      ]
+    },
+    {
+      "id": "M152",
+      "file": "apps/web/src/ui/provider-labels.ts",
+      "before": "'gemini:Kore': 'Kore（女聲）',",
+      "after": "'gemini:Kore': 'Kore（男聲）',",
+      "expectFail": [
+        "(AC-T20-14)",
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M153",
+      "file": "apps/web/src/ui/provider-labels.ts",
+      "before": "'gemini-3.8-flash': 'Gemini 3.8 Flash',",
+      "after": "'gemini-3.8-flash': 'Gemini 3.8',",
+      "expectFail": [
+        "(AC-T20-14)",
+        "(AC-T20-9)"
+      ]
+    },
+    {
+      "id": "M154",
+      "file": "apps/web/src/ui/AccountMenu.tsx",
+      "before": "<Link to=\"/settings\"",
+      "after": "<Link to=\"/setting\"",
+      "expectFail": [
+        "(AC-T20-12)"
+      ]
+    }
+  ]
+}

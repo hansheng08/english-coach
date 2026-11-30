@@ -7,6 +7,8 @@ import type {
   PlanDate,
   Result,
   ReviewRequest,
+  SettingsPatch,
+  SettingsResponse,
   SrsSettings,
   StoragePath,
   TtsResponse,
@@ -25,7 +27,7 @@ export type ApiClientDeps = {
 /**
  * `Result<TtsResponse, AppError>`，另帶選填的 `error`：未縮小 `ok` 時也能讀 `error`。
  * QA 探針 `api-client-factory.qa.test.ts` 以 `ApiClient & { tts(): … }` 交集型別呼叫 `tts` 後直接讀 `r.error`，
- * 重載時取第一個簽名（這裡），嚴格的 `Result` 會讓 `tsc -b` 失敗；T-020 把 `tts` 改回必填時一併回報 QA 改探針後可收回（見報告）。
+ * 重載時取第一個簽名（這裡），嚴格的 `Result` 會讓 `tsc -b` 失敗；T-020 已把 `tts` 改回必填，QA 改探針後可收回（見報告）。
  */
 export type TtsOutcome = Result<TtsResponse, AppError> & { readonly error?: AppError };
 
@@ -33,10 +35,14 @@ export interface ApiClient {
   getSession(): Promise<Result<AuthSession | null, AppError>>;
   signInWithPassword(email: string, password: string): Promise<Result<AuthSession, AppError>>;
   signOut(): Promise<Result<void, AppError>>;
-  /** POST /tts（§4.19）：語音只從設定讀。暫時選填：由 T-020 改回必填（§9.1.7 過渡 2、ADR-021 決定 4）。 */
-  tts?: (text: string) => Promise<TtsOutcome>;
-  /** 已有物件（例如 `shadow_items[i].tts_path`）時只要 signed URL（3600 秒）。暫時選填，同上。 */
-  ttsSignedUrl?(path: StoragePath): Promise<Result<string, AppError>>;
+  /** POST /tts（§4.19）：語音只從設定讀。 */
+  tts(text: string): Promise<TtsOutcome>;
+  /** 已有物件（例如 `shadow_items[i].tts_path`）時只要 signed URL（3600 秒）。 */
+  ttsSignedUrl(path: StoragePath): Promise<Result<string, AppError>>;
+  /** GET /settings（§4.15.2）：完整設定、時段開始時間、本月付費用量（估算）。 */
+  getSettings(): Promise<Result<SettingsResponse, AppError>>;
+  /** POST /settings（§4.15.2）：送 patch，回完整設定；伺服器驗證不合格回 `validation`（`issues` 帶路徑）。 */
+  saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
   // T-033 的六個方法（§9.1.7 過渡 1：QA 探針仍寫完整字面值，所以暫時選填；改回必填由 T-020 之後第一張改 `ApiClient` 的單做）。
   /** POST /plan/today（冪等）。 */
   planToday?: () => Promise<Result<DailyPlan, AppError>>;

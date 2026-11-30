@@ -1,5 +1,16 @@
-import { DEFAULT_TTS_VOICE, err, ok, PlanDateSchema, SrsSettingsSchema, StoragePathSchema } from '@english-coach/contracts';
-import type { Card } from '@english-coach/contracts';
+import {
+  DEFAULT_TTS_VOICE,
+  err,
+  NtdSchema,
+  ok,
+  PlanDateSchema,
+  SettingsPatchSchema,
+  SettingsSchema,
+  SlotStartSchema,
+  SrsSettingsSchema,
+  StoragePathSchema,
+} from '@english-coach/contracts';
+import type { AppError, Card, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
 import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
@@ -22,6 +33,34 @@ export function parseScenario(search: string): { readonly scenario: MockScenario
   if (isScenario(raw)) return { scenario: raw, unknown: null };
   return { scenario: 'default', unknown: raw };
 }
+
+/** mock 的「本月付費用量（估算）」。 */
+export const MOCK_PAID_USAGE_NTD = NtdSchema.parse(42);
+
+function mergeMockPatch(current: Settings, patch: SettingsPatch): Settings {
+  return {
+    ...current,
+    llm: overlay(current.llm, patch.llm),
+    stt: overlay(current.stt, patch.stt),
+    pronunciation: overlay(current.pronunciation, patch.pronunciation),
+    tts: overlay(current.tts, patch.tts),
+    cards: overlay(current.cards, patch.cards),
+    srs: patch.srs ?? current.srs,
+    news: patch.news ?? current.news,
+    ui: { m2_seen: [...new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])].sort((a, b) => a - b) },
+  };
+}
+
+function overlay<T extends object>(base: T, part: { readonly [K in keyof T]?: T[K] | undefined } | undefined): T {
+  if (part === undefined) return base;
+  return { ...base, ...Object.fromEntries(Object.entries(part).filter(([, v]) => v !== undefined)) };
+}
+
+const issuesOf = (e: { readonly issues: readonly { readonly path: readonly PropertyKey[]; readonly message: string }[] }): AppError => ({
+  kind: 'validation',
+  message: 'invalid request',
+  issues: e.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
+});
 
 /** 中午複習的張數：`empty` 是 0 張；`?noon=short` 是 18 張（沒有對應的情境名稱，名稱清單由 QA 固定）；其餘 25 張。 */
 function noonSizeOf(scenario: MockScenario, search: string): NoonFixtureSize {
@@ -48,9 +87,12 @@ function saveReviewed(key: string, ids: ReadonlySet<string>): void {
   }
 }
 
-/** 資料在記憶體、不發任何網路請求。`error` 讓登入失敗、`empty` 是 0 張、`prep-pending` 是素材準備中，其他已知名稱同 default。 */
+/** 資料在記憶體、不發任何網路請求。`error` 讓登入與存設定失敗、`empty` 是 0 張、`prep-pending` 是素材準備中，其他已知名稱同 default。 */
 export function createMockApi(search: string): ApiRuntime {
   const { scenario, unknown } = parseScenario(search);
+  let settings = SettingsSchema.parse({});
+  let slotStart = SlotStartSchema.parse({});
+  const snapshot = (): SettingsResponse => ({ settings, slotStart, paidUsageThisMonthNtd: MOCK_PAID_USAGE_NTD });
   const todayResult = toTaipeiPlanDate(new Date());
   const today = todayResult.ok ? todayResult.value : PlanDateSchema.parse('2026-11-29');
   const size = noonSizeOf(scenario, search);
@@ -59,6 +101,23 @@ export function createMockApi(search: string): ApiRuntime {
   const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
   const reviewed = loadReviewed(reviewKey);
   const client: ApiClient = {
+    getSettings: () => Promise.resolve(ok(snapshot())),
+    saveSettings: (raw) => {
+      if (scenario === 'error') return Promise.resolve(err({ kind: 'internal', message: 'mock scenario "error": save failed' }));
+      const patch = SettingsPatchSchema.safeParse(raw);
+      if (!patch.success) return Promise.resolve(err(issuesOf(patch.error)));
+      let next = mergeMockPatch(settings, patch.data);
+      if (patch.data.paid !== undefined) {
+        next = patch.data.paid.consent
+          ? { ...next, paid_consent_at: new Date().toISOString(), monthly_paid_cap_ntd: patch.data.paid.monthly_cap_ntd ?? null }
+          : { ...next, paid_consent_at: null, monthly_paid_cap_ntd: null };
+      }
+      const valid = SettingsSchema.safeParse(next);
+      if (!valid.success) return Promise.resolve(err(issuesOf(valid.error)));
+      settings = valid.data;
+      slotStart = patch.data.slot_start ?? slotStart;
+      return Promise.resolve(ok(snapshot()));
+    },
     planToday: () => Promise.resolve(ok(scenario === 'prep-pending' ? { status: 'pending' as const, planDate: today } : fixture.plan)),
     listCards: (ids) => Promise.resolve(ok(ids.flatMap((id) => cards.get(id) ?? []))),
     listReviewedCardIds: () => Promise.resolve(ok(fixture.cards.map((card) => card.id).filter((id) => reviewed.has(id)))),

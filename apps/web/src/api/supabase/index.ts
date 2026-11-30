@@ -6,6 +6,7 @@ import {
   DailyPlanSchema,
   err,
   ok,
+  SettingsResponseSchema,
   SrsSettingsSchema,
   tryCatchAsync,
   TtsResponseSchema,
@@ -21,6 +22,7 @@ import type {
   PlanDate,
   Result,
   ReviewRequest,
+  SettingsResponse,
   SrsSettings,
   StoragePath,
 } from '@english-coach/contracts';
@@ -110,6 +112,7 @@ function fromErrorBody(body: ApiErrorBody['error']): AppError {
     case 'internal':
       return { kind: body.kind, message: body.message };
     case 'storage_failed':
+      // op 不跨網路，不得依 op 分支（ARCHITECTURE §5.0.4）；這裡固定還原成 'download'。
       return { kind: 'storage_failed', op: 'download', message: body.message };
     case 'not_found':
     case 'conflict':
@@ -167,6 +170,17 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
 
   const postTts = (text: string) => send(`${functionsUrl}/tts`, { method: 'POST', body: { text } }, 'tts');
   const postApi = (path: string, body: unknown) => send(`${functionsUrl}${path}`, { method: 'POST', body }, path);
+  /** 設定頁用：`body` 省略＝GET，否則 POST。 */
+  const callApi = (path: string, body?: unknown) =>
+    send(`${functionsUrl}${path}`, body === undefined ? { method: 'GET' } : { method: 'POST', body }, path);
+
+  async function settingsCall(path: string, body?: unknown): Promise<Result<SettingsResponse, AppError>> {
+    const json = await callApi(path, body);
+    if (!json.ok) return json;
+    const parsed = SettingsResponseSchema.safeParse(json.value);
+    return parsed.success ? ok(parsed.data) : err(internal('settings response has an unexpected shape'));
+  }
+
   /** PostgREST 讀表（RLS 限制只讀得到自己的列）；回應是列的陣列。 */
   async function getRows(query: string): Promise<Result<readonly Record<string, unknown>[], AppError>> {
     const r = await send(`${restUrl}${query}`, { method: 'GET' }, 'rest');
@@ -181,6 +195,8 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   }
 
   return {
+    getSettings: () => settingsCall('/settings'),
+    saveSettings: (patch) => settingsCall('/settings', patch),
     async planToday() {
       const json = await postApi('/plan/today', {});
       if (!json.ok) return json;
