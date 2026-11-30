@@ -429,5 +429,6 @@ gh version 2.103.0 (2026-10-21)
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
 - 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
 - 執行者是 Hansheng 本人：各網站設定與自己電腦上的 Supabase CLI。box 上的 SRE 與任何 Bot 都沒有、也不得取得正式環境的金鑰、資料庫密碼、Deploy Hook 或 Cloudflare 登入；只看 Hansheng 回報的「完成」與是否通過。
-- 目前沒有自動發佈 workflow，憲章 §9 的「G4 合併後 CI 自動發佈」要另開 O 單接線；接線前固定由 Hansheng 手動發佈。
+- 目前沒有自動發佈 workflow。已決定（Hansheng 2026-11-30 21:58）：接線前由 Hansheng 用 Supabase CLI 手動發佈，前端在 G4 後用 Deploy Hook 發佈、正式網址不加 Cloudflare Access；憲章 §9 的「G4 合併後 CI 自動發佈」另開 O 單接線（編號待開），在那之前不設任何發佈用 GitHub secret。
+- ADR-009 (2) 依同一決定在第 1 階段最後提早驗證（`docs/DEPLOY_SPEC.md` H-E：只部署 `api` 並打 health，不套用 migration）。
 - 正式環境出問題時：先照 `docs/DEPLOY_SPEC.md` §7 回滾，再回報幕僚長；資料庫沒有自動倒退，改走修正 migration 單。

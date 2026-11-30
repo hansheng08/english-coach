@@ -1,7 +1,8 @@
 # DEPLOY_SPEC：正式環境部署規格與 Hansheng 操作步驟
 
-- 擁有者：SRE｜版本：v1.0（2026-11-30）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
-- **前置條件（硬性）**：本文件可以先合併，但第 2 階段（真正部署）要等 MVP 產品任務單全部完成（預計 12/5～12/8），而且 `[G4]` PR 由 Hansheng 合併之後才執行。第 1 階段（開帳號、拿金鑰）Hansheng 已於 2026-11-30 21:12 核准開始。
+- 擁有者：SRE｜版本：v1.1（2026-11-30）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
+- **前置條件（硬性）**：本文件可以先合併，但第 2 階段（真正部署）要等 MVP 產品任務單全部完成（預計 12/5～12/8），而且 `[G4]` PR 由 Hansheng 合併之後才執行。第 1 階段（開帳號、拿金鑰、提早驗證 ADR-009 (2)）Hansheng 已於 2026-11-30 21:12、21:58 核准。
+- **已決定（決定者 Hansheng，2026-11-30 21:58，幕僚長轉達）**：①Pages 正式前端關閉自動正式部署，G4 後用 Deploy Hook 發佈 ②正式網址不加 Cloudflare Access ③目前由 Hansheng 用 Supabase CLI 手動發佈，自動發佈另開 O 單（編號：待開），§8 的三個 GitHub secret 名稱現在不設 ④帳號建好後先部署 `api` 一次並打 health，提早驗證 ADR-009 (2)（H-E）。
 - **金鑰規則**：金鑰只由 Hansheng 本人取得、保存、貼上。本文件只寫「名稱」和「用途」，沒有任何值。任何 Bot 都不得索取、碰觸、轉貼或寫進文件。不要把金鑰貼進任何聊天室、Issue、PR 或 commit。
 
 ## 0. 誰做什麼
@@ -42,7 +43,7 @@
 | `VITE_SUPABASE_URL` | Cloudflare Pages 正式專案 → 環境變數 | Hansheng | 前端連的 Supabase 專案網址 | 否（不寫進 repo） |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Cloudflare Pages 正式專案 → 環境變數 | Hansheng | 前端用的公開金鑰 | 可公開，仍不寫進 repo |
 | `NODE_VERSION`、`PNPM_VERSION` | Cloudflare Pages 正式專案 → 環境變數 | Hansheng | 建置工具版本，與 O-022 相同（24、12.21.0） | 否 |
-| GitHub Actions secrets | **目前不需要任何一個** | — | 自動發佈 workflow 尚未接線，見 §8 | — |
+| GitHub Actions secrets | **目前不需要也不設** | — | 已決定手動發佈；自動發佈接線 O 單（編號待開）見 §8 | — |
 
 ## 3. 要建立的資源
 1. Supabase Free 專案一個（正式環境）。
@@ -50,9 +51,9 @@
 3. Groq 金鑰一把。
 4. Azure Speech F0（免費）資源一個。
 5. Cloudflare Pages「正式前端」專案一個（建議名稱 `english-coach-app`；和只用假資料的 `english-coach-web` 分開）。只有 Hansheng 操作。
-6. 你自己電腦上的 Supabase CLI（第 2 階段用）。
+6. 你自己電腦上的 Supabase CLI（第 1 階段最後的提早驗證開始用）。
 
-## 4. 第 1 階段：開帳號、拿金鑰（現在可做）
+## 4. 第 1 階段：開帳號、拿金鑰、提早驗證（現在可做）
 每一把金鑰拿到後**立刻存進你的密碼管理器**（例如 1Password、Bitwarden、瀏覽器密碼庫），名稱照 §2 的寫法，之後要用時從那裡複製。有些網站只顯示一次。
 
 ### H-1 Supabase 專案
@@ -85,7 +86,24 @@
 4. Review + create → Create → Go to resource → 左側 Resource Management → Keys and Endpoint。
 5. 複製 KEY 1 存成 `AZURE_SPEECH_KEY`；把 Location/Region 的小寫代號存成 `AZURE_SPEECH_REGION`。
 
-做完第 1 階段：告訴幕僚長「第 1 階段完成」與各網站有沒有出現付款畫面。**不要附任何金鑰、網址或代號。**
+### H-E 提早驗證 ADR-009 (2)（Hansheng 2026-11-30 21:58 核准；H-1 到 H-5 做完後）
+目的：確認後端程式上傳到 Supabase 時，會一起帶上共用的 contracts 套件。只上傳 `api` 這一支，不動資料庫、不設任何 secret。
+1. 照 Supabase 官方 CLI 安裝說明，在你的電腦安裝 Supabase CLI，版本盡量與 CI 相同（目前 3.2.0，見 `.github/workflows/ci.yml` 的 `SUPABASE_CLI_VERSION`）。
+2. 用 git 取得 `hansheng08/english-coach` 最新的 main，在終端機進到 repo 資料夾。
+3. 依序輸入下面三行（`<專案代號>` 換成 H-1 第 6 步的 Project ID）：
+```
+supabase login
+supabase link --project-ref <專案代號>
+supabase functions deploy api --use-api
+```
+4. `login`：會開瀏覽器請你按同意，CLI 會把登入憑證存在你電腦的系統鑰匙圈。`link`：若問資料庫密碼，從密碼管理器貼上（畫面不會顯示），也可以直接按 Enter 略過；官方說明密碼只用來額外檢查資料庫設定。`--use-api`：在 Supabase 伺服器端打包，你的電腦不用裝 Docker。
+5. 用瀏覽器打開：`https://<專案代號>.supabase.co/functions/v1/api/health`。
+6. **通過**：看到一段文字，裡面有 `unauthenticated`（因為沒登入）。這代表程式成功載入，部署包有帶上 contracts。
+7. **停下**：第 3 步部署失敗（例如找不到 `@english-coach/contracts`），或第 5 步看到 500、找不到模組。停下回報，依 ADR-009 備案由 Architect 與 Claude Code 另開單把 contracts 搬到 `supabase/functions/_shared/`；你不用自己修。CLI 說不認得 `--use-api`，也停下回報。
+8. **不要執行** `supabase db push`。原因：①health 不需要資料庫：沒登入的請求在第一步檢查就被擋下，不查任何資料表；Supabase 網址與金鑰由平台自動提供。②提早套用會有副作用：現有 migration 會建立兩個每天執行的排程（台北 03:30、05:00），Vault 還沒設，所以每天都會失敗留紀錄；種子資料會先寫進正式資料庫；正式資料庫會記下已套用的版本，若 MVP 期間這些 migration 再被修改，G4 時會對不上而卡住；也等於沒經 G4 就先發佈一部分。
+9. 部署好的 `api` 留著即可：每條路由都要登入，而註冊已關閉（H-2），不會被別人使用；第 2 階段會用新版覆蓋。
+
+做完第 1 階段：告訴幕僚長「第 1 階段完成」、各網站有沒有出現付款畫面、H-E 是「通過」還是「停下」。**不要附任何金鑰、網址或代號。**
 
 ## 5. 第 2 階段：正式部署（MVP 完成且 `[G4]` 合併後才做）
 順序不要調換。每一步做完再做下一步；有任何紅字錯誤就停下，把錯誤訊息裡**不含金鑰的部分**截圖給幕僚長。
@@ -95,8 +113,8 @@
 2. 逐一新增：Key 填 §2 的名稱，Value 從密碼管理器貼上，按 Save。要新增的有 `GEMINI_API_KEY`、`GROQ_API_KEY`、`AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`。
 3. `APP_ALLOWED_ORIGINS` 等 H-11 拿到正式前端網址後再加。`GEMINI_PAID_API_KEY` 不要加。名稱以 `SUPABASE_` 開頭的不要加。
 
-### H-7 在你的電腦裝 Supabase CLI
-1. 照 Supabase 官方 CLI 安裝說明安裝；版本盡量與 CI 相同（目前 3.2.0，見 `.github/workflows/ci.yml` 的 `SUPABASE_CLI_VERSION`）。
+### H-7 準備 Supabase CLI
+1. H-E 已裝好 CLI；若 CI 的 `SUPABASE_CLI_VERSION` 改過，換成同一版。
 2. 用 git 取得最新 main（`[G4]` 合併後的版本），在終端機進到 repo 資料夾。
 
 ### H-8 部署資料庫與後端程式
@@ -106,11 +124,11 @@ supabase login
 supabase link --project-ref <專案代號>
 supabase db push --dry-run
 supabase db push
-supabase functions deploy
+supabase functions deploy --use-api
 ```
 - `login` 會開瀏覽器請你同意；`link` 會問資料庫密碼（從密碼管理器貼上，畫面不會顯示）。
 - `--dry-run`（試跑）只列出將執行的 migration、不真的改；確認清單後才執行下一行。
-- 若錯誤訊息提到 Docker、或找不到 `@english-coach/contracts`，停下回報（後者就是 ADR-009 (2) 失敗，見 H-10）。
+- `functions deploy --use-api` 會上傳全部三支函式，打包方式與 H-E 相同。若找不到 `@english-coach/contracts`，停下回報（ADR-009 (2) 失敗，見 H-10）。
 
 ### H-9 設定 Vault（排程用）
 1. Supabase → Integrations → Vault（若選單不同，找 Vault 或 Secrets 字樣的頁面；找不到就停下回報）→ Add new secret。
@@ -118,7 +136,7 @@ supabase functions deploy
 3. 名稱 `secret_key`，值是 H-1 第 7 步那把名稱 `default` 的 secret key。
 4. 不要用 SQL Editor 存，以免金鑰留在查詢紀錄裡。
 
-### H-10 後端健康檢查與 ADR-009 (2) 驗證
+### H-10 後端健康檢查與 ADR-009 (2) 再確認（H-E 已先驗證一次）
 1. 用瀏覽器打開：`https://<專案代號>.supabase.co/functions/v1/api/health`。
 2. 預期看到一段文字，裡面有 `unauthenticated`（因為沒登入）。這代表後端程式成功載入，也證明部署包有帶上共用的 contracts 套件（ADR-009 (2) 通過）。
 3. 若是部署失敗、或打開後是 500／找不到模組：停下回報。依 ADR-009 備案，由 Architect 與 Claude Code 另開單把 contracts 搬到 `supabase/functions/_shared/`；你不用自己修。
@@ -128,7 +146,7 @@ supabase functions deploy
 2. 建置設定：Build command `pnpm install --frozen-lockfile && pnpm --filter web build`；Build output directory `apps/web/dist`；Root directory 留預設；正式分支 `main`（與 O-022 相同）。
 3. 環境變數（Production）：`VITE_DATA_MODE` = supabase；`VITE_SUPABASE_URL` = 你的專案網址；`VITE_SUPABASE_PUBLISHABLE_KEY` = H-1 的 publishable key；`NODE_VERSION` = 24；`PNPM_VERSION` = 12.21.0。
 4. Save and Deploy。成功後記下正式網址（`https://<專案名稱>.pages.dev`）。
-5. Settings → Build → Branch control：**關掉** Enable automatic production branch deployments（之後只有 G4 才發佈）；Preview branch 選 None。
+5. Settings → Build → Branch control：**關掉** Enable automatic production branch deployments（已決定：之後只有 G4 後用 Deploy Hook 發佈）；Preview branch 選 None。正式網址不加 Cloudflare Access（已決定）。
 6. Settings → Build → Add deploy hook：名稱 release-main、分支 `main`。把產生的網址存進密碼管理器，名稱 PAGES_DEPLOY_HOOK（它等於密碼）。
 7. 回到 H-6 的頁面新增 `APP_ALLOWED_ORIGINS`，值是第 4 步的正式網址（只到網域，結尾不要斜線）。
 
@@ -163,9 +181,10 @@ Authentication → URL Configuration：Site URL 填 H-11 的正式網址；Redir
 | Supabase secret key 外洩 | Settings → API Keys 換新 secret key，接著更新 Vault 的 `secret_key`；仍需確認後端讀到的 `default` 是新的那把（見 §8 未驗證）。 |
 
 ## 8. 尚未接線與未驗證
-- **自動發佈**：憲章 §9 寫「G4 合併後由 CI 自動發佈」，但目前 `.github/workflows/` 沒有發佈 workflow。另開 O 單接線前，固定由 Hansheng 照 §6 第 4 點手動發佈。接線單的提議（未定案，**現在不要設**）：GitHub 建 Environment `production`（只允許 main、需 Hansheng 核准），環境 secret 名稱 `SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`、`SUPABASE_PROJECT_REF`（名稱參考 Supabase 官方 CI 範例，不在 ARCHITECTURE／ADR-010 內）；設定路徑為 GitHub → Settings → Environments → production → Add environment secret。前端是否改由 CI 觸發 Deploy Hook，涉及 Cloudflare，需幕僚長與 Hansheng 決定。
+- **自動發佈**：憲章 §9 寫「G4 合併後由 CI 自動發佈」，但目前 `.github/workflows/` 沒有發佈 workflow。已決定（Hansheng 2026-11-30 21:58）：接線前由 Hansheng 照 §6 第 4 點手動發佈；自動發佈另開 O 單接線，編號：待開。該單的提議（**現在不要設**）：GitHub 建 Environment `production`（只允許 main、需 Hansheng 核准），環境 secret 名稱 `SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`、`SUPABASE_PROJECT_REF`（名稱參考 Supabase 官方 CI 範例，不在 ARCHITECTURE／ADR-010 內）；設定路徑為 GitHub → Settings → Environments → production → Add environment secret。CI 觸發 Deploy Hook 不在本單範圍，由該接線單提出並經 Hansheng 核准。
 - 新專案的 secret key 是否一定叫 `default`、換 key 後 `SUPABASE_SECRET_KEYS.default` 指向哪一把：未驗證（H-1 第 7 步找不到就停）。
 - Supabase 選單名稱（Vault、Cron、Infrastructure）以畫面為準：本文件只核對過 Edge Function Secrets、API Keys、URL Configuration、Sign In / Providers、Users 的官方說明。
+- CLI 3.2.0 是否已有 `--use-api`：官方 CLI 參考有此旗標（不用 Docker、伺服器端打包），但沒寫起始版本；不認得就停下回報（H-E 第 7 步）。
 - 正式專案的 pg_cron／pg_net 實際觸發、`getClaims` 驗證：第一次發佈時由 H-13、H-14 實測（ADR-010 驗證段）。
 - Cloudflare Pages 能否用 pnpm 12 建置本 repo（ARCHITECTURE U-2）：以 O-022 的結果為準；O-022 尚未成功前，H-11 可能失敗，失敗就停下回報。
 - Free 專案一段時間沒有使用可能被暫停；每日排程是否足以避免暫停：未驗證。
@@ -178,7 +197,7 @@ Authentication → URL Configuration：Site URL 填 H-11 的正式網址；Redir
 - 任何 Bot 向你要金鑰、密碼或登入：拒絕，並告訴幕僚長。
 
 ## 10. 來源（2026-11-30 讀取）
-- Supabase：Edge Function secrets https://supabase.com/docs/guides/functions/secrets ；部署 https://supabase.com/docs/guides/functions/deploy ；API keys https://supabase.com/docs/guides/api/api-keys ；Vault https://supabase.com/docs/guides/database/vault ；排程 https://supabase.com/docs/guides/functions/schedule-functions ；登入設定 https://supabase.com/docs/guides/auth/general-configuration ；Redirect URLs https://supabase.com/docs/guides/auth/redirect-urls
+- Supabase：CLI 參考（login、link、functions deploy）https://supabase.com/docs/reference/cli/supabase-link ；Edge Function secrets https://supabase.com/docs/guides/functions/secrets ；部署 https://supabase.com/docs/guides/functions/deploy ；API keys https://supabase.com/docs/guides/api/api-keys ；Vault https://supabase.com/docs/guides/database/vault ；排程 https://supabase.com/docs/guides/functions/schedule-functions ；登入設定 https://supabase.com/docs/guides/auth/general-configuration ；Redirect URLs https://supabase.com/docs/guides/auth/redirect-urls
 - GitHub secrets（含 Environment）：https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets
 - Cloudflare Pages：Branch control https://developers.cloudflare.com/pages/configuration/branch-build-controls/ ；Deploy Hooks https://developers.cloudflare.com/pages/configuration/deploy-hooks/ ；Rollbacks https://developers.cloudflare.com/pages/configuration/rollbacks/
 - Gemini 金鑰與帳單：https://aistudio.google.com/docs/api-key 、https://aistudio.google.com/docs/billing ；Groq：https://console.groq.com/docs/quickstart ；Azure Speech：https://learn.microsoft.com/en-us/azure/ai-services/speech-service/get-started-text-to-speech
