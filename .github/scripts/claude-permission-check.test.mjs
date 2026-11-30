@@ -28,6 +28,7 @@ const FILES = [
   '.github/scripts/run-task-validate-id.sh',
   '.github/scripts/run-task-pre-head.sh',
   '.github/scripts/run-task-usage-limit.sh',
+  '.github/scripts/run-task-merge-main.sh',
   '.github/scripts/taskcheck.sh',
 ];
 
@@ -538,13 +539,22 @@ test('M44 mutation (O-012): pre-head step moved after Run Claude Code -> exit 1'
 });
 
 test('M45 mutation (O-012): post-check without PRE_HEAD env -> exit 1', () => {
-  const r = runMutated((f) => mut(f, YML, /\n {10}PRE_HEAD: \$\{\{ steps\.pre_head\.outputs\.pre_head \}\}/, ''));
+  // O-034's merge step uses the same PRE_HEAD line; strip it only on post-check.
+  const r = runMutated((f) => {
+    const s = stepText(f[YML], '      - name: Report lint and automatic verification summary\n');
+    assert.ok(s.includes('PRE_HEAD: ${{ steps.pre_head.outputs.pre_head }}'), 'post-check PRE_HEAD');
+    f[YML] = f[YML].replace(s, s.replace(/\n {10}PRE_HEAD: \$\{\{ steps\.pre_head\.outputs\.pre_head \}\}/, ''));
+  });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /post-check step does not set PRE_HEAD/);
 });
 
 test('M46 mutation (O-012): post-check without BRANCH env -> exit 1', () => {
-  const r = runMutated((f) => mut(f, YML, /\n {10}BRANCH: \$\{\{ steps\.pre_head\.outputs\.branch \}\}/, ''));
+  const r = runMutated((f) => {
+    const s = stepText(f[YML], '      - name: Report lint and automatic verification summary\n');
+    assert.ok(s.includes('BRANCH: ${{ steps.pre_head.outputs.branch }}'), 'post-check BRANCH');
+    f[YML] = f[YML].replace(s, s.replace(/\n {10}BRANCH: \$\{\{ steps\.pre_head\.outputs\.branch \}\}/, ''));
+  });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /post-check step does not set BRANCH/);
 });
@@ -792,3 +802,26 @@ expectO32Fail('O33-M13 mutation (AC-O33-2): Snapshot no longer copies tooling', 
 expectO32Fail('O33-M14 mutation (AC-O33-5): a later step writes into the trusted root', (f) => editStep(f, 'Check out existing task branch', '          set -euo pipefail\n', '          set -euo pipefail\n          cp -R .github/scripts "${RUNNER_TEMP}/trusted/.github/scripts"\n'), /step "Check out existing task branch" modifies the trusted root/);
 expectO32Fail('O33-M15 mutation (AC-O33-6): Snapshot moved after Validate (Validate no longer step 3)', (f) => moveStep(f, SNAP, 'Configure git identity'), /"Snapshot trusted scripts" must be step 2/);
 expectO32Fail('O33-M16 mutation (AC-O33-6): Verify runs verify-push.sh from the work tree (O-007 lock follows)', (f) => editStep(f, 'Verify push triggered CI', `bash ${TR}verify-push.sh"`, 'bash .github/scripts/verify-push.sh'), /Verify step does not run "\$\{RUNNER_TEMP\}\/trusted\/\.github\/scripts\/verify-push\.sh"/);
+
+// ---------------------------------------------------------------------------
+// O-034: merge-main step lock and git merge stays denied.
+const MERGE_STEP = 'Merge origin/main into existing task branch';
+
+test('(AC-O34-9) (AC-O34-10) (TC-12) (TC-13) real repo: merge step trusted, deny stays, prompt interpolates hint', async () => {
+  const { mergeMainStepProblems } = await import('../../tooling/merge-main-step.mjs');
+  const yml = readFileSync(join(REPO, WF), 'utf8');
+  assert.deepEqual(mergeMainStepProblems(yml), []);
+  const step = stepText(yml, `      - name: ${MERGE_STEP}\n`);
+  assert.ok(step.includes(`${TR}run-task-merge-main.sh"`), 'merge step uses the trusted script');
+  assert.ok(step.includes(TOOLING_ENV), 'merge step sets trusted TOOLING_DIR');
+  const r = run(REPO);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /O-034: Merge origin\/main step after the branch checkout, before Claude, from the trusted snapshot/);
+  assert.match(r.out, /O-034: settings\.json deny keeps Bash\(git merge\*\)/);
+});
+
+expectO32Fail('O34-M1 mutation (AC-O34-13) (TC-16): merge step uses the work-tree script', (f) => editStep(f, MERGE_STEP, `bash ${TR}run-task-merge-main.sh"`, 'bash .github/scripts/run-task-merge-main.sh'), /must run run-task-merge-main\.sh from the trusted root|references work-tree \.github\/scripts or tooling \(O-034\)/);
+expectO32Fail('O34-M2 mutation (AC-O34-13) (TC-16): merge step moved after Claude', (f) => moveStep(f, MERGE_STEP, 'Summarize permission denials'), /must come before "Run Claude Code" \(O-034\)/);
+expectO32Fail('O34-M3 mutation (AC-O34-13) (TC-16): deny loses Bash(git merge*)', (f) => editSettings(f, (p) => { p.deny = p.deny.filter((x) => x !== 'Bash(git merge*)'); }), /settings\.json deny does not include Bash\(git merge\*\) \(O-034\)/);
+expectO32Fail('O34-M4 mutation (AC-O34-13) (TC-16): allow gains git merge origin/main', (f) => editSettings(f, (p) => { p.allow.push('Bash(git merge origin/main)'); }), /settings\.json allow\/ask lists a git merge rule \(O-034\)/);
+expectO32Fail('O34-M5 mutation (AC-O34-13) (TC-16): merge step removed', (f) => { f[WF] = f[WF].replace(stepText(f[WF], `      - name: ${MERGE_STEP}\n`), ''); }, /"Merge origin\/main into existing task branch" must appear exactly once.*\(O-034\)/);
