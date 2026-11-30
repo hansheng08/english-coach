@@ -33,6 +33,15 @@ describe('task-lint', () => {
     expect(lintTask({ id: 'O-008', path: 'docs/tasks/O-008.md', text })).toEqual([]);
   });
 
+  it('(AC-O34-1) (TC-1) (TC-2) (TC-3) optional merge section: absent and exactly 是 pass; anything else -> TL-MERGE', () => {
+    const withSec = (...body) => [...BASE, '## 合併 origin/main', ...body];
+    expect(rulesOf(lint(BASE))).not.toContain('TL-MERGE');
+    expect(lint(withSec('是'))).toEqual([]);
+    for (const body of [['否'], [], ['origin/task/T-001'], ['是', '其他文字'], ['是，先確認']]) {
+      expect(rulesOf(lint(withSec(...body))), body.join('/')).toContain('TL-MERGE');
+    }
+  });
+
   it('(AC-O8-2) (TC-3) title id differing from file name -> TL-TITLE on line 1', () => {
     const fs = lint(['# T-002：x', ...BASE.slice(1)], 'T-001');
     expect(fs.filter((f) => f.rule === 'TL-TITLE').map((f) => f.line)).toEqual([1]);

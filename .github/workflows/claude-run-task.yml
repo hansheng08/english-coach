@@ -109,9 +109,10 @@ jobs:
       # PRE_HEAD before Claude so a fix/rerun lands on the existing head.
       # The dispatch checkout already used fetch-depth: 0 (full history for
       # ancestry) and persist-credentials: false (RUNBOOK §1.1); this step
-      # only switches HEAD. Restore the linted docs/tasks/<TASK>.md from this
-      # dispatch (main); do not merge main. First run (no remote branch)
-      # stays on the dispatch checkout.
+      # only switches HEAD. Copy the linted docs/tasks/<TASK>.md to
+      # RUNNER_TEMP; do not restore it here (a dirty tree would block O-034).
+      # The merge step attaches the branch and restores the file. First run
+      # (no remote branch) stays on the dispatch checkout.
       - name: Check out existing task branch
         if: ${{ steps.pre_head.outcome == 'success' }}
         env:
@@ -137,9 +138,28 @@ jobs:
             echo "ERROR: HEAD $(git rev-parse HEAD) != PRE_HEAD ${PRE_HEAD}"
             exit 1
           fi
-          mkdir -p docs/tasks
-          cp "${RUNNER_TEMP}/linted-task.md" "docs/tasks/${TASK}.md"
-          echo "run-task: checked out ${BRANCH} at ${PRE_HEAD}; restored linted docs/tasks/${TASK}.md"
+          echo "run-task: checked out ${BRANCH} at ${PRE_HEAD}; linted docs/tasks/${TASK}.md saved for the merge step"
+
+
+      # O-034: when the dispatched task file has 「## 合併 origin/main」／是,
+      # attach the named branch at PRE_HEAD and merge job-fetched main.
+      # Conflicts stay in the index (exit 0) so Claude can finish with
+      # git add and git commit; Claude never runs git merge. The linted
+      # task file is restored after the merge attempt (or after a skip).
+      # persist-credentials stays false; fetch uses this job's token
+      # (same pattern as post-check, O-014).
+      - name: Merge origin/main into existing task branch
+        id: merge_main
+        if: ${{ steps.pre_head.outcome == 'success' }}
+        env:
+          TASK: ${{ github.event.client_payload.task }}
+          BRANCH: ${{ steps.pre_head.outputs.branch }}
+          PRE_HEAD: ${{ steps.pre_head.outputs.pre_head }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GIT_EDITOR: "true"
+          TOOLING_DIR: ${{ runner.temp }}/trusted/tooling
+        run: bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-merge-main.sh"
 
       # O-010: start the local Supabase stack before Claude so a task whose
       # O-010: start the local Supabase stack before Claude so a task whose
@@ -168,6 +188,7 @@ jobs:
           plugins: "pstack@cursor-plugins"
           prompt: |
             /pstack:poteto-mode 執行任務單 docs/tasks/${{ github.event.client_payload.task }}.md（任務編號 ${{ github.event.client_payload.task }}）。你在 GitHub Actions 上無人值守地執行，沒有人能回答問題，不要停下來等回覆。完整遵守 .claude/skills/run-task/SKILL.md 的步驟與限制：依任務單的分支規則工作、驗證方式以任務單為準、結果寫到 docs/reports/<任務編號>.md、commit 並推送分支、不開 PR、不合併、不動 main。
+            ${{ steps.merge_main.outputs.claude_hint }}
           claude_args: '--max-turns 200 --allowedTools "Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --frozen-lockfile*), Bash(pnpm install --no-frozen-lockfile), Bash(pnpm check *), Bash(pnpm typecheck *), Bash(pnpm lint *), Bash(pnpm arch *), Bash(pnpm test *), Bash(pnpm e2e *), Bash(pnpm db:test*), Agent, TodoWrite"'
 
       - name: Summarize permission denials
