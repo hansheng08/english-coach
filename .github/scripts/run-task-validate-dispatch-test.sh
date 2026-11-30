@@ -10,8 +10,15 @@ TOOLING="$REPO/tooling"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/o036-test.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 FAIL=0
+FAILS=()
 ok() { echo "CASE OK: $*"; }
-bad() { echo "CASE FAIL: $*"; FAIL=1; }
+bad() { echo "CASE FAIL: $*"; FAIL=1; FAILS+=("$*"); }
+
+# Fake `gh` must win over any real gh, but `node` and `jq` must stay visible.
+# Do not reduce PATH to /usr/bin:/bin: GitHub-hosted runners (after setup-node)
+# put `node` in the toolcache, not in /usr/bin (CI run 46462349599,
+# job 142001934935: "node: command not found" on the gh-payload case).
+sandbox_path() { printf '%s' "$WORK/bin:${PATH}"; }
 
 HEADER='| 編號 | 標題 | 依賴 | AC／NFR | 相關 Q | 驗收方式（共通驗收以外） | QA | 狀態 | 分支 | PR |'
 SEP='|---|---|---|---|---|---|---|---|---|---|'
@@ -122,11 +129,19 @@ fi
 
 # gh api failure is fail-closed (treated as duplicate_run).
 mkdir -p "$WORK/bin"
+if ! command -v node >/dev/null; then
+  echo "run-task-validate-dispatch-test: node is not on PATH" >&2
+  exit 1
+fi
+if ! env -i PATH="$(sandbox_path)" node -e 'process.exit(0)' >/dev/null; then
+  echo "run-task-validate-dispatch-test: sandbox PATH cannot find node" >&2
+  exit 1
+fi
 printf '%s\n' '#!/bin/bash' 'echo "api down" >&2' 'exit 1' > "$WORK/bin/gh"
 chmod +x "$WORK/bin/gh"
 : > "$WORK/github_output"
 set +e
-env -i PATH="$WORK/bin:/usr/bin:/bin" TASK=O-050 GITHUB_RUN_ID=20 \
+env -i PATH="$(sandbox_path)" TASK=O-050 GITHUB_RUN_ID=20 \
   GITHUB_REPOSITORY=hansheng08/english-coach GH_TOKEN=x \
   TOOLING_DIR="$TOOLING" TASKS_MD="$WORK/ok.md" GITHUB_OUTPUT="$WORK/github_output" \
   bash "$SCRIPT" > "$WORK/o" 2> "$WORK/e"
@@ -144,7 +159,7 @@ printf '%s\n' '#!/bin/bash' "cat <<'JSON'" '{"workflow_runs":[{"id":10,"status":
 chmod +x "$WORK/bin/gh"
 : > "$WORK/github_output"
 set +e
-env -i PATH="$WORK/bin:/usr/bin:/bin" TASK=O-050 GITHUB_RUN_ID=20 \
+env -i PATH="$(sandbox_path)" TASK=O-050 GITHUB_RUN_ID=20 \
   GITHUB_REPOSITORY=hansheng08/english-coach GH_TOKEN=x \
   TOOLING_DIR="$TOOLING" TASKS_MD="$WORK/ok.md" GITHUB_OUTPUT="$WORK/github_output" \
   bash "$SCRIPT" > "$WORK/o" 2> "$WORK/e"
@@ -232,7 +247,7 @@ fi
 printf '%s\n' '#!/bin/bash' 'echo "api down" >&2' 'exit 1' > "$WORK/bin/gh"
 chmod +x "$WORK/bin/gh"
 set +e
-env -i PATH="$WORK/bin:/usr/bin:/bin" TASK=O-050 GITHUB_RUN_ID=20 \
+env -i PATH="$(sandbox_path)" TASK=O-050 GITHUB_RUN_ID=20 \
   GITHUB_REPOSITORY=hansheng08/english-coach GH_TOKEN=x \
   TOOLING_DIR="$TOOLING" TASKS_MD="$WORK/ok.md" GITHUB_OUTPUT="$WORK/github_output" \
   bash "$SCRIPT" > /dev/null 2>&1
@@ -246,6 +261,8 @@ fi
 
 if [[ "$FAIL" -ne 0 ]]; then
   echo "run-task-validate-dispatch-test: FAILED"
+  joined="$(printf '%s; ' "${FAILS[@]}")"
+  printf '::error title=pushguard tests::run-task-validate-dispatch-test failed: %s\n' "${joined%; }"
   exit 1
 fi
 echo "run-task-validate-dispatch-test: OK"
