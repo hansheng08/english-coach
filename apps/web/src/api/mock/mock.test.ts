@@ -90,6 +90,15 @@ describe('mock api: noon', () => {
     fetchSpy.mockRestore();
   });
 
+  it('(AC-T59-1) (TC-2) ready plans of size 25, 18 and 0 carry meta null and fallbackReason null', async () => {
+    for (const query of ['', '?noon=short', '?scenario=empty']) {
+      const { plan } = await readyPlan(query);
+      expect(plan.status).toBe('ready');
+      expect(plan.meta).toBeNull();
+      expect(plan.fallbackReason).toBeNull();
+    }
+  });
+
   it('(AC-T33-6) review applies applyReview once per card and a second review is a conflict', async () => {
     const { client, plan, cards } = await readyPlan('');
     const first = plan.cardIds[0];

@@ -55,6 +55,18 @@ describe('noonComposition and isOrderCorrect', () => {
   });
 });
 
+describe('makePlan', () => {
+  it('(AC-T59-1) (TC-1) always sets meta and fallbackReason to null, and keeps other overrides', () => {
+    const plain = makePlan([]);
+    expect(plain.meta).toBeNull();
+    expect(plain.fallbackReason).toBeNull();
+    const over = makePlan([], { seedRemaining: 0 });
+    expect(over.meta).toBeNull();
+    expect(over.fallbackReason).toBeNull();
+    expect(over.seedRemaining).toBe(0);
+  });
+});
+
 describe('randomSeed', () => {
   it('(AC-T33-2) (TC-3) takes the seed from crypto.getRandomValues', () => {
     const spy = vi.spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {

@@ -1,0 +1,77 @@
+{
+  "task": "T-059",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/api/mock/fixtures/noon.ts",
+      "before": "    meta: null,",
+      "after": "",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/api/mock/fixtures/noon.ts",
+      "before": "    fallbackReason: null,",
+      "after": "",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/features/noon/test/builders.ts",
+      "before": "    meta: over.meta ?? null,",
+      "after": "",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/features/noon/test/builders.ts",
+      "before": "    fallbackReason: over.fallbackReason ?? null,",
+      "after": "",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/api/mock/fixtures/noon.ts",
+      "before": "    meta: null,",
+      "after": "    meta: { llmProvider: 'gemini', llmModel: 'gemini-3.5-flash-lite', ttsProvider: 'azure-speech', ttsVoice: 'en-US-AvaNeural' },",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/api/mock/fixtures/noon.ts",
+      "before": "    fallbackReason: null,",
+      "after": "    fallbackReason: { step: 'news', error: { kind: 'internal', message: 'qa' }, timeout_sec: null, failed_at: '2026-11-30T00:00:00+08:00' },",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/features/noon/test/builders.ts",
+      "before": "    meta: over.meta ?? null,",
+      "after": "    meta: over.meta ?? { llmProvider: 'gemini', llmModel: 'gemini-3.5-flash-lite', ttsProvider: 'azure-speech', ttsVoice: 'en-US-AvaNeural' },",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/features/noon/test/builders.ts",
+      "before": "    fallbackReason: over.fallbackReason ?? null,",
+      "after": "    fallbackReason: over.fallbackReason ?? { step: 'news', error: { kind: 'internal', message: 'qa' }, timeout_sec: null, failed_at: '2026-11-30T00:00:00+08:00' },",
+      "expectFail": [
+        "(AC-T59-1)"
+      ]
+    }
+  ]
+}
