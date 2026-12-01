@@ -349,6 +349,7 @@ describe('POST /plan/today reads the user provider settings (T-055)', () => {
 });
 
 describe('POST /plan/today usage wiring (AC-T20-6)', () => {
+  const planOf = async (res: Response) => DailyPlanSchema.parse(await res.json());
   const wired = (paidUsage: () => ReturnType<SettingsStore['paidUsageThisMonthNtd']>) => {
     const { store } = memStore({ sources, fallback: ok(defaultFallback('semiconductor')) });
     const providers = createRegistry({ providers: [fakeLlm], env: () => undefined });
@@ -381,8 +382,53 @@ describe('POST /plan/today usage wiring (AC-T20-6)', () => {
   it('(AC-T20-6) (TC-10) a failing usage query is its error status and resolve is never called', async () => {
     const w = wired(() => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })));
     const res = await w.handle(post());
-    expect(res.status).toBe(500);
-    expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('db_failed');
+    expect(res.status).toBe(200);
+    const body = await planOf(res);
+    expect(body.status).toBe('failed');
+    expect(body.status === 'failed' && body.failure.step).toBe('internal');
+    expect(body.status === 'failed' && body.failure.error.kind).toBe('db_failed');
     expect(w.resolve).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T55-3) (TC-16) (AC-T55-10) a failing usage query after a successful claim is a 200 failed/internal/db_failed, twice, with no resolve and no LLM', async () => {
+    const m = memStore({ sources, fallback: ok(defaultFallback('semiconductor')) });
+    const failOnce = m.store.fail;
+    const store = {
+      ...m.store,
+      // 讓 failed 真的留在假 store 裡，才測得到下一次重新認領。
+      fail: (input: Parameters<typeof failOnce>[0]) => {
+        m.state.row = { plan: { status: 'failed', planDate: input.planDate, failure: input.failure }, claimedAt: input.claimedAt };
+        return failOnce(input);
+      },
+    };
+    const providers = createRegistry({ providers: [fakeLlm], env: () => undefined });
+    const resolve = vi.spyOn(providers, 'resolve');
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            now: () => NOW,
+            planStore: () => store,
+            providers,
+            settingsStore: () =>
+              makeTestSettingsStore({
+                paidUsageThisMonthNtd: () => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })),
+              }),
+            fetch: () => Promise.resolve(new Response('', { status: 404 })),
+          }),
+        ),
+      }),
+    );
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const res = await handle(post());
+      expect(res.status).toBe(200);
+      const body = await planOf(res);
+      expect(body.status).toBe('failed');
+      expect(body.status === 'failed' && body.failure.step).toBe('internal');
+      expect(body.status === 'failed' && body.failure.error.kind).toBe('db_failed');
+      expect(resolve).not.toHaveBeenCalled();
+    }
+    expect(m.state.reclaimed).toHaveLength(1);
   });
 });
