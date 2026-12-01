@@ -242,14 +242,18 @@ export function parseTaskFile(task) {
 
   const allow = [];
   const deny = [];
+  const allowEntries = [];
+  const denyEntries = [];
   let hasDo = false;
   const scopeSec = findSection(lines, inFence, '## 檔案範圍');
   if (scopeSec !== null) {
     const doSub = findSub(lines, inFence, scopeSec, '### 要做');
     hasDo = doSub !== null;
-    for (const e of listBackticks(lines, doSub)) allow.push(e.path);
-    for (const e of listBackticks(lines, findSub(lines, inFence, scopeSec, '### 其他角色'))) allow.push(e.path);
-    for (const e of listBackticks(lines, findSub(lines, inFence, scopeSec, '### 範圍外'))) deny.push(e.path);
+    for (const e of listBackticks(lines, doSub)) allowEntries.push(e);
+    for (const e of listBackticks(lines, findSub(lines, inFence, scopeSec, '### 其他角色'))) allowEntries.push(e);
+    for (const e of listBackticks(lines, findSub(lines, inFence, scopeSec, '### 範圍外'))) denyEntries.push(e);
+    for (const e of allowEntries) allow.push(e.path);
+    for (const e of denyEntries) deny.push(e.path);
   }
 
   const merge = mergeSection(lines, inFence);
@@ -262,10 +266,198 @@ export function parseTaskFile(task) {
     tcRows: tc.rows.map((r) => ({ tc: r.tc, acs: r.acs, line: r.line })),
     allow,
     deny,
+    allowEntries,
+    denyEntries,
     hasDo,
     acDefs,
     hasTcHeader: tc.headerOk,
   };
+}
+
+// ---- O-035：範圍一致性 ------------------------------------------------------
+
+const GENERIC_CHAR = '\u0001'; // 代表「任何不在兩個 pattern 內的非 / 字元」
+
+// 與 matchGlob 同一套語意的 token 化。
+function globTokens(pattern) {
+  const tokens = [];
+  let i = 0;
+  while (i < pattern.length) {
+    const c = pattern[i];
+    if (c === '*' && pattern[i + 1] === '*') {
+      const atSegmentStart = i === 0 || pattern[i - 1] === '/';
+      if (atSegmentStart && pattern[i + 2] === '/') {
+        tokens.push({ k: 'dirs' });
+        i += 3;
+      } else {
+        tokens.push({ k: 'any' });
+        i += 2;
+      }
+    } else if (c === '*') {
+      tokens.push({ k: 'star' });
+      i += 1;
+    } else if (c === '?') {
+      tokens.push({ k: 'one' });
+      i += 1;
+    } else {
+      tokens.push({ k: 'lit', c });
+      i += 1;
+    }
+  }
+  return tokens;
+}
+
+// NFA：states[i] = { eps: number[], on: { test(ch): boolean, to: number }[] }；接受態是 tokens.length。
+function globNfa(pattern) {
+  const tokens = globTokens(pattern);
+  const states = tokens.map(() => ({ eps: [], on: [] }));
+  states.push({ eps: [], on: [] });
+  tokens.forEach((t, i) => {
+    const s = states[i];
+    if (t.k === 'lit') s.on.push({ test: (ch) => ch === t.c, to: i + 1 });
+    else if (t.k === 'one') s.on.push({ test: (ch) => ch !== '/', to: i + 1 });
+    else if (t.k === 'star') {
+      s.eps.push(i + 1);
+      s.on.push({ test: (ch) => ch !== '/', to: i });
+    } else if (t.k === 'any') {
+      s.eps.push(i + 1);
+      s.on.push({ test: () => true, to: i });
+    } else {
+      s.eps.push(i + 1);
+      const loop = states.length;
+      states.push({ eps: [], on: [{ test: () => true, to: loop }, { test: (ch) => ch === '/', to: i + 1 }] });
+      s.on.push({ test: () => true, to: loop });
+    }
+  });
+  return { states, accept: tokens.length };
+}
+
+function closure(nfa, set) {
+  const out = new Set(set);
+  const stack = [...set];
+  while (stack.length > 0) {
+    const s = stack.pop();
+    for (const e of nfa.states[s]?.eps ?? []) {
+      if (!out.has(e)) {
+        out.add(e);
+        stack.push(e);
+      }
+    }
+  }
+  return out;
+}
+
+function stepNfa(nfa, set, ch) {
+  const next = new Set();
+  for (const s of set) for (const tr of nfa.states[s]?.on ?? []) if (tr.test(ch)) next.add(tr.to);
+  return closure(nfa, next);
+}
+
+// 存在一條路徑能同時被兩個 pattern 以 matchGlob 命中。壞輸入回 false。
+export function globOverlaps(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a === '' || b === '') return false;
+  const na = globNfa(a);
+  const nb = globNfa(b);
+  const alphabet = new Set([GENERIC_CHAR, '/']);
+  for (const ch of a + b) if (ch !== '*' && ch !== '?') alphabet.add(ch);
+  const key = (x, y) => `${[...x].sort((p, q) => p - q).join(',')}|${[...y].sort((p, q) => p - q).join(',')}`;
+  const start = [closure(na, [0]), closure(nb, [0])];
+  const seen = new Set([key(start[0], start[1])]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const [x, y] = queue.shift();
+    if (x.has(na.accept) && y.has(nb.accept)) return true;
+    for (const ch of alphabet) {
+      const nx = stepNfa(na, x, ch);
+      const ny = stepNfa(nb, y, ch);
+      if (nx.size === 0 || ny.size === 0) continue;
+      const k = key(nx, ny);
+      if (!seen.has(k)) {
+        seen.add(k);
+        queue.push([nx, ny]);
+      }
+    }
+  }
+  return false;
+}
+
+const ROOT_DIRS = ['.github/', '.claude/', 'docs/', 'tooling/', 'apps/', 'packages/', 'supabase/', 'test/'];
+const ROOT_FILES = new Set([
+  'CLAUDE.md',
+  'README.md',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
+  'tsconfig.base.json',
+  'tsconfig.json',
+  'eslint.config.js',
+  '.dependency-cruiser.cjs',
+  '.gitignore',
+  '.gitleaks.toml',
+  '.gitleaksignore',
+  'playwright.config.ts',
+  'vitest.config.ts',
+]);
+const DOCS_SUBDIRS = new Set(['tasks', 'reports', 'design', 'qa', 'adr']);
+const NOT_PATH_MARK = '<!-- tl-not-path -->';
+const NOT_PATH_WINDOW = 40;
+
+export function isRepoPathMention(token) {
+  if (typeof token !== 'string') return false;
+  const t = token.trim();
+  if (t === '' || /\s/.test(t) || /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(t)) return false;
+  if (ROOT_FILES.has(t)) return true;
+  const root = ROOT_DIRS.find((d) => t.startsWith(d));
+  if (root === undefined) return false;
+  if (t === root) return true;
+  const rest = t.slice(root.length);
+  if (root === 'docs/' && !rest.includes('/') && !rest.includes('.') && !/[*?]/.test(rest)) return DOCS_SUBDIRS.has(rest);
+  const last = t.split('/').pop() ?? '';
+  return t.endsWith('/') || last.includes('.') || /[*?]/.test(t);
+}
+
+function linted(lines, inFence) {
+  const ranges = [];
+  for (const h of ['## 驗收標準', '## 測試案例', '## 驗證方式']) {
+    const sec = findSection(lines, inFence, h);
+    if (sec !== null) ranges.push(sec);
+  }
+  return ranges;
+}
+
+// 只看驗收標準、測試案例、驗證方式三節（區塊外）的反引號 token。
+export function mentionsInLintedSections(text) {
+  const out = [];
+  if (typeof text !== 'string') return out;
+  const lines = splitLines(text);
+  const { inFence } = scanFences(lines);
+  for (const sec of linted(lines, inFence)) {
+    for (let i = sec.start + 1; i < sec.end; i += 1) {
+      if (inFence[i]) continue;
+      const line = lines[i] ?? '';
+      for (const m of line.matchAll(/`([^`]+)`/g)) {
+        const after = line.slice(m.index + m[0].length, m.index + m[0].length + NOT_PATH_WINDOW);
+        if (after.includes(NOT_PATH_MARK)) continue;
+        if (isRepoPathMention(m[1] ?? '')) out.push({ path: (m[1] ?? '').trim(), line: i + 1 });
+      }
+    }
+  }
+  return out;
+}
+
+// 含文標記：區塊外 `含文：`路徑`「字面」`。
+export function hasStringMarks(text) {
+  const out = [];
+  if (typeof text !== 'string') return out;
+  const lines = splitLines(text);
+  const { inFence } = scanFences(lines);
+  lines.forEach((line, i) => {
+    if (inFence[i]) return;
+    for (const m of line.matchAll(/含文：`([\x21-\x5f\x61-\x7e]+)`「([^」]*)」/g)) {
+      out.push({ path: m[1] ?? '', literal: m[2] ?? '', line: i + 1 });
+    }
+  });
+  return out;
 }
 
 // ---- CLI 共用 -------------------------------------------------------------
