@@ -286,6 +286,122 @@ describe('POST /tts usage wiring (AC-T20-6)', () => {
   });
 });
 
+describe('POST /tts reads the user provider settings (T-055)', () => {
+  const GEMINI_VOICE: VoiceId = 'gemini:Kore';
+  const DB_FAILED = { kind: 'db_failed', message: 'select profile settings failed' } as const;
+  const settingsOf = (settings: unknown) => (): ReturnType<SettingsStore['read']> => Promise.resolve(ok({ settings, slotStart: {} }));
+
+  function harness(opts: { read?: SettingsStore['read']; usage?: number; voice?: () => VoiceId; cached?: boolean } = {}) {
+    const made = (id: 'azure-speech' | 'gemini' | 'gemini-paid', tier: 'free' | 'paid') => {
+      const synthesize = vi.fn<TtsProvider['synthesize']>(() => Promise.resolve(ok(AUDIO)));
+      const provider: TtsProvider = { id, capability: 'tts', tier, displayName: 'Fake', synthesize };
+      return { provider, synthesize };
+    };
+    const azure = made('azure-speech', 'free');
+    const gemini = made('gemini', 'free');
+    const paid = made('gemini-paid', 'paid');
+    const registry = createRegistry({
+      providers: [azure.provider, gemini.provider, paid.provider],
+      env: (name) => (name === 'GEMINI_PAID_API_KEY' ? 'k-123' : undefined),
+    });
+    const resolve = vi.spyOn(registry, 'resolve');
+    const store = makeTestTtsStore({
+      readVoice: () => Promise.resolve(ok(opts.voice === undefined ? AVA : opts.voice())),
+      find: () => Promise.resolve(ok(opts.cached === true ? { bytes: 4200 } : null)),
+      upload: () => Promise.resolve(ok(null)),
+      signedUrl: () => Promise.resolve(ok(SIGNED)),
+      recordCall: () => Promise.resolve(ok(null)),
+    });
+    const find = vi.spyOn(store, 'find');
+    const upload = vi.spyOn(store, 'upload');
+    const recordCall = vi.spyOn(store, 'recordCall');
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            providers: registry,
+            ttsStore: () => store,
+            settingsStore: () =>
+              makeTestSettingsStore({
+                ...(opts.read === undefined ? {} : { read: opts.read }),
+                paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(opts.usage ?? 0))),
+              }),
+          }),
+        ),
+      }),
+    );
+    const post = () =>
+      handle(new Request('https://example.test/functions/v1/api/tts', { method: 'POST', headers: bearer, body: JSON.stringify({ text: 'hello' }) }));
+    return { post, azure, gemini, paid, resolve, find, upload, recordCall };
+  }
+
+  it('(AC-T55-4) (TC-7) the provider and the voice come from settings; a change between two requests is used by the second one', async () => {
+    let settings: unknown = {};
+    let voice: VoiceId = AVA;
+    const h = harness({ read: () => settingsOf(settings)(), voice: () => voice });
+    const first = TtsResponseSchema.parse(await (await h.post()).json());
+    expect(first.meta.ttsProvider).toBe('azure-speech');
+    expect(h.resolve.mock.calls[0]?.[1].tts.provider).toBe('azure-speech');
+
+    settings = { tts: { provider: 'gemini', voice: GEMINI_VOICE } };
+    voice = GEMINI_VOICE;
+    const second = TtsResponseSchema.parse(await (await h.post()).json());
+    expect(second.meta.ttsProvider).toBe('gemini');
+    expect(h.resolve.mock.calls[1]?.[1].tts.provider).toBe('gemini');
+    expect(second.path).not.toBe(first.path);
+    expect(h.azure.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.gemini.synthesize).toHaveBeenCalledTimes(1);
+  });
+
+  it('(AC-T55-4) (TC-8) a cache hit still reports the settings provider and calls neither resolve nor synthesize', async () => {
+    const h = harness({ read: settingsOf({ tts: { provider: 'gemini' } }), cached: true, voice: () => GEMINI_VOICE });
+    const res = await h.post();
+    expect(res.status).toBe(200);
+    const body = TtsResponseSchema.parse(await res.json());
+    expect(body.cached).toBe(true);
+    expect(body.meta.ttsProvider).toBe('gemini');
+    expect(h.resolve).not.toHaveBeenCalled();
+    expect(h.gemini.synthesize).not.toHaveBeenCalled();
+    expect(h.azure.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T55-5) (TC-9) an unconsented or capped paid provider is 403; unreadable or invalid settings fail before cache, synthesis, upload and provider_call', async () => {
+    const consent = { paid_consent_at: '2026-11-01T00:00:00Z', monthly_paid_cap_ntd: 300 } as const;
+    const paid = { tts: { provider: 'gemini-paid', voice: GEMINI_VOICE } };
+    const blocked = [
+      { read: settingsOf(paid), usage: 0, reason: 'no_consent' },
+      { read: settingsOf({ ...paid, ...consent }), usage: 300, reason: 'monthly_cap_reached' },
+    ];
+    for (const c of blocked) {
+      const h = harness({ read: c.read, usage: c.usage, voice: () => GEMINI_VOICE });
+      const res = await h.post();
+      expect(res.status).toBe(403);
+      const e = await errorOf(res);
+      expect(e.kind).toBe('paid_not_allowed');
+      expect(JSON.stringify(e)).toContain(c.reason);
+      expect(h.paid.synthesize).not.toHaveBeenCalled();
+      expect(h.upload).not.toHaveBeenCalled();
+      expect(h.recordCall).not.toHaveBeenCalled();
+    }
+    const failing = [
+      { read: () => Promise.resolve(err(DB_FAILED)), status: 500, kind: 'db_failed' },
+      { read: settingsOf({ tts: { voice: 'x' } }), status: 500, kind: 'internal' },
+    ];
+    for (const c of failing) {
+      const h = harness({ read: c.read });
+      const res = await h.post();
+      expect(res.status).toBe(c.status);
+      expect((await errorOf(res)).kind).toBe(c.kind);
+      expect(h.find).not.toHaveBeenCalled();
+      expect(h.resolve).not.toHaveBeenCalled();
+      for (const p of [h.azure, h.gemini, h.paid]) expect(p.synthesize).not.toHaveBeenCalled();
+      expect(h.upload).not.toHaveBeenCalled();
+      expect(h.recordCall).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('test factories (AC-T21-8, AC-T21-15)', () => {
   it('(AC-T21-8) (TC-10) un-stubbed TtsStore and RouteDeps.ttsStore methods return not stubbed', async () => {
     const path = StoragePathSchema.parse(`${SUB}/${'a'.repeat(64)}.mp3`);

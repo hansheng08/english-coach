@@ -5,12 +5,14 @@ import {
   TtsRequestSchema,
   TtsResponseSchema,
   type AppError,
+  type ProviderId,
 } from '@english-coach/contracts';
 import type { AuthContext } from '../_shared/db/auth.ts';
 import type { ProviderCallRecord } from '../_shared/db/provider-call.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
-import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';
+import type { Registry } from '../_shared/providers/registry.ts';
+import { loadProviderPick } from '../_shared/settings/provider-settings.ts';
 import { mp3DurationMs, ttsObjectPath } from '../_shared/tts/cache.ts';
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構子集；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
@@ -68,12 +70,15 @@ export const postTts: TtsRoute = async (req, ctx, deps) => {
   if (!voice.ok) return failure(voice.error);
   const path = await ttsObjectPath(ctx.userId, voice.value, text);
 
+  const pick = await loadProviderPick(deps.settingsStore(ctx));
+  if (!pick.ok) return failure(pick.error);
+
   const found = await store.find(path);
   if (!found.ok) return failure(found.error);
 
   let cached: boolean;
   let durationMs: number;
-  let ttsProvider = DEFAULT_SETTINGS.tts.provider;
+  let ttsProvider: ProviderId = pick.value.tts.provider;
   if (found.value !== null) {
     cached = true;
     durationMs = mp3DurationMs(found.value.bytes);
@@ -82,7 +87,7 @@ export const postTts: TtsRoute = async (req, ctx, deps) => {
     const startedAt = deps.now().getTime();
     const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(new Date(startedAt));
     if (!used.ok) return failure(used.error);
-    const provider = deps.providers.resolve('tts', DEFAULT_SETTINGS, used.value);
+    const provider = deps.providers.resolve('tts', pick.value, used.value);
     if (!provider.ok) return failure(provider.error);
 
     const audio = await provider.value.synthesize(text, voice.value, { timeoutMs: TTS_TIMEOUT_MS });

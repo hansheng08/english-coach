@@ -40,7 +40,8 @@ import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArtic
 
 export type PlanDeps = {
   readonly store: PlanStore;
-  readonly llm: Result<RewriteDeps, ProviderError>;
+  /** resolve 的結果，或讀設定、解析、取用量的錯誤（`AppError`）；認領成功後才使用（§4.13.4）。 */
+  readonly llm: Result<RewriteDeps, AppError>;
   readonly fetch: FetchLike;
   readonly now: () => Date;
   readonly log: (e: NewsEvent) => void;
@@ -147,6 +148,11 @@ async function chooseArticle(
   settings: NewsPlanSettings,
 ): Promise<Result<ArticleChoice, Failing>> {
   const { store, llm } = deps;
+  // T-055：付費被擋不退回舊文章（ADR-013 決定 6 的例外）；讀設定、解析、取用量失敗寫 internal；都不抓新聞。
+  if (!llm.ok) {
+    if (llm.error.kind === 'paid_not_allowed') return err(failing('rewrite', llm.error));
+    if (llm.error.kind === 'db_failed' || llm.error.kind === 'internal') return err(failing('internal', llm.error));
+  }
   const order = categoryTryOrder(planned, settings.rotation_order);
   const sources = await store.listNewsSources();
   if (!sources.ok) return err(failing('news', sources.error));
