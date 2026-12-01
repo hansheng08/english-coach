@@ -1,6 +1,6 @@
 # RUNBOOK
 
-- 版本：v0.11（2026-11-30，O-034：run-task 可在任務單旗標為「是」時把 origin/main 合併進既有任務分支（§3.1）；Claude 不取得 `git merge`。v0.10：2026-11-25，O-014：Claude 用量上限 `outcome=usage_limit` 與 `usage_limit_*` 欄位（§1.5）、post-check 從 GitHub 重抓 main 並排除 main 上的 commit（§6.2）、假金鑰寫法（§6.1）。v0.9：2026-11-24，O-008：`taskcheck` job 與 run-task 的 Task lint 接線，見 §4。v0.8：O-007：Verify 改用 `gh api`＋`gh run list`、不再 `git fetch`；Notify 區分 `verify_failed`；`claude-code-action` 釘 SHA。v0.7：O-006 `--max-turns` 200 與 T-003 run 45314135320 實測）
+- 版本：v0.12（2026-12-01，O-036：派工 Validate 在 Claude 前擋住前置未完成、TASKS 缺列、同任務重複派工，並送失敗通知（§3.1）。v0.11（2026-11-30，O-034：run-task 可在任務單旗標為「是」時把 origin/main 合併進既有任務分支（§3.1）；Claude 不取得 `git merge`。v0.10：2026-11-25，O-014：Claude 用量上限 `outcome=usage_limit` 與 `usage_limit_*` 欄位（§1.5）、post-check 從 GitHub 重抓 main 並排除 main 上的 commit（§6.2）、假金鑰寫法（§6.1）。v0.9：2026-11-24，O-008：`taskcheck` job 與 run-task 的 Task lint 接線，見 §4。v0.8：O-007：Verify 改用 `gh api`＋`gh run list`、不再 `git fetch`；Notify 區分 `verify_failed`；`claude-code-action` 釘 SHA。v0.7：O-006 `--max-turns` 200 與 T-003 run 45314135320 實測）
 - 擁有者：SRE
 - 專案：hansheng08/english-coach
 - 本文件記錄維運時怎麼查、怎麼排除問題。關卡文件與發佈清單不在這裡。
@@ -237,6 +237,9 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 **守門腳本來源（O-033）**：`claude-run-task.yml` 第二步 `Snapshot trusted scripts` 在任何切換之前，把派工當下的 main（第一步 checkout 的預設分支）的 `.github/scripts/` 與 `tooling/` 複製到 `$RUNNER_TEMP/trusted`（根已存在或複製失敗即失敗）；`Check out existing task branch` 之後的守門步驟（合併 origin/main、usage limit 偵測、Verify push、post-check、resplit／run-task 留言、Notify）只從這份副本執行，`TOOLING_DIR` 也指向它，所以 task 分支上的 `.github/scripts`、`tooling` 對守門沒有影響，舊分支不必為了守門更新而 rebase；`claude-permission-check.mjs`（`tooling/trusted-scripts.mjs`）凍結此規則。已知殘餘：`.claude/**`（pushguard、settings）仍來自分支；`pnpm install` 與 Vitest 執行的是分支內容（受測對象）；Claude 步驟可執行 `pnpm check`，本機制防過期與誤改，不防惡意的任意程式執行。Actions 上待合併後第一次派到從舊 main 分出的既有分支（例如 `T-035b`）實測驗證。
 
 **合併 origin/main（O-034）**：任務單有 `## 合併 origin/main` 且內文恰好一行「是」時，workflow 在切到既有任務分支之後、啟動 Claude 之前，從 `$RUNNER_TEMP/trusted` 執行 `run-task-merge-main.sh`。沒有該旗標、或遠端還沒有任務分支（第一次派工，仍在 dispatch 的 main）則略過，絕不把 main 合併進 main。衝突時步驟不失敗，留下工作區給 Claude 用既有的明確路徑 `git add` 與 `git commit --no-edit` 或 `-m` 收尾；Claude 不取得 `git merge`（settings deny 仍為 `Bash(git merge*)`，pushguard 也拒 merge，prompt 仍寫「不合併」並在衝突時附加 hint）。QA 擁有路徑出現未合併檔、抓 main 失敗、或其他非衝突的 merge 失敗，步驟失敗、不進 Claude。post-check 對 merge commit 的計檔規則沿用 O-014：`git log --name-status -M --diff-merges=dense-combined "${HEAD_SHA}" "^${PRE_HEAD}" "^${FRESH_MAIN}"`，列出結果與**所有**父提交都不同的檔（衝突決議，以及雙方都改且自動合併的檔），不是「只計衝突檔」；整份從 main 帶過來、與任務分支父提交相同的檔不會列入。此能力尚未在 Actions 真實派工驗證；第一個實作對象預計是 T-020-fix3。這是在既有 `claude-run-task` job 裡新增 1 個步驟（重抓 main＋merge，約數秒），不新增 job。
+
+**派工 Validate 擋關（O-036）**：`claude-run-task.yml` 拆成兩個 job。`gate` 沒有 concurrency，在 Claude 啟動前檢查三件事：`docs/TASKS.md` 主表必須有本單可解析的列（修正單可沿用父單列）、依賴欄列出的編號狀態須以「完成」開頭、「任務單已合併」不算、同一任務不得已有進行中或排隊中的 run。比對名稱凍結為 `run-name: run-task <編號>`（對 API 的 `name` 或 `display_title` 完全相等），較小的 run id 勝出。列出 run 用既有的 `actions: read` 與 `github.token`。被擋時走既有 Notify，送 `claude-task-finished`、`outcome` 仍是 `failure`，並帶 `validate_reason`（`invalid_id`／`missing_tasks_row`／`prereq_unmerged`／`duplicate_run`／`tasks_table_invalid`）；gate 通過時不送完成事件。為了符合 CL-2 仍保留頂層 concurrency，但 group 改為依 `github.run_id` 區分，避免依任務排隊而讓 gate 開不了；原本依任務編號的 group 移到 `run-task` job（`cancel-in-progress: false` 不變），避免兩份 Claude 並行。O-032／O-033 對 `run-task` job 的步驟順序不變（此 job 仍寫在 workflow 前段）。此能力尚未在 Actions 真實派工驗證；合併後需一次故意缺列或重複派工的演練。每次派工新增 1 個短 job，GitHub 以 job 進位，約增加 1 分鐘；被擋的派工只跑 gate，不跑最多 60 分鐘的 Claude job。
+
 
 
 ### 3.2 box 上的 SRE（共享 Linux；2026-11-24 09:55 Asia/Taipei 重新實測）

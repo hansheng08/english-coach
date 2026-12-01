@@ -313,7 +313,7 @@ test('M19 mutation: checkout persist-credentials false -> true -> exit 1', () =>
 
 test('M20 mutation: remove persist-credentials from checkout -> exit 1', () => {
   const r = runMutated((f) => {
-    f[WF] = f[WF].replace('          persist-credentials: false\n', '');
+    f[WF] = f[WF].replaceAll('          persist-credentials: false\n', '');
     assert.doesNotMatch(f[WF], /^\s*persist-credentials:/m);
   });
   assert.equal(r.code, 1, r.out);
@@ -690,7 +690,9 @@ test('(AC-O32-6) (TC-14) (TC-15) real claude-run-task.yml: order, always(), name
   // O-033: the trusted snapshot is step 2, Validate step 3.
   assert.equal(steps[1], '      - name: Snapshot trusted scripts');
   assert.equal(steps[2], '      - name: Validate task id');
-  assert.match(yml, /\nconcurrency:\n  group: claude-run-task-\$\{\{ github\.event\.client_payload\.task \}\}\n  cancel-in-progress: false\n/);
+  assert.match(yml, /\nconcurrency:\n  group: claude-run-task-run-\$\{\{ github\.run_id \}\}\n  cancel-in-progress: false\n/);
+  assert.match(yml, /\n    concurrency:\n      group: claude-run-task-\$\{\{ github\.event\.client_payload\.task \}\}\n      cancel-in-progress: false\n/);
+  assert.deepEqual(m.runTaskGateProblems(yml), []);
   assert.match(yml, /\n {10}name: run-task-outcome-\$\{\{ github\.event\.client_payload\.task \}\}\n/);
   assert.match(yml, /\n {10}name: claude-execution-output-\$\{\{ github\.event\.client_payload\.task \}\}-\$\{\{ github\.run_id \}\}\n/);
 });
@@ -741,8 +743,8 @@ expectO32Fail('O32-M20 mutation (AC-O32-6) (TC-14): Task lint moved before Valid
   const va = stepText(f[WF], '      - name: Validate task id');
   f[WF] = f[WF].replace(tl, '').replace(va, tl + va);
 }, /"Validate task id" must be step 3|uses the task id before Validate/);
-expectO32Fail('O32-M21 mutation (AC-O32-6) (TC-15): concurrency group changed', (f) => mut(f, WF, '  group: claude-run-task-${{ github.event.client_payload.task }}\n', '  group: claude-run-task-${{ github.run_id }}\n'), /concurrency group \/ cancel-in-progress changed/);
-expectO32Fail('O32-M22 mutation (AC-O32-6) (TC-15): cancel-in-progress true', (f) => mut(f, WF, '  cancel-in-progress: false\n', '  cancel-in-progress: true\n'), /concurrency group \/ cancel-in-progress changed/);
+expectO32Fail('O32-M21 mutation (AC-O32-6) (TC-15): concurrency group changed', (f) => mut(f, WF, '      group: claude-run-task-${{ github.event.client_payload.task }}\n', '      group: claude-run-task-${{ github.run_id }}\n'), /run-task job concurrency group \/ cancel-in-progress changed/);
+expectO32Fail('O32-M22 mutation (AC-O32-6) (TC-15): cancel-in-progress true', (f) => mut(f, WF, '      cancel-in-progress: false\n', '      cancel-in-progress: true\n'), /run-task job concurrency group \/ cancel-in-progress changed/);
 expectO32Fail('O32-M23 mutation (AC-O32-6) (TC-15): run-task-outcome artifact renamed', (f) => mut(f, WF, 'name: run-task-outcome-${{ github.event.client_payload.task }}', 'name: run-task-outcome-${{ github.run_id }}'), /run-task-outcome artifact name changed/);
 expectO32Fail('O32-M24 mutation (AC-O32-6) (TC-15): claude-execution-output artifact renamed', (f) => mut(f, WF, 'name: claude-execution-output-${{ github.event.client_payload.task }}-${{ github.run_id }}', 'name: claude-execution-output-${{ github.run_id }}'), /claude-execution-output artifact name changed/);
 expectO32Fail('O32-M25 mutation (AC-O32-10): Validate gets continue-on-error', (f) => mut(f, WF, '        run: bash .github/scripts/run-task-validate-id.sh\n', '        continue-on-error: true\n        run: bash .github/scripts/run-task-validate-id.sh\n'), /Validate has an `if` or continue-on-error/);
@@ -825,3 +827,42 @@ expectO32Fail('O34-M2 mutation (AC-O34-13) (TC-16): merge step moved after Claud
 expectO32Fail('O34-M3 mutation (AC-O34-13) (TC-16): deny loses Bash(git merge*)', (f) => editSettings(f, (p) => { p.deny = p.deny.filter((x) => x !== 'Bash(git merge*)'); }), /settings\.json deny does not include Bash\(git merge\*\) \(O-034\)/);
 expectO32Fail('O34-M4 mutation (AC-O34-13) (TC-16): allow gains git merge origin/main', (f) => editSettings(f, (p) => { p.allow.push('Bash(git merge origin/main)'); }), /settings\.json allow\/ask lists a git merge rule \(O-034\)/);
 expectO32Fail('O34-M5 mutation (AC-O34-13) (TC-16): merge step removed', (f) => { f[WF] = f[WF].replace(stepText(f[WF], `      - name: ${MERGE_STEP}\n`), ''); }, /"Merge origin\/main into existing task branch" must appear exactly once.*\(O-034\)/);
+
+// O-036: gate job locks.
+test('(AC-O36-5) (AC-O36-6) (TC-14) (TC-15) real workflow passes runTaskGateProblems', async () => {
+  const m = await import('./claude-permission-check.mjs');
+  const yml = readFileSync(join(REPO, WF), 'utf8');
+  assert.deepEqual(m.runTaskGateProblems(yml), []);
+  const r = run(REPO);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /O-036: gate job has no concurrency/);
+});
+
+expectO32Fail('O36-M1 mutation: gate job removed', (f) => {
+  const i = f[WF].indexOf('\n  gate:\n');
+  assert.ok(i >= 0);
+  f[WF] = f[WF].slice(0, i);
+}, /gate job is missing \(O-036\)/);
+
+expectO32Fail('O36-M2 mutation: task concurrency group moved back to the workflow', (f) => {
+  f[WF] = f[WF].replace(
+    '\nconcurrency:\n  group: claude-run-task-run-${{ github.run_id }}\n  cancel-in-progress: false\n',
+    '\nconcurrency:\n  group: claude-run-task-${{ github.event.client_payload.task }}\n  cancel-in-progress: false\n',
+  );
+}, /task concurrency group must not be workflow-level \(O-036\)/);
+
+expectO32Fail('O36-M3 mutation: gate Notify becomes always()', (f) => {
+  const g = f[WF].indexOf('\n  gate:\n');
+  assert.ok(g >= 0);
+  const before = f[WF].slice(0, g);
+  const gate = f[WF].slice(g).replace('        if: failure()\n', '        if: always()\n');
+  f[WF] = before + gate;
+}, /gate Notify must be if: failure\(\) \(O-036\)/);
+
+expectO32Fail('O36-M4 mutation: dispatch script runs from the work tree', (f) => {
+  f[WF] = f[WF].replace(
+    'bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-validate-dispatch.sh"',
+    'bash .github/scripts/run-task-validate-dispatch.sh',
+  );
+}, /Validate dispatch must run from the trusted copy \(O-036\)/);
+

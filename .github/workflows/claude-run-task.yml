@@ -4,14 +4,26 @@ on:
   repository_dispatch:
     types: [run-task]
 
+# Frozen run-name (O-036): duplicate-run checks match name or display_title
+# against "run-task <id>" exactly.
+run-name: run-task ${{ github.event.client_payload.task }}
+
+# CL-2 still requires a top-level concurrency block. The group is unique per
+# run so a second dispatch for the same task can start its gate immediately
+# (a task-level group here would queue the whole workflow). Same-task
+# serialization for Claude is on the run-task job below (O-036).
 concurrency:
-  group: claude-run-task-${{ github.event.client_payload.task }}
+  group: claude-run-task-run-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   run-task:
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    concurrency:
+      group: claude-run-task-${{ github.event.client_payload.task }}
+      cancel-in-progress: false
     permissions:
       # contents: write — Claude Code may commit via the action; official action
       # documents repo write. Push itself uses the Claude GitHub App (OIDC),
@@ -343,7 +355,7 @@ jobs:
           # run-task-outcome-<task>: the next run's "previous result".
           OUTCOME_JSON="$(bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-outcome.sh" --task-lint "${TASK_LINT_OUTCOME:-}" --post-check "${POST_CHECK_OUTCOME:-}" --usage-limit "${USAGE_LIMIT:-}" --json "${CLAUDE_OUTCOME:-}" "${VERIFY_OUTCOME:-}" "${SUMMARY_OUTCOME:-}" "${VERIFY_REASON:-}")"
           UL_FIELDS="$(bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-usage-limit.sh" fields "$(jq -r '.outcome' <<<"$OUTCOME_JSON")")"
-          OUTCOME_JSON="$(jq -cn --argjson o "$OUTCOME_JSON" --argjson u "$UL_FIELDS" '$o + $u')"
+          OUTCOME_JSON="$(jq -cn --argjson o "$OUTCOME_JSON" --argjson u "$UL_FIELDS" --arg r none '$o + $u + {validate_reason: $r}')"
           printf '%s\n' "$OUTCOME_JSON" > "$OUTCOME_FILE"
           echo "notify ${OUTCOME_JSON}"
           if [ -z "${WEBHOOK_URL:-}" ]; then echo "Webhook not configured, skip."; exit 0; fi
@@ -365,3 +377,73 @@ jobs:
           path: ${{ runner.temp }}/run-task-outcome.json
           if-no-files-found: error
           retention-days: 30
+
+  # O-036: reject a dispatch before the Claude job starts. This job has no
+  # concurrency group, so it is not queued behind an in-progress run of the
+  # same task. It must not send a finished event when it passes (the
+  # run-task job still does). The run-task job is listed first so existing
+  # O-033/O-034 step parsers keep seeing that job's steps.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # actions: read — list runs of this workflow for the duplicate-run check.
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Snapshot trusted scripts
+        run: |
+          set -euo pipefail
+          if [[ -e "${RUNNER_TEMP}/trusted" ]]; then
+            echo "ERROR: ${RUNNER_TEMP}/trusted already exists"
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/trusted/.github"
+          cp -R .github/scripts "${RUNNER_TEMP}/trusted/.github/scripts"
+          cp -R tooling "${RUNNER_TEMP}/trusted/tooling"
+          echo "run-task: trusted scripts and tooling from $(git rev-parse HEAD)"
+
+      - name: Validate task id
+        id: validate_id
+        env:
+          TASK: ${{ github.event.client_payload.task }}
+        run: bash .github/scripts/run-task-validate-id.sh
+
+      - name: Validate dispatch
+        id: validate_dispatch
+        env:
+          TASK: ${{ github.event.client_payload.task }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          TOOLING_DIR: ${{ runner.temp }}/trusted/tooling
+          TASKS_MD: docs/TASKS.md
+        run: bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-validate-dispatch.sh"
+
+      - name: Notify Grok chief of staff
+        if: failure()
+        env:
+          WEBHOOK_URL: ${{ secrets.GROK_CHIEF_WEBHOOK_URL }}
+          WEBHOOK_KEY: ${{ secrets.GROK_CHIEF_WEBHOOK_KEY }}
+          TASK: ${{ github.event.client_payload.task }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VALIDATE_ID_OUTCOME: ${{ steps.validate_id.outcome }}
+          DISPATCH_REASON: ${{ steps.validate_dispatch.outputs.reason }}
+        run: |
+          set -euo pipefail
+          REASON=invalid_id
+          if [ "${VALIDATE_ID_OUTCOME}" != "failure" ] && [ -n "${DISPATCH_REASON:-}" ]; then
+            REASON="${DISPATCH_REASON}"
+          fi
+          echo "notify gate blocked reason=${REASON}"
+          if [ -z "${WEBHOOK_URL:-}" ]; then echo "Webhook not configured, skip."; exit 0; fi
+          jq -n --arg task "$TASK" --arg run "$RUN_URL" --arg reason "$REASON" \
+            '{event: "claude-task-finished", task: $task, run: $run, outcome: "failure", validate_reason: $reason, claude_outcome: "skipped", verify_outcome: "skipped", summary_outcome: "skipped"}' \
+          | curl -sS -X POST "$WEBHOOK_URL" \
+              -H "Authorization: Bearer $WEBHOOK_KEY" \
+              -H "Content-Type: application/json" \
+              --data @-
