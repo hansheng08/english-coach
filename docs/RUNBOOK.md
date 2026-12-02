@@ -448,6 +448,35 @@ gh version 2.103.0 (2026-10-21)
   - **合併前無法實測**：`workflow_run` 只在 workflow 檔已在預設分支時觸發，等合併後下一次自然發生「push 紅、PR 綠」再確認；不要為了測試故意製造紅燈。push run 重跑變綠時不會觸發（push 綠不跑），舊的 success 註記會留著，但內容仍是事實（當時的紅燈已被取代）。
 - 測試：`ci-guard-mode-test.sh`（新增 O1～O18、4 個 O-028 突變）、`ci-ok.test.mjs`（TC-16、CK-M10～M12）、`ci-supersede-test.sh`（S1～S13、4 個突變）、`ci-workflow-check.test.mjs`（SU-M1～SU-M12；ci-guard-mode.sh 每個 `git diff` 都要 `--no-renames`）；`tooling/o028.test.mjs` 讓 ac-coverage 看到 AC-O28-8／9。
 
+### 6.9 O-039：PR 的 `ci` 跑完（含重跑）送 `ci-finished` 給幕僚長（best effort）
+
+- **做什麼**：`ci.yml` 的 `ci-ok` job 最後一步 `Notify Grok: ci-finished (best effort)`，只在 `pull_request` 事件且 PR 的 head 在本 repo 時執行（`if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository`；push、`workflow_dispatch`、fork 都略過）。腳本 `.github/scripts/ci-finished.sh` 只用 `jq` 與 `curl`，POST 到既有 webhook，secret 名稱沿用 `GROK_CHIEF_WEBHOOK_URL`、`GROK_CHIEF_WEBHOOK_KEY`（只在這一步的 `env`）。Re-run 時 `ci-ok` 也會重跑，所以每次嘗試各送一次（實測 run 46677906196 的第 2、3 次嘗試都有新的 `ci-ok` 執行）。不新增 workflow 或 job，`ci-budget.json` 不變（`ci.yml` 仍是 7 個 job）。
+- **payload**（`Content-Type: application/json`、`Authorization: Bearer`；恰好 9 個欄位，下例為佔位值）：
+  ```json
+  {"event": "ci-finished", "pr": "123", "branch": "task/T-000",
+   "head_sha": "0123456789abcdef0123456789abcdef01234567",
+   "run_id": 1234567890, "run_attempt": 1,
+   "conclusion": "failure", "ci_ok_result": "failure",
+   "run": "https://github.com/<owner>/<repo>/actions/runs/1234567890"}
+  ```
+  | 欄位 | 型別 | 來源與規則 |
+  |---|---|---|
+  | `event` | string | 固定 `ci-finished` |
+  | `pr` | string | `github.event.pull_request.number`（與 `pr-merged` 同為字串） |
+  | `branch` | string | `github.head_ref`，只當資料 |
+  | `head_sha` | string | `github.event.pull_request.head.sha`（PR 的 head，不是合併用的 `github.sha`） |
+  | `run_id`、`run_attempt` | integer | `github.run_id`、`github.run_attempt` |
+  | `conclusion` | string | `ci-ok` 當下的判斷：`success`、`failure`、`cancelled`（`Decide` 成功為 `success`；否則 `needs` 有 `cancelled` 為 `cancelled`；其他為 `failure`）。**不是** API 之後讀到的最終結論；不要在幾秒內再查 API 比對 |
+  | `ci_ok_result` | string | `Decide` 步驟的 `outcome`：`success`、`failure`、`cancelled`；`Decide` 沒有執行（checkout 或 setup-node 先失敗）為 `missing`，此時 `conclusion` 不會是 `success` |
+  | `run` | string | `<server>/<repo>/actions/runs/<run_id>` |
+- **失敗不擋合併（失敗開放的受控例外）**：這一步有 `continue-on-error: true`，上一行是帶理由的 `# o004-allow:`。webhook 非 2xx、`curl` 失敗（最多 2 次，每次連線 5 秒、總時間 10 秒，中間等 2 秒）、secret 沒設定或輸入不合法時，腳本印 `::warning::ci-finished: not sent (<原因>)`、在 job summary 寫 `ci-finished: NOT sent (<原因>)` 並 exit 1；這一步變紅但 `ci-ok` 維持原本的結果。原因文字固定，不含 URL、金鑰或 webhook 回應。成功時印並寫入 `ci-finished: run <id> attempt <n> pr <n> conclusion <c> ci-ok <r>: sent (HTTP <code>)`。
+  - 取捨：失敗只留警告、不再「不靜默」地讓 job 紅燈（紅燈會擋必過檢查 `ci-ok`）。因此 webhook 長期壞掉可能沒人注意；偵測方式是「PR 的 `ci` 已完成卻沒收到 `ci-finished`」（由幕僚長的 routine 決定）。
+  - `ci-workflow-check` 的規則：`ci.yml` 全檔恰好一個 `continue-on-error`，它屬於這一步、這一步是 `ci-ok` 的最後一步、前一行有帶理由的 `o004-allow:`；`Decide` 有 `id: decide`、沒有 `if`／`continue-on-error` 且在通知之前；`ci-ok` 沒有 `outputs`、沒有 job `needs` 它、沒有運算式讀通知結果；`secrets.` 全檔只出現這一步的兩個名稱；`fail-open-lint.mjs` 沒有改，允許方式是既有的註解。
+- **secret 範圍**：`pull_request` 事件使用的 workflow 檔是 PR 合併後的內容，同 repo 的分支本來就能在任何 PR 觸發的 workflow 讀到 secret（`notify-grok.yml` 的 `pull_request: closed` 也是），本單沒有新增這個能力；殘留風險是能改 `ci.yml` 或腳本的人可以外送金鑰，防線是審查與 Claude 改不了 `.github/`。fork 的 PR 拿不到 secret，且被同 repo 條件略過；Dependabot 的 PR 沒有這兩個 secret，只會出現警告。
+- **成本（repo 是 private，分鐘計入方案額度）**：步驟在既有的 `ci-ok` 內。2026-12-02 實測 11/22 起 274 個 PR run、285 個 `ci-ok` 執行：最短 4 秒、中位數 7 秒、p90 12 秒、最長 20 秒，全部各計 1 分鐘；加 1～30 秒都沒有任何一個跨過整分鐘（0／285），webhook 完全連不上時最壞約 +22 秒（約 42 秒）仍小於 60 秒。新增分鐘約 0；與 v1.0 的獨立 `workflow_run`（約 500～1000 分鐘／月）相比不再新增。
+- **與 O-038 的關係**：O-038 在 `kind=port-bind` 重跑失敗的 job，第 1 次嘗試的 `ci-ok` 先送 `failure`，之後第 2 次嘗試再送一次；用 `run_attempt` 區分。兩者互不讀取、互不依賴。
+- **未驗證**：`continue-on-error` 的步驟失敗時 job 真的維持綠燈（依 GitHub 文件語意；測試只覆蓋腳本與靜態規則）；`secrets.GROK_CHIEF_WEBHOOK_URL`／`KEY` 在 `pull_request` run 是否可用（第一次 PR run 看 `sent (HTTP 2xx)` 或 `webhook URL secret is not set`）；整個 run 被取消時 `always()` 的步驟是否照跑（16 個被取消的 run 的 `Decide` 有跑，步驟層沒有直接實測）；webhook 對 `ci-finished` 的回應碼與 routine 的處理（幕僚長）。
+
 ## 7. 正式部署與回滾（O-037）
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
 - 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
