@@ -116,7 +116,8 @@ describe('O-031 vitest wrapper (ac-coverage)', () => {
     }
     // db-job-verify.sh keeps its pre-existing allowlisted cleanups only; every one carries o004-allow.
     for (const l of read('.github/scripts/db-job-verify.sh').split('\n').filter((x) => /\|\|\s*true\b/.test(x))) expect(l).toContain('# o004-allow:');
-    expect(read('.github/workflows/ci.yml')).not.toMatch(/^\s+continue-on-error:/m);
+    // O-039: the one fail-open in ci.yml is the ci-ok notify step (frozen by ci-workflow-check, AC-O39-6); any other one still fails here.
+    expect(read('.github/workflows/ci.yml').match(/^\s+continue-on-error:/gm)).toHaveLength(1);
     expect(okLines('stop --no-backup failing is logged')).toHaveLength(1);
   });
 });

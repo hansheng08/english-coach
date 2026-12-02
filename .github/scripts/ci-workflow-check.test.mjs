@@ -2,13 +2,14 @@
 // O-016: CL-1..CL-3 (cost lint), --no-renames (NR) and the PR-description step (PB) mutants.
 // O-031: SS-* mutants (Supabase start only via supabase-start.sh; policy-only classification).
 // O-038: AR-* mutants (ci-autorerun.yml freeze; policy-only decision in ci-autorerun.sh).
+// O-039: NF-* mutants (the ci-ok notify step: the only continue-on-error, last step, secrets only there).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkRepo, displayName, parseWorkflow, BUDGET_FILE, CI_OK_NAME_EXPR, PR_BODY_STEP } from './ci-workflow-check.mjs';
+import { checkRepo, displayName, parseWorkflow, BUDGET_FILE, CI_OK_NAME_EXPR, PR_BODY_STEP, NOTIFY_STEP, NOTIFY_IF, NOTIFY_ENV, NOTIFY_SCRIPT } from './ci-workflow-check.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const CI = '.github/workflows/ci.yml';
@@ -18,6 +19,10 @@ const PC = '.github/scripts/run-task-post-check.sh';
 const SW = '.github/workflows/ci-supersede.yml';
 const AW = '.github/workflows/ci-autorerun.yml';
 const AS = '.github/scripts/ci-autorerun.sh';
+const NF_SCRIPT = '.github/scripts/ci-finished.sh';
+const NF_HEAD = `      - name: '${NOTIFY_STEP}'\n`;
+const NF_COE = '        continue-on-error: true\n';
+const NF_ALLOW = /        # o004-allow:[^\n]*\n/;
 const BN_STEP = '      - name: Scan build output for key names\n        run: node tooling/bundle-name-scan.mjs apps/web/dist\n';
 const DBV = '.github/scripts/db-job-verify.sh';
 const SBW = '.github/scripts/supabase-start.sh';
@@ -43,6 +48,20 @@ function edit(dir, rel, from, to) {
   writeFileSync(p, s.replace(from, to));
 }
 
+test('(AC-O39-1) (AC-O39-6) (AC-O39-7) (TC-10) (TC-11) real ci-ok: Decide has id, the notify step is last, the only continue-on-error, fixed env', () => {
+  const ci = readFileSync(join(ROOT, CI), 'utf8');
+  const ok = parseWorkflow(ci).jobs.get('ci-ok');
+  assert.deepEqual(ok.steps.map((x) => x.name ?? x.uses.split('@')[0]), ['actions/checkout', 'actions/setup-node', 'Decide', NOTIFY_STEP]);
+  assert.equal(ok.steps[2].id, 'decide');
+  const n = ok.steps[3];
+  assert.equal(n.if, NOTIFY_IF);
+  assert.equal(n.timeout, '1');
+  assert.equal(n.continueOnError, 'true');
+  assert.equal(n.run, 'bash .github/scripts/ci-finished.sh');
+  assert.deepEqual(n.env, NOTIFY_ENV);
+  assert.equal(ci.match(/^\s*continue-on-error\s*:/gm).length, 1);
+  assert.equal(ci.match(/secrets\./g).length, 2);
+});
 test('(AC-O29-9) (TC-12) real ci.yml has the bundle scan step after Build, before gitleaks, fail-closed', () => {
   const b = parseWorkflow(readFileSync(join(ROOT, CI), 'utf8')).jobs.get('bundle');
   const names = b.steps.map((x) => x.name);
@@ -219,6 +238,33 @@ const MUTANTS = [
   ['AR-M22 (AC-O38-6) (TC-16) script removed', (d) => rmSync(join(d, AS)), /ci-autorerun\.sh: missing \(O-038\)/],
   ['AR-M23 (AC-O38-10) (TC-19) step gets continue-on-error', (d) => edit(d, AW, '        run: bash .github/scripts/ci-autorerun.sh\n', '        run: bash .github/scripts/ci-autorerun.sh\n        continue-on-error: true\n'), /ci-autorerun\.yml \(O-038\): no continue-on-error/],
   ['AR-M24 (AC-O38-5) (TC-16) RUN_ID taken from another field', (d) => edit(d, AW, '          RUN_ID: ${{ github.event.workflow_run.id }}\n', '          RUN_ID: ${{ github.run_id }}\n'), /step env RUN_ID must be/],
+  // O-039: the ci-ok notify step (NF-*).
+  ['NF-M1 (AC-O39-1) (AC-O39-11) (TC-10) (TC-15) always() removed', (d) => edit(d, CI, NOTIFY_IF, NOTIFY_IF.replace('always() && ', '')), /notify step if must be exactly/],
+  ['NF-M2 (AC-O39-1) (AC-O39-11) (TC-10) (TC-15) pull_request guard removed', (d) => edit(d, CI, NOTIFY_IF, NOTIFY_IF.replace("github.event_name == 'pull_request' && ", '')), /notify step if must be exactly/],
+  ['NF-M3 (AC-O39-1) (AC-O39-11) (TC-10) (TC-15) same-repo guard removed', (d) => edit(d, CI, NOTIFY_IF, "always() && github.event_name == 'pull_request'"), /notify step if must be exactly/],
+  ['NF-M4 (AC-O39-1) (TC-10) step timeout raised', (d) => edit(d, CI, `${NF_HEAD}        if: ${NOTIFY_IF}\n        timeout-minutes: 1\n`, `${NF_HEAD}        if: ${NOTIFY_IF}\n        timeout-minutes: 5\n`), /notify step timeout-minutes must be 1/],
+  ['NF-M5 (AC-O39-6) (AC-O39-11) (TC-11) (TC-15) continue-on-error removed', (d) => edit(d, CI, NF_COE, ''), /exactly one continue-on-error is allowed.*found 0|must set continue-on-error: true/],
+  ['NF-M6 (AC-O39-6) (AC-O39-11) (TC-11) (TC-15) o004-allow reason removed', (d) => { const p = join(d, CI); writeFileSync(p, readFileSync(p, 'utf8').replace(NF_ALLOW, '')); }, /continue-on-error needs the line before it/],
+  ['NF-M7 (AC-O39-6) (AC-O39-11) (TC-11) (TC-15) o004-allow without a reason', (d) => { const p = join(d, CI); writeFileSync(p, readFileSync(p, 'utf8').replace(NF_ALLOW, '        # o004-allow:\n')); }, /continue-on-error needs the line before it/],
+  ['NF-M8 (AC-O39-6) (AC-O39-7) (AC-O39-11) (TC-11) (TC-15) Decide gets continue-on-error', (d) => edit(d, CI, '        id: decide\n', '        id: decide\n        continue-on-error: true\n'), /exactly one continue-on-error is allowed|Decide step must have no if \/ continue-on-error/],
+  ['NF-M9 (AC-O39-6) (AC-O39-11) (TC-11) (TC-15) another job gets continue-on-error', (d) => edit(d, CI, '      - name: Stop Supabase\n        if: always()\n        run: supabase stop\n', '      - name: Stop Supabase\n        if: always()\n        continue-on-error: true\n        run: supabase stop\n'), /exactly one continue-on-error is allowed/],
+  ['NF-M10 (AC-O39-6) (AC-O39-11) (TC-11) (TC-15) a step after the notify step', (d) => { const p = join(d, CI); writeFileSync(p, `${readFileSync(p, 'utf8').trimEnd()}\n      - run: echo after\n`); }, /must be the last step of ci-ok/],
+  ['NF-M11 (AC-O39-7) (AC-O39-11) (TC-11) (TC-15) Decide loses its id', (d) => edit(d, CI, '        id: decide\n', ''), /Decide step must have id: decide/],
+  ['NF-M12 (AC-O39-7) (AC-O39-11) (TC-11) (TC-15) Decide gets an if', (d) => edit(d, CI, '        id: decide\n', '        id: decide\n        if: always()\n'), /Decide step must have no if/],
+  ['NF-M13 (AC-O39-7) (AC-O39-11) (TC-11) (TC-15) ci-ok gets outputs', (d) => edit(d, CI, '    needs: [ci-guard, check, bundle, db, e2e, taskcheck]\n    if: always()\n', '    needs: [ci-guard, check, bundle, db, e2e, taskcheck]\n    if: always()\n    outputs:\n      x: ${{ steps.decide.outcome }}\n'), /ci-ok must not have outputs/],
+  ['NF-M14 (AC-O39-7) (TC-11) another job needs ci-ok', (d) => { const p = join(d, CI); writeFileSync(p, `${readFileSync(p, 'utf8').trimEnd()}\n\n  after:\n    needs: [ci-ok]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n`); }, /job after must not need ci-ok/],
+  ['NF-M15 (AC-O39-7) (TC-11) an expression reads the notify result', (d) => edit(d, CI, '        id: decide\n', "        id: decide\n        if: steps.notify.outcome != 'x'\n"), /the only steps\.\* expression in ci-ok/],
+  ['NF-M16 (AC-O39-8) (AC-O39-11) (TC-10) (TC-15) a secret in the Decide env', (d) => edit(d, CI, '          EVENT_NAME: ${{ github.event_name }}\n          REF_NAME:', '          EVENT_NAME: ${{ github.event_name }}\n          SOME_KEY: ${{ secrets.OTHER_SECRET }}\n          REF_NAME:'), /secrets\. may appear only as the two webhook secrets/],
+  ['NF-M17 (AC-O39-8) (TC-10) the key secret renamed', (d) => edit(d, CI, 'secrets.GROK_CHIEF_WEBHOOK_KEY', 'secrets.OTHER_KEY'), /secrets\. may appear only|notify step env must be exactly/],
+  ['NF-M18 (AC-O39-1) (AC-O39-11) (TC-10) (TC-15) run: uses an expression', (d) => edit(d, CI, `        run: bash ${NF_SCRIPT}\n`, `        run: bash ${NF_SCRIPT} \${{ github.head_ref }}\n`), /notify step must only run|must not contain/],
+  ['NF-M19 (AC-O39-1) (AC-O39-11) (TC-10) (TC-15) head sha taken from github.sha', (d) => edit(d, CI, 'HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n          RUN_ID: ${{ github.run_id }}', 'HEAD_SHA: ${{ github.sha }}\n          RUN_ID: ${{ github.run_id }}'), /notify step env must be exactly/],
+  ['NF-M20 (AC-O39-1) (TC-10) Decide outcome replaced', (d) => edit(d, CI, 'DECIDE_OUTCOME: ${{ steps.decide.outcome }}', "DECIDE_OUTCOME: ${{ job.status }}"), /notify step env must be exactly|the only steps/],
+  ['NF-M21 (AC-O39-1) (TC-10) notify step renamed', (d) => edit(d, CI, NOTIFY_STEP, 'Notify'), /step "Notify Grok: ci-finished \(best effort\)" missing/],
+  ['NF-M22 (AC-O39-1) (TC-10) script removed', (d) => rmSync(join(d, NOTIFY_SCRIPT)), /ci-finished\.sh: missing \(O-039\)/],
+  ['NF-M23 (AC-O39-8) (TC-10) pull_request_target added', (d) => edit(d, CI, 'on:\n  pull_request:\n', 'on:\n  pull_request_target:\n  pull_request:\n'), /no pull_request_target/],
+  ['NF-M24 (AC-O39-8) (TC-10) ci-ok checkout of another ref', (d) => { const p = join(d, CI); const s = readFileSync(p, 'utf8'); const at = s.indexOf('  ci-ok:'); const c = s.indexOf('persist-credentials: false', at); writeFileSync(p, `${s.slice(0, c)}persist-credentials: false\n          ref: main${s.slice(c + 'persist-credentials: false'.length)}`); }, /ci-ok must not check out another ref/],
+  ['NF-M25 (AC-O39-1) (TC-10) ci-ok timeout changed', (d) => edit(d, CI, '    needs: [ci-guard, check, bundle, db, e2e, taskcheck]\n    if: always()\n    runs-on: ubuntu-latest\n    timeout-minutes: 10\n', '    needs: [ci-guard, check, bundle, db, e2e, taskcheck]\n    if: always()\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n'), /ci-ok timeout-minutes must stay 10/],
+  ['NF-M26 (AC-O39-9) (TC-13) the new test is not run by pushguard tests', (d) => edit(d, CI, '          bash .github/scripts/ci-finished-test.sh\n', ''), /pushguard tests step does not run: bash \.github\/scripts\/ci-finished-test\.sh/],
   ['WF-M16 old pushguard job comes back', (d) => edit(d, CI, '  check:\n', '  pushguard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n\n  check:\n'), /job pushguard must not exist/],
 ];
 for (const [name, mutate, want] of MUTANTS) {
