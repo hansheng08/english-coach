@@ -1,0 +1,151 @@
+{
+  "task": "T-060",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "        citedExperience: z.string().nullable(),",
+      "after": "        citedExperience: z.string().nullable().optional(),",
+      "expectFail": [
+        "(AC-T60-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "        citedExperience: z.string().nullable(),",
+      "after": "        citedExperience: z.string(),",
+      "expectFail": [
+        "(AC-T60-1) (TC-1)",
+        "(AC-T60-2) (TC-4)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "        citedExperience: z.string().nullable(),",
+      "after": "        citedExperience: z.union([z.string(), z.number()]).nullable(),",
+      "expectFail": [
+        "(AC-T60-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "        citedExperience: z.string().nullable(),",
+      "after": "        citedExperience: z.string().nullable().default(null),",
+      "expectFail": [
+        "(AC-T60-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "mine('question').select('id, text, category, cited_experience, retired')",
+      "after": "mine('question').select('id, text, category, retired')",
+      "expectFail": [
+        "(AC-T60-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "mine('question').select('id, text, category, cited_experience, retired')",
+      "after": "mine('question').select('id, text, category, cited_experience')",
+      "expectFail": [
+        "(AC-T60-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": ".eq('id', questionId).or(orOwnOrShared).maybeSingle()",
+      "after": ".eq('id', questionId).or(orOwnOrShared).eq('retired', false).maybeSingle()",
+      "expectFail": [
+        "(AC-T60-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": ".eq('id', questionId).or(orOwnOrShared).maybeSingle()",
+      "after": ".eq('id', questionId).maybeSingle()",
+      "expectFail": [
+        "(AC-T60-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "extra === null || extra.data.retired ? null : extra.data.cited_experience",
+      "after": "extra === null ? null : extra.data.cited_experience",
+      "expectFail": [
+        "(AC-T60-3) (TC-5)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "extra === null || extra.data.retired ? null : extra.data.cited_experience",
+      "after": "null",
+      "expectFail": [
+        "(AC-T60-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "extra === null || extra.data.retired ? null : extra.data.cited_experience",
+      "after": "extra === null || !extra.data.retired ? null : extra.data.cited_experience",
+      "expectFail": [
+        "(AC-T60-2) (TC-3)",
+        "(AC-T60-3) (TC-5)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.boolean() });",
+      "after": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable().default(null), retired: z.boolean() });",
+      "expectFail": [
+        "(AC-T60-4) (TC-7)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.boolean() });",
+      "after": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.boolean().default(false) });",
+      "expectFail": [
+        "(AC-T60-4) (TC-7)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.boolean() });",
+      "after": "const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.coerce.boolean() });",
+      "expectFail": [
+        "(AC-T60-4) (TC-7)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    if (extra !== null && !extra.success) return err(shapeError('select question'));\n    const citedExperience = extra === null || extra.data.retired ? null : extra.data.cited_experience;",
+      "after": "    const citedExperience = extra === null || !extra.success || extra.data.retired ? null : extra.data.cited_experience;",
+      "expectFail": [
+        "(AC-T60-4) (TC-7)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "category: question.value['category'], citedExperience }",
+      "after": "category: question.value['category'], citedExperience: question.value['cited_experience'] }",
+      "expectFail": [
+        "(AC-T60-3) (TC-5)"
+      ]
+    }
+  ]
+}
