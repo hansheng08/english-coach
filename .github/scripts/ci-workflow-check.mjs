@@ -4,10 +4,11 @@
 // --no-renames check on the taskcheck / post-check diffs, and the PR-description step.
 // O-031 adds the Supabase start freeze (checkSupabaseStart: wrapper-only starts, policy-only classification).
 // O-038 adds the ci-autorerun.yml freeze (checkAutorerun).
+// O-039 adds the ci-ok notify-step freeze (checkCiFinished): the only continue-on-error in ci.yml, last step of ci-ok.
 // Usage: node ci-workflow-check.mjs <repo root>   -> exit 0 "ci-workflow-check: OK", else exit 1 with findings.
 // The workflows are parsed line by line (2-space YAML as written in this repo); anything the
 // parser does not understand is a finding (fail-closed), never a pass.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -62,6 +63,26 @@ const AUTORERUN_GROUP = 'ci-autorerun-${{ github.event.workflow_run.id }}';
 const AUTORERUN_ENV = { GH_TOKEN: '${{ github.token }}', REPO: '${{ github.repository }}', RUN_ID: '${{ github.event.workflow_run.id }}' };
 // The shell must not judge logs: these markers belong to tooling/ci-autorerun.mjs only.
 const AUTORERUN_MARKERS = ['kind=port-bind', 'supabase-start: FAILED', 'Start local Supabase'];
+// O-039 (AC-O39-1, AC-O39-6..8): the last step of ci-ok sends one ci-finished event, best effort.
+export const NOTIFY_STEP = 'Notify Grok: ci-finished (best effort)';
+export const NOTIFY_IF = "always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";
+export const NOTIFY_RUN = 'bash .github/scripts/ci-finished.sh';
+export const NOTIFY_SCRIPT = '.github/scripts/ci-finished.sh';
+export const NOTIFY_ENV = {
+  EVENT_NAME: '${{ github.event_name }}',
+  PR_NUMBER: '${{ github.event.pull_request.number }}',
+  BRANCH: '${{ github.head_ref }}',
+  HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+  RUN_ID: '${{ github.run_id }}',
+  RUN_ATTEMPT: '${{ github.run_attempt }}',
+  SERVER_URL: '${{ github.server_url }}',
+  REPOSITORY: '${{ github.repository }}',
+  HEAD_REPO: '${{ github.event.pull_request.head.repo.full_name }}',
+  DECIDE_OUTCOME: '${{ steps.decide.outcome }}',
+  NEEDS_JSON: '${{ toJSON(needs) }}',
+  WEBHOOK_URL: '${{ secrets.GROK_CHIEF_WEBHOOK_URL }}',
+  WEBHOOK_KEY: '${{ secrets.GROK_CHIEF_WEBHOOK_KEY }}',
+};
 const PR_BODY_IF = "${{ !cancelled() && github.event_name == 'pull_request' }}";
 const PR_BODY_ENV = {
   GH_TOKEN: '${{ github.token }}',
@@ -126,7 +147,7 @@ export function parseWorkflow(text) {
         if (t === '' || t.startsWith('#')) { i += 1; continue; }
         const jm = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
         if (jm) {
-          job = { id: jm[1], name: null, if: null, needs: null, permissions: null, timeout: null, steps: [] };
+          job = { id: jm[1], name: null, if: null, needs: null, permissions: null, timeout: null, hasOutputs: false, steps: [] };
           wf.jobs.set(job.id, job);
           section = null; step = null; i += 1; continue;
         }
@@ -143,6 +164,7 @@ export function parseWorkflow(text) {
           if (key === 'needs') {
             job.needs = rest.startsWith('[') ? rest.replace(/[[\]]/g, '').split(',').map((x) => x.trim()).filter(Boolean) : [rest.trim()];
           }
+          if (key === 'outputs') job.hasOutputs = true;
           if (key === 'permissions') job.permissions = rest.trim() === '' ? {} : rest.trim();
           if (key === 'timeout-minutes') job.timeout = rest.replace(/\s+#.*$/, '').trim();
           i += 1; continue;
@@ -156,7 +178,7 @@ export function parseWorkflow(text) {
         if (section === 'steps') {
           let body = null;
           if (ind === 6 && t.startsWith('- ')) {
-            step = { name: null, id: null, if: null, uses: null, run: '', env: {}, continueOnError: null, workingDirectory: null };
+            step = { name: null, id: null, if: null, uses: null, run: '', env: {}, continueOnError: null, workingDirectory: null, timeout: null };
             job.steps.push(step);
             body = t.slice(2);
           } else if (ind === 8 && step) body = t;
@@ -169,6 +191,7 @@ export function parseWorkflow(text) {
             }
             // O-029: the bundle scan step is frozen, so these two keys must be visible to the check.
             if (km && km[1] === 'continue-on-error') { step.continueOnError = unquote(km[2].replace(/\s+#.*$/, '')); i += 1; continue; }
+            if (km && km[1] === 'timeout-minutes') { step.timeout = unquote(km[2].replace(/\s+#.*$/, '')); i += 1; continue; }
             if (km && km[1] === 'working-directory') { step.workingDirectory = unquote(km[2].replace(/\s+#.*$/, '')); i += 1; continue; }
             if (km && km[1] === 'env') {
               i += 1;
@@ -260,6 +283,54 @@ function checkSupabaseStart(root, ci, add) {
   const low = code.toLowerCase();
   for (const m of SB_MARKERS) if (low.includes(m)) add(`${SB_WRAPPER}: contains failure marker "${m}"; classification belongs to ${SB_POLICY} only ${tag}`);
   if (!code.includes('supabase "${pre[@]}" stop --no-backup')) add(`${SB_WRAPPER}: must clean up with supabase stop --no-backup before a retry ${tag}`);
+}
+
+/** O-039 freeze (AC-O39-1, AC-O39-6, AC-O39-7, AC-O39-8; TC-10, TC-11): the notify step is the only fail-open in ci.yml. */
+function checkCiFinished(root, ci, ciText, add) {
+  const tag = '(O-039)';
+  const ok = ci.jobs.get('ci-ok');
+  if (!ok) return;
+  if (!existsSync(join(root, NOTIFY_SCRIPT))) add(`${NOTIFY_SCRIPT}: missing ${tag}`);
+  if (ok.timeout !== '10') add(`ci.yml: ci-ok timeout-minutes must stay 10 ${tag}`);
+  if (ok.permissions !== null) add(`ci.yml: ci-ok must not set its own permissions ${tag}`);
+  if (ok.hasOutputs) add(`ci.yml: ci-ok must not have outputs (nothing may depend on the notify step) ${tag}`);
+  for (const j of ci.jobs.values()) if ((j.needs ?? []).includes('ci-ok')) add(`ci.yml: job ${j.id} must not need ci-ok ${tag}`);
+  const dec = ok.steps.find((x) => x.name === 'Decide');
+  if (!dec || dec.id !== 'decide') add(`ci.yml: ci-ok Decide step must have id: decide ${tag}`);
+  else if (dec.if !== null || dec.continueOnError !== null) add(`ci.yml: ci-ok Decide step must have no if / continue-on-error ${tag}`);
+  const at = ok.steps.findIndex((x) => x.name === NOTIFY_STEP);
+  const notify = ok.steps[at];
+  if (!notify) { add(`ci.yml: ci-ok step "${NOTIFY_STEP}" missing ${tag}`); return; }
+  if (ok.steps.filter((x) => x.name === NOTIFY_STEP).length !== 1) add(`ci.yml: ci-ok must have exactly one "${NOTIFY_STEP}" step ${tag}`);
+  if (at !== ok.steps.length - 1) add(`ci.yml: "${NOTIFY_STEP}" must be the last step of ci-ok ${tag}`);
+  if (dec && ok.steps.indexOf(dec) > at) add(`ci.yml: "${NOTIFY_STEP}" must come after Decide ${tag}`);
+  if (notify.if !== NOTIFY_IF) add(`ci.yml: notify step if must be exactly: ${NOTIFY_IF} ${tag}`);
+  if (notify.timeout !== '1') add(`ci.yml: notify step timeout-minutes must be 1 ${tag}`);
+  if (notify.continueOnError !== 'true') add(`ci.yml: notify step must set continue-on-error: true ${tag}`);
+  if (notify.run !== NOTIFY_RUN) add(`ci.yml: notify step must only run ${NOTIFY_RUN} ${tag}`);
+  if (notify.run.includes('${{')) add(`ci.yml: notify step run must not contain \${{ ${tag}`);
+  if (notify.uses !== null || notify.id !== null) add(`ci.yml: notify step must not use an action or have an id (nothing reads its result) ${tag}`);
+  if (JSON.stringify(notify.env) !== JSON.stringify(NOTIFY_ENV)) add(`ci.yml: notify step env must be exactly the fixed keys and values (AC-O39-1) ${tag}`);
+  // The raw text: one fail-open with a reason, secrets only in this step, no expression reads the notify step.
+  const lines = ciText.split(/\r?\n/);
+  const start = lines.findIndex((l) => l === '  ci-ok:');
+  const end = lines.findIndex((l, n) => n > start && /^ {2}[A-Za-z0-9_-]+:\s*$/.test(l));
+  const okEnd = end < 0 ? lines.length : end;
+  const stepAt = lines.findIndex((l, n) => n > start && l.trim() === `- name: '${NOTIFY_STEP}'`);
+  const coe = lines.map((l, n) => (/^\s*continue-on-error\s*:/.test(l) ? n : -1)).filter((n) => n >= 0);
+  if (coe.length !== 1) add(`ci.yml: exactly one continue-on-error is allowed (the notify step), found ${String(coe.length)} ${tag}`);
+  else if (stepAt < 0 || coe[0] < stepAt || coe[0] >= okEnd) add(`ci.yml: the only continue-on-error must belong to the notify step of ci-ok ${tag}`);
+  else if (!/^\s*#\s*o004-allow:\s*\S/.test(lines[coe[0] - 1])) add(`ci.yml: continue-on-error needs the line before it to be "# o004-allow: <reason>" ${tag}`);
+  const sec = lines.map((l, n) => (/secrets\./.test(l) ? n : -1)).filter((n) => n >= 0);
+  const secWant = ['          WEBHOOK_URL: ${{ secrets.GROK_CHIEF_WEBHOOK_URL }}', '          WEBHOOK_KEY: ${{ secrets.GROK_CHIEF_WEBHOOK_KEY }}'];
+  if (sec.length !== 2 || sec.some((n, k) => n < stepAt || n >= okEnd || lines[n] !== secWant[k])) add(`ci.yml: secrets. may appear only as the two webhook secrets in the notify step env ${tag}`);
+  const refs = lines.slice(start, okEnd).map((l, n) => (/steps\./.test(l) && !l.trim().startsWith('#') ? n + start : -1)).filter((n) => n >= 0);
+  if (refs.length !== 1 || lines[refs[0]].trim() !== 'DECIDE_OUTCOME: ${{ steps.decide.outcome }}') add(`ci.yml: the only steps.* expression in ci-ok must be DECIDE_OUTCOME: steps.decide.outcome ${tag}`);
+  if (/pull_request_target/.test(ciText)) add(`ci.yml: no pull_request_target ${tag}`);
+  lines.slice(start, okEnd).forEach((l, n) => {
+    if (/^\s+ref\s*:/.test(l)) add(`ci.yml:${String(start + n + 1)}: ci-ok must not check out another ref ${tag}`);
+    if (/actions\/checkout@/.test(l) && !/^\s+persist-credentials: false\s*$/m.test(lines.slice(start + n + 1, start + n + 4).join('\n'))) add(`ci.yml:${String(start + n + 1)}: ci-ok checkout must set persist-credentials: false ${tag}`);
+  });
 }
 
 /** O-038 freeze (AC-O38-5, AC-O38-7; TC-16): trigger, guards, least privilege, no PR checkout, policy-only decision. */
@@ -432,6 +503,7 @@ export function checkRepo(root) {
     if (!dec || dec.env.MODE_REASON !== '${{ needs.ci-guard.outputs.mode_reason }}') add('ci.yml: ci-ok Decide step must pass MODE_REASON: ${{ needs.ci-guard.outputs.mode_reason }} (O-028)');
   }
   const ciText = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+  checkCiFinished(root, ci, ciText, add);
   if (!ciText.includes('      mode_reason: ${{ steps.mode.outputs.mode_reason }}')) add('ci.yml: ci-guard must output mode_reason from the mode step (O-028)');
 
   // W-6 / C4: check-run names unique per event across all workflows; `ci-ok` only from pull_request.
