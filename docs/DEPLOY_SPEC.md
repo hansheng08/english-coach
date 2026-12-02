@@ -1,6 +1,6 @@
 # DEPLOY_SPEC：正式環境部署規格與 Hansheng 操作步驟
 
-- 擁有者：SRE｜版本：v1.2（2026-12-02；本版新增 §6.1 T-061a／T-061b 發版順序，依據 origin/main 的 ARCHITECTURE v1.22 §4.14.6，已隨 PR #201 合併）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§4.14.6、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
+- 擁有者：SRE｜版本：v1.3（2026-12-02；本版依 ARCHITECTURE v1.23 §4.14.6 修訂 §6.1：條件 ② 改讀 `supabase functions list`、補上 T-061b 提前套用的恢復步驟、凍結欄位改為四欄。依據是 PR #206，尚未合併）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§4.14.6、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
 - **前置條件（硬性）**：本文件可以先合併，但第 2 階段（真正部署）要等 MVP 產品任務單全部完成（預計 12/5～12/8），而且 `[G4]` PR 由 Hansheng 合併之後才執行。第 1 階段（開帳號、拿金鑰、提早驗證 ADR-009 (2)）Hansheng 已於 2026-11-30 21:12、21:58 核准。
 - **已決定（決定者 Hansheng，2026-11-30 21:58，幕僚長轉達）**：①Pages 正式前端關閉自動正式部署，G4 後用 Deploy Hook 發佈 ②正式網址不加 Cloudflare Access ③目前由 Hansheng 用 Supabase CLI 手動發佈，自動發佈另開 O 單（編號：待開），§8 的三個 GitHub secret 名稱現在不設 ④帳號建好後先部署 `api` 一次並打 health，提早驗證 ADR-009 (2)（H-E）。
 - **金鑰規則**：金鑰只由 Hansheng 本人取得、保存、貼上。本文件只寫「名稱」和「用途」，沒有任何值。任何 Bot 都不得索取、碰觸、轉貼或寫進文件。不要把金鑰貼進任何聊天室、Issue、PR 或 commit。
@@ -170,13 +170,13 @@ Authentication → URL Configuration：Site URL 填 H-11 的正式網址；Redir
 4. 發佈執行：目前**沒有**自動發佈 workflow（§8），所以由 Hansheng 在自己電腦照 H-6～H-14 執行（第一版）；之後的版本用 H-8（只有變更的部分）＋觸發 Deploy Hook 重建前端：在終端機輸入 `curl -X POST "<從密碼管理器貼上 Deploy Hook 網址>"`。
 5. 發佈清單（每版都勾）：□ G4 已合併 □ `db push --dry-run` 清單符合變更紀錄 □ 若本次會套用 T-061a 或 T-061b，已照 §6.1 檢查順序（T-061b 未確認上線前不得出現在 dry-run 清單裡） □ `db push` 成功 □ `functions deploy` 成功 □ health 回 `unauthenticated` □ 前端部署成功 □ 手機與電腦登入成功 □ 設定頁沒有「未設定」 □ 隔天排程成功。
 
-### 6.1 T-061a／T-061b 發版順序（ARCHITECTURE v1.22 §4.14.6；已隨 PR #201 進 main）
+### 6.1 T-061a／T-061b 發版順序（ARCHITECTURE v1.23 §4.14.6；依據 PR #206，尚未合併）
 T-061b 的第二支 migration（check ③）一定要等 T-061a 已合併、已部署、且新版已確認在線之後才能套用。這條同時約束「合併到 main」和「`db push`」：`db push` 會套用 main 上所有尚未套用的 migration，所以第二支不得與第一支同時存在於 main。
 
-**為什麼：** 新的 Edge Function 會寫 `noon_prepared_at` 等三欄，所以第一支（建欄）必須先於函式部署。舊的 Edge Function 寫 `ready` 時不帶 `noon_prepared_at`；若 check ③ 先於新函式存在，`complete()` 會回資料庫錯誤 `23514`，當天計畫都無法變成 `ready`。
+**為什麼：** 新的 Edge Function 會寫這四欄（`noon_prepared_at`、`noon_claimed_at`、`noon_failure`、`noon_fallback_reason`；v1.23 把第四欄併進同一支 T-061a migration，`daily_plan` 19→23），所以第一支（建欄與 check ①②④⑤）必須先於函式部署。舊的 Edge Function 寫 `ready` 時不帶 `noon_prepared_at`；若 check ③ 先於新函式存在，`complete()` 會回資料庫錯誤 `23514`，當天計畫都無法變成 `ready`。
 
 **檔名（由任務單固定，見 ARCHITECTURE §4.14.6）：**
-- T-061a 第一支：`20261202184117_daily_plan_noon_lease.sql`
+- T-061a 第一支：`20261202184117_daily_plan_noon_lease.sql`（四欄、check ①②④⑤）
 - T-061b 第二支：`20261202192634_daily_plan_noon_ready_check.sql`
 
 **部署順序（CI 綠燈後由 Hansheng 手動，與 ARCHITECTURE §4.14.6、§13 相同）：**
@@ -187,19 +187,22 @@ T-061b 的第二支 migration（check ③）一定要等 T-061a 已合併、已�
 
 **「新版已在線」的確認方法（條件原文出自 ARCHITECTURE §4.14.6；滿足任一即可）：**
 
-條件 ①：部署之後，正式專案的 `daily_plan` 出現至少一列 `status = 'ready' and noon_prepared_at is not null`（代表新的 `complete()` 已寫入凍結標記）。查法：在 Supabase 打開 Table Editor 的 `daily_plan`，篩選這兩個欄位；或在 SQL Editor 只讀查詢下面這段（結果至少為 1 即通過）。還沒有任何計畫變成 `ready` 時，此條件不成立，改看條件 ②，或等出現一列後再確認。不要把查詢結果貼到聊天。
+條件 ①：部署之後，正式專案的 `daily_plan` 出現至少一列 `status = 'ready' and noon_prepared_at is not null`（代表新的 `complete()` 已寫入凍結標記）。v1.23 多了第四欄 `noon_fallback_reason`，但此條件仍只看凍結標記，查詢不必改。查法：在 Supabase 打開 Table Editor 的 `daily_plan`，篩選這兩個欄位；或在 SQL Editor 只讀查詢下面這段（結果至少為 1 即通過）。還沒有任何計畫變成 `ready` 時，此條件不成立，改看條件 ②，或等出現一列後再確認。不要把查詢結果貼到聊天。
 ```
 select count(*) from daily_plan
 where status = 'ready' and noon_prepared_at is not null;
 ```
 
-條件 ②：`api` 與 `daily-prep` 的部署時間都晚於 T-061a 合併到 main 的時間（合併時間看 GitHub 上 T-061a 的 PR）。**不確定：** ARCHITECTURE 沒有指定要在哪個畫面、或用哪一條指令讀取函式的部署時間。若在 Edge Functions 畫面找不到可對照的部署時間，不要自行猜測，改用條件 ①。
+條件 ②：`api` 與 `daily-prep` 的部署時間都晚於 T-061a 合併到 main 的時間（合併時間看 GitHub 上 T-061a 的 PR）。讀法必須對齊現況發佈管線：發佈是 Hansheng 用 Supabase CLI 手動 `supabase functions deploy`（沒有自動發佈 workflow），因此不要用 `gh run list` 或 Actions 的 run。改在已連結專案的終端機執行 `supabase functions list`，或到 Dashboard 的 Edge Functions 對應畫面，讀 `api` 與 `daily-prep` 的更新時間／版本；兩者都晚於 T-061a 的合併時間即通過。不要把輸出貼到聊天。
 
 **順序錯了的影響：** 若 T-061b 提前套用（check ③ 已在線、Edge Function 仍是舊的 `complete()`）：舊的 `complete()` 寫 `ready` 而不帶 `noon_prepared_at`，會整天回 `23514`，當天計畫都無法變成 `ready`。
 
-**若已提前套用：** 立即停下，不要再套用其他 migration，也不要手動改資料表或自行刪除 check。回滾依 §7 資料庫列：migration 沒有自動倒退，由 TechLead 開修正 migration 單，經 G3、G4 再發佈。**不確定：** ARCHITECTURE 沒有寫提前套用後，要如何讓當天計畫恢復成 `ready`；不要自行發明步驟。
+**若已提前套用（恢復步驟，依據 ARCHITECTURE v1.23 §4.14.6）：** 立即停下，不要再套用其他 migration，也不要手動改列或自行刪除 check。然後依序：
+- **(a)** 若 T-061a 的函式還沒上線，立即部署 `api` 與 `daily-prep`（`supabase functions deploy api daily-prep --use-api`）。新的 `complete()` 會寫凍結標記，之後不再觸發 `23514`。
+- **(b)** 若不能立刻部署新函式：由 TechLead 開單，經 G3、G4 再發佈一支**向前**的 migration，只拿掉 check ③（不改寫已套用的歷史、不做 down、不手動改表）。時間戳記由該任務單固定，必須晚於 `20261202192634`、非整點；本節不預留號碼。函式上線後再以新的 check ③ migration 加回（等同 T-061b 的約束，另開單）。
+受影響的計畫：租約過期後，`POST /plan/today` 會 reclaim 再備料；05:00 已失敗的使用者再跑一次 `daily-prep` 補做。中午名單若還沒凍結，使用者仍可按「重試」走 `/noon/today`（中午不依賴計畫變成 `ready`）。
 
-執行第 1～4 步前後，告訴幕僚長「T-061a 已確認在線（條件 ① 或 ②）」或「已停下」，不要附查詢結果、網址或金鑰。
+執行第 1～4 步前後，告訴幕僚長「T-061a 已確認在線（條件 ① 或 ②）」或「已停下／已走恢復步驟 (a) 或 (b)」，不要附查詢結果、網址或金鑰。
 
 ## 7. 回滾
 | 出問題的部分 | 怎麼回到上一版 |
@@ -209,7 +212,7 @@ where status = 'ready' and noon_prepared_at is not null;
 | 單一 AI 供應商出錯或金鑰外洩 | 到該供應商主控台作廢那把金鑰、建新的，回 H-6 覆蓋同名 secret（不用重新部署）。暫時停用：刪掉該 secret，該功能會顯示「未設定」，其他功能照常。 |
 | 排程失控 | Supabase → Integrations → Cron 把該 job 停用；之後由 SRE／Architect 開單處理。 |
 | 資料庫 | migration 只能往前，**沒有自動倒退**。第一版（還沒有真資料）若失敗：停下回報，由 Hansheng 決定是否重設正式資料庫。之後的版本：由 TechLead 開修正 migration 單，經 G3、G4 再發佈；不要手動改資料表。 |
-| T-061b 提前套用（check ③ 已在、函式仍是舊版） | 影響見 §6.1：`complete()` 整天回 `23514`，當天計畫無法變成 `ready`。立即停下，不要手動刪 check 或改表。回滾依本表「資料庫」列。ARCHITECTURE 沒有寫當天如何恢復，標為不確定，見 §6.1。 |
+| T-061b 提前套用（check ③ 已在、函式仍是舊版） | 影響見 §6.1：`complete()` 整天回 `23514`，當天計畫無法變成 `ready`。立即停下，不要手動刪 check 或改表。恢復先 (a) 立刻部署 T-061a 的 `api` 與 `daily-prep`；不行再 (b) 由 TechLead 開單，經 G3、G4 發佈向前 migration，只拿掉 check ③。細節見 §6.1。 |
 | Supabase secret key 外洩 | Settings → API Keys 換新 secret key，接著更新 Vault 的 `secret_key`；仍需確認後端讀到的 `default` 是新的那把（見 §8 未驗證）。 |
 
 ## 8. 尚未接線與未驗證
