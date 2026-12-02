@@ -3,6 +3,7 @@
 // concurrency group on every workflow, CL-3 job count <= .github/ci-budget.json), the
 // --no-renames check on the taskcheck / post-check diffs, and the PR-description step.
 // O-031 adds the Supabase start freeze (checkSupabaseStart: wrapper-only starts, policy-only classification).
+// O-038 adds the ci-autorerun.yml freeze (checkAutorerun).
 // Usage: node ci-workflow-check.mjs <repo root>   -> exit 0 "ci-workflow-check: OK", else exit 1 with findings.
 // The workflows are parsed line by line (2-space YAML as written in this repo); anything the
 // parser does not understand is a finding (fail-closed), never a pass.
@@ -47,6 +48,20 @@ export const SUPERSEDE_WF = 'ci-supersede.yml';
 export const SUPERSEDE_CONTEXT = 'ci-push-superseded';
 const SUPERSEDE_PERMS = { contents: 'read', actions: 'read', statuses: 'write' };
 const SUPERSEDE_FORK_GUARD = 'github.event.workflow_run.head_repository.full_name == github.repository';
+// O-038 (AC-O38-5 / AC-O38-7): ci-autorerun.yml re-runs failed jobs once on kind=port-bind.
+export const AUTORERUN_WF = 'ci-autorerun.yml';
+export const AUTORERUN_SCRIPT = '.github/scripts/ci-autorerun.sh';
+const AUTORERUN_PERMS = { contents: 'read', actions: 'write' };
+export const AUTORERUN_IF = [
+  SUPERSEDE_FORK_GUARD,
+  "github.event.workflow_run.event == 'pull_request'",
+  "github.event.workflow_run.conclusion == 'failure'",
+  'github.event.workflow_run.run_attempt == 1',
+].join(' && ');
+const AUTORERUN_GROUP = 'ci-autorerun-${{ github.event.workflow_run.id }}';
+const AUTORERUN_ENV = { GH_TOKEN: '${{ github.token }}', REPO: '${{ github.repository }}', RUN_ID: '${{ github.event.workflow_run.id }}' };
+// The shell must not judge logs: these markers belong to tooling/ci-autorerun.mjs only.
+const AUTORERUN_MARKERS = ['kind=port-bind', 'supabase-start: FAILED', 'Start local Supabase'];
 const PR_BODY_IF = "${{ !cancelled() && github.event_name == 'pull_request' }}";
 const PR_BODY_ENV = {
   GH_TOKEN: '${{ github.token }}',
@@ -245,6 +260,54 @@ function checkSupabaseStart(root, ci, add) {
   const low = code.toLowerCase();
   for (const m of SB_MARKERS) if (low.includes(m)) add(`${SB_WRAPPER}: contains failure marker "${m}"; classification belongs to ${SB_POLICY} only ${tag}`);
   if (!code.includes('supabase "${pre[@]}" stop --no-backup')) add(`${SB_WRAPPER}: must clean up with supabase stop --no-backup before a retry ${tag}`);
+}
+
+/** O-038 freeze (AC-O38-5, AC-O38-7; TC-16): trigger, guards, least privilege, no PR checkout, policy-only decision. */
+function checkAutorerun(root, wfDir, workflows, add) {
+  const tag = `${AUTORERUN_WF} (O-038)`;
+  const aw = workflows.get(AUTORERUN_WF);
+  if (!aw) { add(`${AUTORERUN_WF}: missing (O-038)`); return; }
+  const text = readFileSync(join(wfDir, AUTORERUN_WF), 'utf8');
+  if (JSON.stringify(aw.events) !== JSON.stringify(['workflow_run'])) add(`${tag}: on: must be exactly workflow_run`);
+  if (!aw.onLines.some((l) => l.trim() === 'workflows: [ci]') || !aw.onLines.some((l) => l.trim() === 'types: [completed]')) add(`${tag}: workflow_run must be workflows: [ci], types: [completed]`);
+  if (!/^permissions: \{\}\s*$/m.test(text)) add(`${tag}: top-level permissions must be {}`);
+  const c = aw.concurrency;
+  if (!c || c.group !== AUTORERUN_GROUP || c.cancel !== 'false') add(`${tag}: concurrency must be group ${AUTORERUN_GROUP} with cancel-in-progress: false`);
+  if (aw.jobs.size !== 1) add(`${tag}: exactly one job`);
+  for (const job of aw.jobs.values()) {
+    const p = job.permissions;
+    const okPerm = p && typeof p === 'object' && Object.keys(p).length === Object.keys(AUTORERUN_PERMS).length
+      && Object.entries(AUTORERUN_PERMS).every(([k, v]) => p[k] === v);
+    if (!okPerm) add(`${tag}: job ${job.id} permissions must be exactly contents: read, actions: write`);
+    if (job.if !== AUTORERUN_IF) add(`${tag}: job ${job.id} if must be exactly: ${AUTORERUN_IF}`);
+    if (!/^[0-9]+$/.test(String(job.timeout)) || Number(job.timeout) > 5) add(`${tag}: job ${job.id} timeout-minutes must be at most 5`);
+    const runs = job.steps.filter((x) => x.run !== '');
+    if (JSON.stringify(runs.map((x) => x.run)) !== JSON.stringify([`bash ${AUTORERUN_SCRIPT}`])) add(`${tag}: job ${job.id} must only run bash ${AUTORERUN_SCRIPT}`);
+    for (const st of runs) for (const [k, v] of Object.entries(AUTORERUN_ENV)) if (st.env[k] !== v) add(`${tag}: step env ${k} must be ${v}`);
+    if (job.steps.some((x) => x.continueOnError !== null)) add(`${tag}: no continue-on-error`);
+  }
+  const lines = text.split(/\r?\n/);
+  lines.forEach((l, n) => {
+    if (/^\s+ref\s*:/.test(l)) add(`${tag}:${String(n + 1)}: no ref: (never check out the PR head with a write token)`);
+    if (/secrets\./.test(l)) add(`${tag}:${String(n + 1)}: no secrets`);
+    if (/pull_request_target/.test(l)) add(`${tag}:${String(n + 1)}: no pull_request_target`);
+    if (/actions\/checkout@/.test(l)) {
+      const block = lines.slice(n + 1, n + 4).join('\n');
+      if (!/^\s+persist-credentials: false\s*$/m.test(block)) add(`${tag}:${String(n + 1)}: checkout must set persist-credentials: false`);
+    }
+  });
+  let budget = null;
+  try { budget = JSON.parse(readFileSync(join(root, BUDGET_FILE), 'utf8')); } catch { budget = null; }
+  const n = budget && budget.max_jobs ? budget.max_jobs[AUTORERUN_WF] : undefined;
+  if (n !== 1) add(`${AUTORERUN_WF}: budget must be exactly 1 job in ${BUDGET_FILE} (O-038), got ${JSON.stringify(n)}`);
+  let sh = '';
+  try { sh = readFileSync(join(root, AUTORERUN_SCRIPT), 'utf8'); } catch { add(`${AUTORERUN_SCRIPT}: missing (O-038)`); return; }
+  const code = sh.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
+  if (!code.includes('decision="$(node "$TOOLING_DIR/ci-autorerun.mjs" decide "$WORK/input.json")"')) add(`${AUTORERUN_SCRIPT}: must decide via node "$TOOLING_DIR/ci-autorerun.mjs" decide (O-038)`);
+  const posts = code.split('\n').filter((l) => l.includes('rerun-failed-jobs') && l.includes('-X POST'));
+  if (posts.length !== 1) add(`${AUTORERUN_SCRIPT}: exactly one POST rerun-failed-jobs, found ${String(posts.length)} (O-038)`);
+  if (!code.includes('/attempts/1/jobs')) add(`${AUTORERUN_SCRIPT}: must read the jobs of attempt 1 (O-038)`);
+  for (const m of AUTORERUN_MARKERS) if (code.includes(m)) add(`${AUTORERUN_SCRIPT}: contains "${m}"; judging logs belongs to tooling/ci-autorerun.mjs only (O-038)`);
 }
 
 export function checkRepo(root) {
@@ -492,6 +555,7 @@ export function checkRepo(root) {
       }
     });
   }
+  checkAutorerun(root, wfDir, workflows, add);
   let sup = '';
   try { sup = readFileSync(join(root, '.github/scripts/ci-supersede.sh'), 'utf8'); } catch { add('.github/scripts/ci-supersede.sh: missing (O-028)'); }
   if (sup !== '') {

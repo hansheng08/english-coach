@@ -1,6 +1,7 @@
 // O-015 W-5 / W-6 (retro §3.7 C4, C6, C7): the real workflows pass; each mutant fails.
 // O-016: CL-1..CL-3 (cost lint), --no-renames (NR) and the PR-description step (PB) mutants.
 // O-031: SS-* mutants (Supabase start only via supabase-start.sh; policy-only classification).
+// O-038: AR-* mutants (ci-autorerun.yml freeze; policy-only decision in ci-autorerun.sh).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,6 +16,8 @@ const W = '.github/workflows/';
 const TC = '.github/scripts/taskcheck.sh';
 const PC = '.github/scripts/run-task-post-check.sh';
 const SW = '.github/workflows/ci-supersede.yml';
+const AW = '.github/workflows/ci-autorerun.yml';
+const AS = '.github/scripts/ci-autorerun.sh';
 const BN_STEP = '      - name: Scan build output for key names\n        run: node tooling/bundle-name-scan.mjs apps/web/dist\n';
 const DBV = '.github/scripts/db-job-verify.sh';
 const SBW = '.github/scripts/supabase-start.sh';
@@ -191,6 +194,31 @@ const MUTANTS = [
   ['SS-M15 (AC-O31-10) (TC-17) ci.yml budget raised to 8', (d) => setBudget(d, (m) => { m['ci.yml'] = 8; }), /budget must stay 7 jobs/],
   ['SS-M16 (AC-O31-7) (TC-15) wrapper removed', (d) => rmSync(join(d, SBW)), /supabase-start\.sh: missing/],
   ['SS-M17 (AC-O31-5) (TC-15) db job loses setup-cli', (d) => { const p = join(d, CI); const t = readFileSync(p, 'utf8'); const k = "      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0\n        with:\n          version: ${{ env.SUPABASE_CLI_VERSION }}\n      # O-031: db-job-verify"; assert.ok(t.includes(k)); writeFileSync(p, t.replace(k, '      # O-031: db-job-verify')); }, /db job must use supabase\/setup-cli/],
+  // O-038 (AC-O38-5 / AC-O38-7 / AC-O38-9, TC-16 / TC-18): ci-autorerun.yml freeze.
+  ['AR-M1 (AC-O38-5) (TC-16) job gains statuses: write', (d) => edit(d, AW, '      actions: write\n', '      actions: write\n      statuses: write\n'), /ci-autorerun\.yml \(O-038\): job rerun permissions must be exactly contents: read, actions: write/],
+  ['AR-M2 (AC-O38-5) (TC-16) actions: write lowered to read (cannot re-run, but freeze is exact)', (d) => edit(d, AW, '      actions: write\n', '      actions: read\n'), /permissions must be exactly contents: read, actions: write/],
+  ['AR-M3 (AC-O38-9) (TC-18) checkout of the PR head (ref:)', (d) => edit(d, AW, '          persist-credentials: false\n', '          persist-credentials: false\n          ref: ${{ github.event.workflow_run.head_sha }}\n'), /ci-autorerun\.yml \(O-038\):\d+: no ref:/],
+  ['AR-M4 (AC-O38-5) (TC-16) persist-credentials: false removed', (d) => edit(d, AW, '        with:\n          persist-credentials: false\n', ''), /ci-autorerun\.yml \(O-038\):\d+: checkout must set persist-credentials: false/],
+  ['AR-M5 (AC-O38-9) (TC-18) fork guard removed', (d) => edit(d, AW, '      github.event.workflow_run.head_repository.full_name == github.repository &&\n', ''), /ci-autorerun\.yml \(O-038\): job rerun if must be exactly/],
+  ['AR-M6 (AC-O38-9) (TC-18) run_attempt condition removed', (d) => edit(d, AW, " &&\n      github.event.workflow_run.run_attempt == 1\n", '\n'), /ci-autorerun\.yml \(O-038\): job rerun if must be exactly/],
+  ['AR-M7 (AC-O38-5) (TC-16) conclusion condition removed', (d) => edit(d, AW, "      github.event.workflow_run.conclusion == 'failure' &&\n", ''), /job rerun if must be exactly/],
+  ['AR-M8 (AC-O38-5) (TC-16) event condition removed', (d) => edit(d, AW, "      github.event.workflow_run.event == 'pull_request' &&\n", ''), /job rerun if must be exactly/],
+  ['AR-M9 (AC-O38-5) (TC-16) trigger switched to pull_request_target', (d) => edit(d, AW, '  workflow_run:\n    workflows: [ci]\n    types: [completed]\n', '  pull_request_target:\n'), /ci-autorerun\.yml \(O-038\): on: must be exactly workflow_run/],
+  ['AR-M10 (AC-O38-5) (TC-16) a secret is used', (d) => edit(d, AW, '          GH_TOKEN: ${{ github.token }}\n', '          GH_TOKEN: ${{ secrets.MY_PAT }}\n'), /ci-autorerun\.yml \(O-038\):\d+: no secrets/],
+  ['AR-M11 (AC-O38-5) (TC-16) top-level permissions widened', (d) => edit(d, AW, 'permissions: {}\n', 'permissions: write-all\n'), /ci-autorerun\.yml \(O-038\): top-level permissions must be \{\}/],
+  ['AR-M12 (AC-O38-5) (TC-16) extra run step', (d) => edit(d, AW, '        run: bash .github/scripts/ci-autorerun.sh\n', '        run: bash .github/scripts/ci-autorerun.sh\n      - run: echo hi\n'), /must only run bash \.github\/scripts\/ci-autorerun\.sh/],
+  ['AR-M13 (AC-O38-5) (TC-16) concurrency cancels in progress', (d) => edit(d, AW, '  cancel-in-progress: false\n', '  cancel-in-progress: true\n'), /concurrency must be group ci-autorerun-/],
+  ['AR-M14 (AC-O38-5) (TC-16) timeout raised to 10', (d) => edit(d, AW, '    timeout-minutes: 5\n', '    timeout-minutes: 10\n'), /timeout-minutes must be at most 5/],
+  ['AR-M15 (AC-O38-7) (TC-16) budget raised to 2', (d) => setBudget(d, (m) => { m['ci-autorerun.yml'] = 2; }), /ci-autorerun\.yml: budget must be exactly 1 job/],
+  ['AR-M16 (AC-O38-7) (TC-16) ci-autorerun-test.sh not wired', (d) => edit(d, CI, '          bash .github/scripts/ci-autorerun-test.sh\n', ''), /does not run: bash \.github\/scripts\/ci-autorerun-test\.sh/],
+  ['AR-M17 (AC-O38-9) (TC-18) script judges logs in shell', (d) => edit(d, AS, 'decision="$(node', 'grep -q "kind=port-bind" /dev/null\ndecision="$(node'), /contains "kind=port-bind"; judging logs belongs to tooling\/ci-autorerun\.mjs only/],
+  ['AR-M18 (AC-O38-9) (TC-18) script skips the policy decide', (d) => edit(d, AS, 'decision="$(node "$TOOLING_DIR/ci-autorerun.mjs" decide "$WORK/input.json")"', 'decision="rerun taskcheck"'), /must decide via node "\$TOOLING_DIR\/ci-autorerun\.mjs" decide/],
+  ['AR-M19 (AC-O38-9) (TC-18) script POSTs twice', (d) => edit(d, AS, '  evidence "ci-autorerun: run ${RUN_ID} attempt ${attempt}: rerun', '  "$GH_BIN" api -X POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"\n  evidence "ci-autorerun: run ${RUN_ID} attempt ${attempt}: rerun'), /exactly one POST rerun-failed-jobs, found 2/],
+  ['AR-M20 (AC-O38-9) (TC-18) script reads the latest attempt jobs', (d) => edit(d, AS, '/attempts/1/jobs', '/jobs'), /must read the jobs of attempt 1/],
+  ['AR-M21 (AC-O38-5) (TC-16) workflow removed', (d) => { rmSync(join(d, AW)); setBudget(d, (m) => { delete m['ci-autorerun.yml']; }); }, /ci-autorerun\.yml: missing \(O-038\)/],
+  ['AR-M22 (AC-O38-6) (TC-16) script removed', (d) => rmSync(join(d, AS)), /ci-autorerun\.sh: missing \(O-038\)/],
+  ['AR-M23 (AC-O38-10) (TC-19) step gets continue-on-error', (d) => edit(d, AW, '        run: bash .github/scripts/ci-autorerun.sh\n', '        run: bash .github/scripts/ci-autorerun.sh\n        continue-on-error: true\n'), /ci-autorerun\.yml \(O-038\): no continue-on-error/],
+  ['AR-M24 (AC-O38-5) (TC-16) RUN_ID taken from another field', (d) => edit(d, AW, '          RUN_ID: ${{ github.event.workflow_run.id }}\n', '          RUN_ID: ${{ github.run_id }}\n'), /step env RUN_ID must be/],
   ['WF-M16 old pushguard job comes back', (d) => edit(d, CI, '  check:\n', '  pushguard:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n\n  check:\n'), /job pushguard must not exist/],
 ];
 for (const [name, mutate, want] of MUTANTS) {
