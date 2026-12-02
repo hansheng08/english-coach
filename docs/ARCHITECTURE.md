@@ -1,5 +1,5 @@
 # ARCHITECTURE：english-coach（英文學習 PWA）
-- 版本：**v1.21**（v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
+- 版本：**v1.23**（v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
 - 輸入：`docs/PRD.md` v1.0、`docs/OPEN_QUESTIONS.md` v1.0（commit `0276440`）
 - 技術棧與供應商已在 G2 依建議核准（ADR-001～008 皆「已接受」；ADR-009 於 v1.2 由 Architect 新增並接受；ADR-010 於 v1.3 隨 G2 PR 送審）；Q-14～Q-20 已決定（見 `docs/OPEN_QUESTIONS.md`）。本文件自 v1.0 起凍結，之後的修改依憲章 §0、§10。
 - 標記規則：「未驗證」＝有公開資料但沒有在本專案實測；「不確定」＝沒有可靠資料，不猜。
@@ -92,7 +92,7 @@
 | `profile` | `user_id` PK、`timezone`（固定 `Asia/Taipei`）、`slot_start`（早中晚開始時間，Q-08）、`settings jsonb`（選用的 LLM 模型、STT、發音、TTS 供應商；`paid_consent_at`；`monthly_paid_cap_ntd`；`srs`（複習間隔，§4.2）；`news`（輪替設定，§11.2）；完整形狀見 §4.15.1）。`settings` 經 `POST /settings` 寫入，伺服器用 `SettingsSchema`（zod）驗證；其中 `paid_consent_at`、`monthly_paid_cap_ntd` 只能由 `set_paid_consent()`（secret 金鑰）改，其他身分改這兩個鍵會被 trigger 擋下（§4.9） | AC-09、AC-19、AC-24、AC-25、NFR-03、Q-18 |
 | `news_source` | `id`、`name`、`feed_url`、`category`（`ai`／`software`／`semiconductor`）、`priority`（1＝主要，2、3＝備用）、`fetch_mode`（`rss_full`：RSS 內有全文／`rss_then_page`：RSS 只有摘要，正文抓原文頁面）、`include_url_pattern`（選填；目前 9 個來源都是 `null`，The New Stack 全站的類別改由 LLM `category_match` 判定，§11.1.1）、`enabled`、`terms_checked_at` | AC-01、AC-02、Q-11、Q-16 |
 | `news_article` | `id`、`source_id`、`category`、`original_url`（唯一）、`title`、`published_at`、`rewritten_text`（250～300 字，不含「/」）、`chunks jsonb[5]`（`{ chunk, meaning_zh, sentence_index }`）、`sentences jsonb`（`string[]`，含「/」斷句）——三欄的 schema 是 contracts 的 `NewsArticleContentSchema`（§11.3.3）；`title` 是原文標題、`read_at`（v1.21：使用者**開啟早上閱讀頁、文章顯示出來時**由前端寫入，只在還是 null 時寫；§11.2）。**不存原文全文**，只存原文的 SHA-256 以便去重 | AC-01、AC-02、AC-05 |
-| `daily_plan` | `user_id`＋`plan_date` 唯一；`planned_category`（當天輪到的類別）、`actual_category`（實際用的類別）、`category_skipped text[]`（沒有新聞而跳過的類別）、`article_id`、`is_fallback_article`（三類都沒新文章、改用最近未讀）、`shadow_items jsonb[5]`、`card_ids uuid[25]`（只能是該使用者的卡，由 T-025a 保證，§4.9）、`tonight_question_id`、`status`（pending／ready／failed）、`error`、`failure jsonb`（失敗原因，§5.9.2；v1.11）、`provider_meta jsonb null`（本次備料實際用的供應商、模型、語音，§4.8.5；v1.20）、`fallback_reason jsonb null`（改用舊文章是因為供應商錯誤時的原因，§4.8.5；v1.20） | AC-01、AC-05、AC-07、AC-13、AC-24、AC-25 |
+| `daily_plan` | `user_id`＋`plan_date` 唯一；`planned_category`（當天輪到的類別）、`actual_category`（實際用的類別）、`category_skipped text[]`（沒有新聞而跳過的類別）、`article_id`、`is_fallback_article`（三類都沒新文章、改用最近未讀）、`shadow_items jsonb[5]`、`card_ids uuid[25]`（只能是該使用者的卡，由 T-025a 保證，§4.9）、`tonight_question_id`、`status`（pending／ready／failed）、`error`、`failure jsonb`（失敗原因，§5.9.2；v1.11）、`provider_meta jsonb null`（本次備料實際用的供應商、模型、語音，§4.8.5；v1.20）、`fallback_reason jsonb null`（改用舊文章是因為供應商錯誤時的原因，§4.8.5；v1.20）、`noon_prepared_at`／`noon_claimed_at`（timestamptz null）、`noon_failure jsonb null`（v1.22：中午名單的凍結、租約與最近一次算失敗的原因，§4.14.6）、`noon_fallback_reason text null`（v1.23：已凍結且走了「沒有 LLM」路徑的原因，§4.14.6） | AC-01、AC-05、AC-07、AC-13、AC-24、AC-25、AC-26 |
 | `card` | `id`、`chunk`、`meaning_zh`、`example_en`、`synonyms text[]`、`source_sentence`、`source_type`（news／manual／evening／seed／shadowing）、`state`（collected／learning／reviewing／mastered）、`correct_count`（累計答對次數，只增不減，§4.3）、`interval_step`（0＝未進間隔、1／2／3＝第幾階、4＝第 3 階之後）、`due_date`（可為 null：剛收錄還沒出現過、或 Mastered）、`priority_new`（晚上勾選）、`seed_chunk_id`（可為 null；從種子庫轉來的卡指向 `seed_chunk.id`，唯一，用來判斷種子已用過，§4.4）、`tts_path`、`generated_by`（模型名稱）、`mastered_at`（`state = 'mastered'` 若且唯若不是 null；只在 reviewing → mastered 時由 trigger 寫 `now()`，不能重設，§4.8.1） | AC-03、AC-07～10、AC-16、AC-19、AC-20、AC-22、M2 |
 | `card_review` | `card_id`、`reviewed_at`、`mode`（A／B）、`rating`（fast／hesitant／forgot）、`state_before`、`state_after`、`interval_days_applied`（這次排程實際用的天數，設定改了也查得到當時的值） | AC-09、AC-19、AC-22 |
 | `seed_chunk` | `id`、`chunk`、`meaning_zh`、`example_en`、`tags`、`batch`（1～6）；≥ 600 列。內容由**獨立任務單**產生：分 6 批、每批 100 條；第 1 批完成後由 Hansheng 抽查 20 條，通過才做第 2～6 批；每批以 migration 匯入（匯入程式與內容產生分開） | AC-07、Q-10 |
@@ -409,7 +409,7 @@ export type WeeklyMetric = z.infer<typeof WeeklyMetricSchema>;
 #### 4.8.5 `daily_plan` 的實際使用名稱與改用舊文章的原因（v1.20；PM 選項 B；AC-24、AC-25）
 - **為什麼要存**：夜間備料改用使用者自己的供應商、模型與語音後（§4.13.4），結果頁要顯示「本次實際用了什麼」（AC-24）。05:00 備好的計畫，使用者之後可能改了設定，而且已備好的計畫不重做，所以名稱**不能**事後從當下的設定推出來，要在備料當下寫進計畫列。同理，「為什麼今天是舊文章」（供應商出錯而退回舊文章）也要存。
 - **migration**（由 v1.20 之後新開的單加；時間戳記照 §4.10 由任務單固定）在 `daily_plan` 加兩欄，都可為 null，都和「完成」寫入在同一次 update（§4.13.2）：
-  - `provider_meta jsonb null`：本次備料**實際送出請求**用到的名稱。jsonb 的鍵用 snake_case：`llm_provider`、`llm_model`、`tts_provider`、`tts_voice`，每個值可為 null（規則見 §4.13.4；其中「TTS 全部來自快取命中時 TTS 名稱為 null」**待 PM 確認**，確認前只能依賴「沒送出 `synthesize` 請求則為 null」）。`plan-store.ts` 讀出時轉成 camelCase 的 `DailyPlan.meta`（§4.13.1）。
+  - `provider_meta jsonb null`：本次備料**實際送出請求**用到的名稱。jsonb 的鍵用 snake_case：`llm_provider`、`llm_model`、`tts_provider`、`tts_voice`，每個值可為 null（規則見 §4.13.4）。v1.22：TTS 全部來自快取命中時 TTS 名稱為 null，已由 PM 確認（#158）；部分快取、部分本次合成時存本次實際送出的那一組，見 §4.13.4。`plan-store.ts` 讀出時轉成 camelCase 的 `DailyPlan.meta`（§4.13.1）。
   - `fallback_reason jsonb null`：存 `PlanFailureSchema`（§5.9.2）的形狀（`step`、`error`、`timeout_sec`、`failed_at`）。只有「判定或改寫的供應商錯誤（`paid_not_allowed` 除外）讓計畫退回舊文章」時才有值（§4.13.4、§11.2 第 3 步）。
   - **四個 check**：
     1. `provider_meta is null or jsonb_typeof(provider_meta) = 'object'`；
@@ -559,7 +559,7 @@ export function renderSeedSample(batch: SeedBatch): string;   // sampleWithSeed(
 ```
   - 檔案：`supabase/seed-chunks/batch-1.sample.md`，由 Claude 照 `renderSeedSample` 的格式手寫；`packages/seed-data/src/seed-chunks.test.ts` 比對它逐字等於輸出（drift 擋在 CI）。Hansheng 看這個檔案抽查。
   - 只有第 1 批要樣本；其他批有 `batch-<n>.sample.md` 也照同一規則比對。
-- migration 時間戳記由**任務單固定**，不由撰寫者用寫檔當下的時間決定。每一批 T-050 的時間戳記必須比 main 上 `supabase/migrations/` 的每一個檔案都晚，不得用整點或湊整數，各批之間互不相同。Claude Code 命名前先單獨執行 `git fetch origin` 與 `git ls-tree --name-only origin/main supabase/migrations`；若有同名或更晚的時間戳記，就停下回報，不自行改號；改號由 TechLead 開只改文件的 PR 處理（只改任務單寫死的時間戳記與檔名，不改 SQL 內容）。不允許時間戳記錯亂：`supabase db push` 預設會拒絕比遠端已套用最新一筆還早的本地 migration，必須加 `--include-all` 才會套用（官方 CLI 參考：該旗標為「Include all migrations not found in the migration history table」；未加旗標時的拒絕訊息見官方 CLI 加入該旗標時的說明：`Found local migration files to be inserted before the last migration on remote database`）。若只有部分環境使用 `--include-all`，各環境套用的 schema 可能不一致。撞號由 `tooling/migrations-unique.test.mjs`（14 位數時間戳記不得重複）在 PR run 擋下。檔名其餘部分固定。**已保留的時間戳記**：T-050 的六批是 `20261129010001`～`20261129010006`；T-020-fix2 是 `20261129120437`。新的單（例如 §4.8.5 加欄位的 migration）必須用比這些都晚、而且不得用整點或湊整數的時間戳記，由任務單固定。
+- migration 時間戳記由**任務單固定**，不由撰寫者用寫檔當下的時間決定。每一批 T-050 的時間戳記必須比 main 上 `supabase/migrations/` 的每一個檔案都晚，不得用整點或湊整數，各批之間互不相同。Claude Code 命名前先單獨執行 `git fetch origin` 與 `git ls-tree --name-only origin/main supabase/migrations`；若有同名或更晚的時間戳記，就停下回報，不自行改號；改號由 TechLead 開只改文件的 PR 處理（只改任務單寫死的時間戳記與檔名，不改 SQL 內容）。不允許時間戳記錯亂：`supabase db push` 預設會拒絕比遠端已套用最新一筆還早的本地 migration，必須加 `--include-all` 才會套用（官方 CLI 參考：該旗標為「Include all migrations not found in the migration history table」；未加旗標時的拒絕訊息見官方 CLI 加入該旗標時的說明：`Found local migration files to be inserted before the last migration on remote database`）。若只有部分環境使用 `--include-all`，各環境套用的 schema 可能不一致。撞號由 `tooling/migrations-unique.test.mjs`（14 位數時間戳記不得重複）在 PR run 擋下。檔名其餘部分固定。**已保留的時間戳記**：T-050 的六批是 `20261129010001`～`20261129010006`；T-020-fix2 是 `20261129120437`；T-056 是 `20261129205123`。新的單必須用比這些都晚、而且不得用整點或湊整數的時間戳記，由任務單固定。v1.22 為 §4.14.6 保留兩個：`20261202184117`（`…_daily_plan_noon_lease.sql`：四欄含 `noon_fallback_reason`、check ①②④⑤；v1.23 把降級原因欄併進這支，因 T-061a 尚未派工）與 `20261202192634`（`…_daily_plan_noon_ready_check.sql`：check ③，必須在 Edge Function 上線後才套用，由 T-061b 做，部署順序見 §4.14.6；若與後來 main 上的檔案撞號，由 TechLead 改任務單上的時間戳記，不自行改號）。
 
 #### 4.10.1 檢查器放在 workspace 套件 `packages/seed-data`（v1.12；回覆 #97 待確認 1；ADR-018 決定 1）
 - **問題**：`tooling/` 不是 workspace 套件，根目錄的 `package.json` 沒有依賴 `@english-coach/contracts`、`@english-coach/domain`，`tsconfig` 也沒有 `paths`，ESLint 又禁止用相對路徑進 `packages/`。所以 `tooling/seed-chunks.ts` 解析不到這兩個套件（TechLead 寫單時發現）。
@@ -891,6 +891,7 @@ export const ShadowItemsSchema = z.array(ShadowItemSchema).max(5);
 
 export const DAILY_PLAN_STATUSES = ['pending', 'ready', 'failed'] as const;
 /** v1.20：本次備料實際送出請求用到的名稱（§4.8.5、§4.13.4）。沒送出該能力的請求就是 null；不得用設定或預設值補。 */
+/** v1.22：必須是 `z.object`（預設 strip），不可用 `z.strictObject` 或 `.strict()`。DailyPlan 是跨網路的 API 回應（本節下一則）；PWA 可能快取舊前端，日後 `meta` 加鍵時嚴格解析會讓整個計畫失敗。這與 §5.4.3、§5.4 第 5 點「對外回應禁用 strict」一致。`.strict()`／`z.strictObject` 只用在使用者提交的請求本體（例如 §4.19 `TtsRequestSchema`）。T-056 的 TC-5 若仍要求多餘鍵失敗，應改成多餘鍵被丟掉且 parse 成功（main 已符合：T-056-fix2 已把這項移到 TC-9，TC-10 為輸出必填，不需改測試）。 */
 export const PlanMetaSchema = z.object({
   llmProvider: ProviderIdSchema.nullable(), llmModel: LlmModelIdSchema.nullable(),
   ttsProvider: ProviderIdSchema.nullable(), ttsVoice: VoiceIdSchema.nullable(),
@@ -916,8 +917,9 @@ export const DailyPlanSchema = z.discriminatedUnion('status', [
       citedExperience: z.string().nullable(),    // v1.21：晚上焦點卡「引用你的履歷：…」；讀 question.cited_experience（§4.13.1 下方）
     }).nullable(),
     seedRemaining: z.number().int().min(0).nullable(),   // v1.12：種子庫剩餘條數（T-025a 一律 null，T-025b 計算；§4.13.1 下方）
-    meta: PlanMetaSchema.nullable(),             // v1.20：實際使用的名稱（讀 daily_plan.provider_meta；v1.20 之前就 ready 的列是 null）
-    fallbackReason: PlanFailureSchema.nullable(),   // v1.20：改用舊文章是因為供應商錯誤時的原因（讀 daily_plan.fallback_reason）；其他情況 null
+    noonFallbackReason: NoonFallbackReasonFieldSchema,         // v1.23：已凍結且走了「沒有 LLM」路徑的原因；parse 見 §4.14.6；計畫 ready 時中午頁走 /plan/today，必須帶這個欄
+    meta: PlanMetaSchema.nullable().default(null),             // v1.20／v1.22：見下方「parse 與輸出」
+    fallbackReason: PlanFailureSchema.nullable().default(null),   // v1.20／v1.22：見下方「parse 與輸出」
   }),
 ]);
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;
@@ -936,10 +938,11 @@ export type AnswerFailure = z.infer<typeof AnswerFailureSchema>;
 - `daily_plan.failure`（jsonb，v1.11）存 `PlanFailureSchema`（§5.9.2），`DailyPlan.failed.failure` 讀它；`error = failure.error.kind`。T-025a 的 migration 加 check：`(status = 'failed') = (failure is not null)`。
 - `failed` 的畫面：「今天的素材沒備好。」＋原因（§5.9.2 的分支表）＋「重試」。`POST /plan/today` 三種狀態都回 200（v1.12；§11.2 第 4 步的 503 已作廢）。v1.20：認領成功之後才發現的付費被擋（`paid_not_allowed`）也是 `failed`、HTTP 200，原因在 `failure.error`（§4.13.4）；只有還沒拿到計畫列之前的錯誤才回錯誤狀態碼。
 - **`meta` 與 `fallbackReason`**（v1.20）：兩者在「完成」時和其他欄位一起寫入（§4.8.5）。`meta` 只記**實際送出請求**的名稱，沒有送出就是 null，前端不顯示、也不用設定或預設值補（PM 裁定 3）；`fallbackReason` 只在供應商錯誤讓計畫退回舊文章時有值（PM 裁定 1）。畫面位置與文字由 Designer 審查時決定（§5.9.2、§5.9.4）。
+  - **parse 與輸出**（v1.22；T-056-fix1）：上面簽章的 `.nullable().default(null)` **只**作用在解析輸入——舊的伺服器回應可能缺 `meta` 或 `fallbackReason`（v1.20 之前就 ready 的列、舊 Edge Function），缺鍵視為 `null`，不得用目前設定或預設供應商補。**伺服器組裝與輸出型別**（`z.infer<typeof DailyPlanSchema>` 的 ready 分支）兩鍵仍是必填，值可為 `null`；漏寫其中一個，`pnpm typecheck` 必須失敗。不得把「輸入缺鍵可 parse」理解成「伺服器可以省略這兩鍵」。
 - **`tonightQuestion.citedExperience`**（v1.21；T-026 寫單前 Q3；AC-11、AC-13）：晚上焦點卡的「引用你的履歷：{經歷}」用這個欄位，前端不另外查 `question` 表。
   - **來源**：`question.cited_experience`（履歷題一定有值，題庫題一定是 null，既有的 `question_source_owner_check` 已保證，§4 `question` 表）。**不新增 `daily_plan` 欄位、不需要 migration**：和 `text`、`category` 一樣，在 `readPlan` 讀 `question` 列時一起取，欄位清單加 `cited_experience` 與 `retired`，不是備料時複製存起來。
   - **規則**：`question.retired = true`（使用者刪除或換新履歷後，今天已選的履歷題被退休，§4.9 第 4 點）時 `citedExperience` 回 `null`——AC-12 要求刪除後不再引用履歷內容，退休題的引用文字不再送到前端；題目的 `text`、`id`、`category` 照舊（`daily_plan.tonight_question_id` 不變，AC-13 兩處同一題）。其他情況照 `question.cited_experience` 原值。
-  - **畫面**：值不是 null → 顯示引用列；是 null → 顯示 `evening-noresume.html` 的「內建題庫的題目」版。**不確定**：今天的題目是剛退休的履歷題時，這個版本的文字「內建題庫的題目」不精確，用字交 Designer／PM 決定（不影響契約）。
+  - **畫面**：值不是 null → 顯示引用列；是 null → 不顯示引用列（用字交 Designer／PM；#197 目前拿掉該列、不留空白佔位、不隱藏整張卡）。`citedExperience === null` **無法區分**題庫題與已退休的履歷題（題庫題的 `cited_experience` 本來就是 null；退休履歷題則由上一則規則改回 null）。**不加** `origin`／`source`／`retired` 旗標（PM 已確認先不加；若之後要兩種文案分開，再走 v1.23 與任務單）。
   - **影響**：`DailyPlanSchema`（`packages/contracts/src/plan.ts`）、`readPlan` 的 select 與組裝（`supabase/functions/_shared/db/plan-store.ts`），以及所有手寫 `tonightQuestion` 非 null 的測試資料要補這個欄位；沒有履歷題的測試資料維持 `tonightQuestion: null` 不受影響。部署順序：先部署 Edge Function、再部署前端（新前端遇到舊 Edge Function 回應缺欄位會 parse 失敗；舊前端遇到新回應會把多的鍵去掉，不受影響）；實際部署流程怎麼排**未驗證**，由 SRE／TechLead 在派工時確認。
 - **種子庫剩餘數**（v1.12；回覆 #97 待確認 8；T-033 的 rail「種子庫剩餘 N 條」；ADR-018 決定 6）：
   - `DailyPlan`（ready）多一欄 `seedRemaining: z.number().int().min(0).nullable()`；資料庫 `daily_plan.seed_remaining int null`（check `>= 0`），由 **T-025a 的 migration 加欄位**（照 §4.13.3「契約在 T-025a 就全部定好」）。
@@ -956,7 +959,7 @@ export type AnswerFailure = z.infer<typeof AnswerFailureSchema>;
 export type PlanDeps = {
   /* 讀寫 daily_plan、news、card、seed_chunk 的函式（使用者 client 或 secret client 實作），時鐘 */
   // v1.20：
-  //   readonly llm: Result<RewriteDeps, AppError>;                 // 錯誤型別由 ProviderError 放寬為 AppError：可帶「讀設定／取用量失敗」（§4.13.4）
+  //   readonly llm: Result<RewriteDeps, AppError>;                 // 錯誤型別由 ProviderError 放寬為 AppError：可帶「讀設定／取用量失敗」（§4.13.4）。T-061a 期間維持此型別（其 `prepareNoon` 不讀 `llm`，不改這個型別）；T-025b v1.4 才改成 `Result<RewriteDeps, PlanLlmFailure>`（§4.14.6）。寫計畫 `failed` 時仍用 `failure.error`，T-055 的 kind／step 不變。
   //   readonly tts: Result<TtsProvider, AppError>;                 // T-025b 新增，型別同上
   //   readonly recordCall: (r: ProviderCallRecord) => Promise<Result<null, AppError>>;   // 每次實際送出的 LLM／TTS 請求記一筆 provider_call（§4.13.4）
 };
@@ -974,16 +977,19 @@ export function preparePlan(deps: PlanDeps, userId: UserId, planDate: PlanDate):
 - **resolve 的結果在認領成功後才用**（v1.20）：兩個入口都先組好 `PlanDeps.llm`／`tts`（成功或失敗都放進去），再呼叫 `preparePlan`；`claimPlan` 回 `existing`（`ready`、別人正在做的 `pending`）時，**完全不看**這兩個結果，所以已備好的計畫不會因為使用者後來改成未同意的付費供應商而打不開，也不會重做（§4.13.4）。
 - `daily-prep` 用 secret client（逐一處理每個 `profile`，單一使用者時只有一位）；`POST /plan/today` 用使用者 client（RLS 已允許本人 insert／update `daily_plan`，T-005）。`PlanDeps` 的兩種實作由 T-025a 寫。§4.9 第 3 點（選卡查詢一定帶 `user_id`）照舊。
 - pgTAP（T-025a）：兩個連線同時 `insert … on conflict do nothing` 只有一個拿到列；`claimed_at` 未過期的 `pending` 不能被搶；過期的可以；`ready` 不能被改回 `pending`。
+- **中午名單的租約（v1.22；§4.14.6；T-061a、T-061b、T-025b v1.4）**：計畫認領之外另有一把租約 `noon_claimed_at`（180 秒），保護「選卡、轉種子、凍結名單」這一段，**計畫備料與 `POST /noon/today` 共用同一把**，以條件式 update 搶（只有 `noon_prepared_at is null` 且租約為 null 或過期才搶得到；時間值與憑證的處理同 `claimedAt`，憑證是 `RETURNING` 回來的字串、原樣傳回，§4.14.6）。上面的「備料完成」update 因此多一個條件 `and noon_prepared_at is not null`，且不再寫 `card_ids`、`noon_items`、`seed_remaining`、`noon_fallback_reason`（這四欄由凍結 update 寫）。reclaim（第 3 步）不得動 `noon_*` 欄位。計畫路徑拿不到租約時**不等**，寫 `failed`（`step = 'noon'`、`plan_not_ready`、可重試）。`status = 'ready'` 蘊含 `noon_prepared_at is not null` 由 check ③ 保證，check ③ 在第二支 migration、Edge Function 上線後才套用，所以 `complete()` 不會碰到 `23514`（部署順序、T-061a／T-061b 與要修的 pgTAP 測試見 §4.14.6）。
 
 #### 4.13.3 T-025 拆兩階段（Hansheng 2026-11-27 決定；ADR-016 決定 14）
 - **目的**：先讓首頁跑起來。第一階段（**T-025a**）不做預先產生朗讀（TTS）和種子補位，簡單、快；第二階段（**T-025b**）補上這些。
-- **契約在 T-025a 就全部定好**：`DailyPlanSchema`、`ShadowItemSchema`、`NoonItemSchema`（§4.13.1、§4.14.1）、`daily_plan` 的新欄位（`claimed_at`、`noon_items`）都由 T-025a 建好。T-025b 只是**把原本是 null 的欄位填上**，不改形狀、不加 migration 欄位、不改 API。（v1.20 例外：`provider_meta`、`fallback_reason` 兩欄與 `DailyPlan.meta`、`fallbackReason`（§4.8.5、§4.13.1）由 v1.20 之後新開的單加，不在 T-025b 的 migration；T-025b 只負責在預先產生 TTS 時填 `meta` 的 tts 兩欄，前置是那張加欄的單。）
+- **契約在 T-025a 就全部定好**：`DailyPlanSchema`、`ShadowItemSchema`、`NoonItemSchema`（§4.13.1、§4.14.1）、`daily_plan` 的新欄位（`claimed_at`、`noon_items`）都由 T-025a 建好。T-025b 只是**把原本是 null 的欄位填上**，不改形狀、不改 API。**v1.22 例外**：中午名單的四欄（`noon_prepared_at`、`noon_claimed_at`、`noon_failure`、`noon_fallback_reason`）與 `POST /noon/today` 由 **T-061a 先建**（T-061a → T-025b v1.4，沒有反向依賴，§4.14.6；T-025b 不依賴 T-061b）；T-025b 不再加 migration 欄位、不加 API，只把種子轉卡、enrich、中午素材 LLM 接進 T-061a 已建好的 `prepareNoon`。（v1.20 例外：`provider_meta`、`fallback_reason` 兩欄與 `DailyPlan.meta`、`fallbackReason`（§4.8.5、§4.13.1）由 v1.20 之後新開的單加，不在 T-025b 的 migration；T-025b 只負責在預先產生 TTS 時填 `meta` 的 tts 兩欄，前置是那張加欄的單。）
 
 | 項目 | T-025a（第一階段） | T-025b（第二階段） |
 |---|---|---|
 | `daily-prep` 函式、`POST /plan/today`、`_shared/plan/prepare.ts`（`claimPlan`、`preparePlan`） | ✔ | 延伸同一個 `preparePlan`（見下） |
-| 認領、租約、「完成」寫入、`failed`（§4.13.2） | ✔ | 不變 |
-| migration：`claimed_at`、`noon_items`、`failure`、`error` 的 check；`daily-prep-daily` 排程（§4.12.3） | ✔ | — |
+| 計畫認領、租約、`failed`（§4.13.2） | ✔ | 不變 |
+| 「完成」寫入（§4.13.2） | ✔ | 不變，但 v1.22 起 `card_ids`／`noon_items`／`seed_remaining` 改由中午「凍結」update 寫，「完成」只多條件 `noon_prepared_at is not null`（**T-061a** 先改，§4.14.6） |
+| 中午名單：四欄 migration、中午租約、凍結、`prepareNoon`（只用既有的卡、不轉種子、不呼叫 LLM）、`POST /noon/today`（v1.22） | **T-061a**（先做；T-061b 只加 check ③，前置見 §4.14.6） | **T-025b v1.4** 在其上加種子轉卡、enrich、中午素材 LLM、重試路徑的 settings／resolve／用量；只依賴 T-061a |
+| migration：`claimed_at`、`noon_items`、`failure`、`error` 的 check；`daily-prep-daily` 排程（§4.12.3） | ✔ | —（中午四欄的 migration 在 T-061a／T-061b，不在 T-025b） |
 | secret 金鑰 client（`loadSupabaseSecretEnv`、`requireServiceKey`、`createServiceClient`，§4.12.1） | 和 T-046 中先派工的那張建 | 重用 |
 | 新聞判定與改寫（§11.3）、`news_article` 寫入 | ✔ | 不變 |
 | 選卡（§4.4） | ✔，但 `seeds` 傳空陣列（**不做種子補位**） | 傳入未用過的種子，選中的種子轉成卡（§4.4、§4.10） |
@@ -998,13 +1004,14 @@ export function preparePlan(deps: PlanDeps, userId: UserId, planDate: PlanDate):
   - **中午**：T-025a 的 `noon_items` 只有 `card_id`，以及例句有 `full` 命中時的 `cloze_en`，其他欄位都是 null。所以每張卡都出模式 A「自行回想」，題幹依 AC-08 的順序用克漏字句或中文意思（`recallPrompt`）。卡片本身既沒有例句也沒有中文意思的卡會順延，並依 AC-07 補位（§4.14.5，兩個階段規則相同）。
     - 這符合 PRD v1.5 AC-08 的退回規則：Reviewing 缺模式 B 素材時出 A，缺選項素材時出自行回想。只是過渡期間**不會出現選項題和模式 B**。
 - **T-025b 怎麼接上去**：延伸同一個 `daily-prep`／`preparePlan`，**不另開步驟或函式**。在「完成」寫入之前，依序多做三件事：
-  1. 選卡時傳入種子並轉卡；
+  1. 選卡時傳入種子並轉卡（v1.22：這一步與下一步都在 `prepareNoon` 內、持有中午租約時做，§4.14.6）；
   2. 對缺例句或中文意思的卡呼叫一次批次 enrich 並寫回卡片（§4.17，v1.11）；再呼叫中午素材 LLM（§4.14.3），依 §4.14.5 順延與補位；
   3. 預先產生跟讀 TTS（供應商與語音依使用者設定，被擋時降級，見 §4.13.4）。
-  - 認領、租約、「完成」用一次 update 寫入、`ready` 之後不改，這些規則都不變。
+  - 計畫認領、租約、`ready` 之後不改，這些規則都不變。v1.22：「完成」update 不再寫 `card_ids`／`noon_items`／`seed_remaining`（由 T-061a 的中午「凍結」寫），只多條件 `noon_prepared_at is not null`。
   - T-025b 上線前已經 `ready` 的計畫不回頭補（當天就是第一階段的內容），隔天起才是完整內容。
   - TTS 失敗只讓 `tts_path` 維持 null（前端照上面即時合成），不讓計畫失敗。
   - 多出來的時間要放得進 150 秒（§4.14.3「時間」，**未驗證**，T-025b 要量）。
+- **v1.22：中午名單，T-061a 與 T-025b 分兩階段（依賴順序 T-061a → T-025b v1.4，沒有反向依賴；§4.14.6）**：**T-061a 先建**四欄（含 v1.23 的 `noon_fallback_reason`）與第一支 migration、中午租約、凍結、`complete()` 的條件、`prepareNoon`（只用既有的卡，`seeds` 傳空陣列，無 LLM、無 enrich、不讀 settings；凍結時 `noon_fallback_reason` 一律寫 null）與 `POST /noon/today`，輸出和 T-025a 現行的選卡相同。**T-061b** 在 T-061a 已合併、已部署、且新版已確認在線之後，才加 check ③（第二支 migration）。**T-025b v1.4 在 T-061a 之上**（不依賴 T-061b）把「選卡時傳入種子並轉卡」接進 `prepareNoon`（持有租約時才轉，凍結前），再接 enrich、中午素材 LLM，以及重試路徑與 `daily-prep` 的 settings／resolve／用量組裝（讀設定或取用量失敗時仍走「沒有 LLM」路徑，不記 `step = 'internal'`），並依 §4.14.6 的優先順序把 `noon_fallback_reason` 寫進凍結。T-025b 不加 migration、不加 API。中午這一段失敗仍讓整份計畫 `failed`（TC-31 語意不變，`step` 依 §4.14.6 表）；拿不到租約記 `step = 'noon'`、`plan_not_ready`。前端中午頁由前端中午單做（只依賴 T-061a）；**T-058 v1.1** 只對齊文字，不改範圍。
 - **依賴**：T-026（早上閱讀）只依賴 T-025a。T-033（中午）依賴 T-025a 就能做「自行回想」，選項題和模式 B 要等 T-025b 才有素材；T-033 的測試用假的 `noon_items` 涵蓋三種題型，不用等 T-025b。
 - **舊引用**：v1.10 以前的章節和其他 ADR（例如 ADR-013）寫的「T-025」，除了上表 T-025b 那一欄的四項（種子補位、預先產生 TTS、批次 enrich、中午素材 LLM），都是指 T-025a。
 
@@ -1021,18 +1028,22 @@ export function preparePlan(deps: PlanDeps, userId: UserId, planDate: PlanDate):
   - 用量：`sumPaidUsageThisMonthNtd`（§4.15.6；`daily-prep` 見 §4.12.5，`/plan/today` 經 `settingsStore.paidUsageThisMonthNtd`），每個使用者每次備料只算一次。
   - `registry.resolve('llm', pick, 用量)` 與 `registry.resolve('tts', pick, 用量)` 用**同一份** `pick` 和同一個用量。語音是 `pick.tts.voice`：供應商與語音來自同一份快照，不會出現「A 供應商的語音交給 B 供應商」。`DEFAULT_TTS_VOICE` 仍是 `azure:en-US-AvaNeural`（§4.19），不改。
   - `daily-prep` 與 `/plan/today` 都不再 import `DEFAULT_SETTINGS`（只剩 registry 自己的預設）。這是最終狀態；過渡期：用量接線（T-020-fix2）仍可暫用 `DEFAULT_SETTINGS`，且不得傳字面 0；拿掉 `DEFAULT_SETTINGS` 由 T-055（`/plan/today`、`/tts`）與之後的 `daily-prep` 讀設定單完成。
-- **認領成功後才用結果**（§4.13.2）：任何一步失敗（讀設定、解析、取用量、`resolve`）都不在認領前結束，而是把錯誤放進 `PlanDeps.llm`、`tts`（讀設定、解析、取用量失敗時兩格都放同一個錯誤；`resolve` 失敗則只放該能力的錯誤）。`claimPlan` 回 `existing` 時兩格都不看。認領成功才依下表處理。
+- **認領成功後才用結果**（§4.13.2）：任何一步失敗（讀設定、解析、取用量、`resolve`）都不在認領前結束，而是把錯誤放進 `PlanDeps.llm`、`tts`（讀設定、解析、取用量失敗時兩格都放同一個錯誤；`resolve` 失敗則只放該能力的錯誤）。`claimPlan` 回 `existing` 時兩格都不看。認領成功才依下表處理。T-061a 期間 `PlanDeps.llm` 仍是 `Result<RewriteDeps, AppError>`，T-061a 不改此型別（其 `prepareNoon` 不讀 `llm`）；T-025b v1.4 才改成 `PlanLlmFailure`（§4.14.6）。寫計畫 `failed` 時用 `failure.error`，T-055 的 kind／step 不變。
   | 認領成功之後的情況 | 結果 |
   |---|---|
-  | LLM 格是 `paid_not_allowed`（未同意或達上限） | 寫 `failed`：`failure.step = 'rewrite'`、`failure.error.kind = 'paid_not_allowed'`（含 `reason`、`provider`、`capability`）；HTTP 200。不呼叫 LLM、不抓新聞、**不退回舊文章**（ADR-013 修訂 1） |
-  | 讀設定、解析、或取用量失敗 | 寫 `failed`：`failure.step = 'internal'`，`failure.error` 是那個錯誤（`db_failed` 或 `internal`）；不退回預設值、不傳字面 0、不呼叫任何供應商 |
+  | LLM 格是 `paid_not_allowed`（未同意或達上限） | 寫 `failed`：`failure.step = 'rewrite'`、`failure.error.kind = 'paid_not_allowed'`（含 `reason`、`provider`、`capability`）；HTTP 200。不呼叫 LLM、不抓新聞、**不退回舊文章**（ADR-013 修訂 1）。T-025b v1.4 起 LLM 格的 Err 是 `PlanLlmFailure`，寫入仍用 `failure.error`；T-055 的 kind／step 不變。 |
+  | 讀設定、解析、或取用量失敗 | 寫 `failed`：`failure.step = 'internal'`，`failure.error` 是那個錯誤（`db_failed` 或 `internal`）；不退回預設值、不傳字面 0、不呼叫任何供應商。T-061a 不改 `PlanDeps.llm` 型別；T-025b v1.4 起 Err 帶 `stage`，寫入仍用 `error`，T-055 的 kind／step 不變。 |
   | LLM 格是其他供應商錯誤（例如 `not_configured`），或判定／改寫回其他供應商錯誤 | 照 ADR-013 決定 6 退回舊文章，`ready`、`isFallbackArticle = true`，並寫 `fallback_reason`（見下）；沒有舊文章才寫 `failed`、`step = 'rewrite'` |
   | TTS 格是任何錯誤（含 `paid_not_allowed`） | 跳過整段預先產生：5 句的 `tts_path` 都是 null、不呼叫 `synthesize`、不寫 `provider_call`；計畫照常 `ready`；播放時前端呼叫 `/tts`，被擋會回 403 `paid_not_allowed`（§5.0.4，AC-25 文案），不自動改用其他供應商 |
   - **重試**：`failed` 的計畫在下一次 `POST /plan/today` 重新認領（§4.13.2 第 3 步；前端自動重試一次，§5.9.1）時，會重新讀設定、重新算用量。使用者在夜間之後完成同意或調高上限，重試就用新設定；沒變就得到同一個原因，而且因為 `resolve` 當場失敗，不會有任何外部呼叫。已 `ready` 的計畫不重備，設定改了也一樣（PM 規則 4）。
   - **`/tts` 沒有認領**：未同意或達上限仍直接回 403（T-055）。
 - **改用舊文章要說明原因**（PM 裁定 1）：判定或改寫的供應商錯誤（`paid_not_allowed` 除外）讓計畫退回舊文章時，「完成」寫入 `fallback_reason`（§4.8.5）＝`{ step: 'rewrite', error, timeout_sec, failed_at }`（`PlanFailureSchema`，§5.9.2；`error` 是那個供應商錯誤）。因「三類都沒有新文章」而用舊文章（§11.2 第 3 步）不是供應商錯誤，`fallback_reason` 是 null，畫面照 AC-01 原本的註記。畫面一行文字由 §5.9.2 的分支表產生。
 - **`provider_call` 記帳**：備料中每一次**實際送出**的 LLM 請求（判定、改寫、enrich、中午素材）和 TTS `synthesize` 請求，成功或失敗都寫一筆，欄位與 §4.15.6、§4.19 相同（`provider` 是 `resolve` 出來的供應商 id，例如 `gemini-paid`；`tier`、`cost_ntd`、token）。不寫：`resolve` 失敗、請求沒送出、TTS 快取命中。記帳經 `PlanDeps.recordCall`（簽章同 `TtsStore.recordCall`）；用包裝 provider 或在呼叫點呼叫由任務單決定，驗收以「送出的請求數＝寫入的列數」為準。`daily-prep` 寫入帶該 `userId`（§4.12.5）。**寫入失敗不改變備料結果**，只 log 一行 `plan recordCall kind=<AppErrorKind>`（格式同 §4.19 的 `tts recordCall`，不含文字、路徑、user id）。同一次備料內不重新檢查月上限（用量只在開始時算一次）：兩個付費呼叫同時通過檢查而略為超過上限，單一使用者可接受（同 §4.15.6）。
-- **`meta`（實際使用的名稱）怎麼填**：備料中**至少送出一次** LLM 請求（不論成敗）→ `llmProvider`、`llmModel` 是送出的那組（`resolve` 出來的供應商 id、`pick.llm.model`）；一次都沒送出 → 兩者 null。**至少送出一次** `synthesize` 請求 → `ttsProvider`、`ttsVoice` 是送出的那組；沒送出（被擋、`tts_path` 全部來自快取命中、或沒做）→ 兩者 null。任何情況都不得用目前設定或預設值補。（**待 PM 確認**：「`tts_path` 全部來自快取命中時，`meta` 的 TTS 名稱為 null」。理由是快取音檔是之前合成的，供應商未必是現在設定的那個。PM 確認前，前端單只能依賴「沒送出 `synthesize` 請求則 `ttsProvider`、`ttsVoice` 為 null」。）
+- **`meta`（實際使用的名稱）怎麼填**：備料中**至少送出一次** LLM 請求（不論成敗）→ `llmProvider`、`llmModel` 是送出的那組（`resolve` 出來的供應商 id、`pick.llm.model`）；一次都沒送出 → 兩者 null。TTS 四種情況都**不新增鍵、不改 `PlanMeta`／`provider_meta` 的形狀**（仍是 `tts_provider`／`tts_voice`，讀出為 `ttsProvider`／`ttsVoice`）：
+  1. **至少送出一次** `synthesize`（不論同一次備料裡有沒有快取命中）→ 兩個 TTS 欄位是**本次實際送出**的那一組（`resolve` 出來的供應商 id、`pick.tts.voice`）。同一次備料只用一份 resolve 快照，所以多次 `synthesize` 也是同一組，不必存陣列。
+  2. **一次都沒送出**（TTS 被擋、沒做預先產生、或 5 句的 `tts_path` **全部**來自快取命中）→ 兩個 TTS 欄位都是 null。全部來自快取時名稱為 null，已由 PM 確認（#158）。理由：快取音檔可能是先前用別的供應商合成的，不得用現在的設定或快取裡的舊名稱補。
+  3. **混合**（有的句快取命中、有的句本次才合成；v1.22）：走第 1 點，只存本次實際呼叫的那一組，畫面也只顯示這一組（§5.9.4：null 的欄位不顯示）。不為快取命中另存名稱，不把兩個供應商併在同一個欄位。
+  任何情況都不得用目前設定或預設值補。
 - **T-025b**：預先產生 TTS 的供應商與語音都來自上面的 `pick`（`resolve('tts', pick, 用量)`、`ttsObjectPath(userId, pick.tts.voice, …)`），不再用 `DEFAULT_SETTINGS`，也不可只改語音而供應商仍是預設。`PlanDeps.tts` 的型別是 `Result<TtsProvider, AppError>`。
 - **畫面位置與文字**：名稱與原因顯示在晨間頁的哪個位置、用什麼字，交 Designer 審查時決定（§5.9.2、§5.9.4 只規定資料從哪個欄位來）。
 - **不改**：模型選擇（預設模型）、`DEFAULT_TTS_VOICE`、`PlanFailureSchema`（不新增 step 或 error kind）、`APP_ERROR_KINDS`。
@@ -1147,8 +1158,8 @@ export function buildNoonItem(card: NoonCardInput, llmItem: NoonMaterialItem | u
   6. `card_ids`＝`sel2`（或沒有順延時的 `sel1`）照 §4.4 的順序，`noon_items` 一一對應；在 §4.13.2 的「完成」update 一次寫入。
 - **順延的卡不動**：不在 `card_ids` 裡，不寫 `noon_items`，卡片的 `state`、`due_date`、`interval_step` 都不改。到期舊卡明天自然排在前面（§4.4「沒被選上的到期舊卡不改到期日」），新卡也還是新卡。
 - **補不滿**：`sel2` 少於 25 張就照 AC-07 少於 25 張，畫面顯示「今天只有 N 張」（N＝`card_ids` 長度）。
-- **LLM 整批失敗**：第 3 步只順延「（enrich 之後）卡片仍然沒有例句和中文意思」的卡，其他照上面的規則走。
-- **並發與重做**：`card_ids`、`noon_items` 和計畫其他欄位在 §4.13.2 的同一次「完成」update 裡一起寫入，所以只有搶到認領的備料者會寫。`failed` 或租約過期被接手時整份重做（含 LLM 呼叫和補位）；`ready` 之後不再改，也不再改任何卡片的內容（批次 enrich 的寫回在「完成」之前，而且只補空欄位，§4.17）。
+- **LLM 整批失敗**：第 3 步只順延「（enrich 之後）卡片仍然沒有例句和中文意思」的卡，其他照上面的規則走。v1.23：只 enrich 失敗不寫 `noon_fallback_reason`（維持 `null`）；`llm_batch_failed` 只在 §4.14.3 中午素材請求失敗、且至少一張入選卡需要它時才寫（§4.14.6）。
+- **並發與重做**：計畫其他欄位在 §4.13.2 的「完成」update 寫入，只有搶到認領的備料者會寫；`card_ids`、`noon_items`、`seed_remaining` 自 v1.22 起改由 §4.14.6 的「凍結」update 寫（搶到中午租約的人才能寫，與計畫認領分開），「完成」只多一個條件 `noon_prepared_at is not null`。`failed` 或租約過期被接手時，新聞／跟讀／今晚題目整份重做；但若中午名單已凍結（§4.14.6），`card_ids`、`noon_items`、`seed_remaining` 不得重選、不得再轉種子。`ready` 之後不再改，也不再改任何卡片的內容（批次 enrich 的寫回在「完成」之前，而且只補空欄位，§4.17）。
 - **測試重點**：
   - `selectNoonMode`：5 種結果 × 素材組合。
   - `recallPrompt`：三種題幹的先後順序，以及不會回空字串。
@@ -1156,6 +1167,173 @@ export function buildNoonItem(card: NoonCardInput, llmItem: NoonMaterialItem | u
   - `shuffleBlocks`：固定輸入的輸出；全部重複時回 null；結果永遠不等於原句。
   - LLM 回少卡、多卡、重複 `i`。
   - 補位：舊卡順延補第 16 張；新卡順延補下一張新卡或種子；補位卡不送 LLM（計數）；補不滿時少於 25 張；順延卡的 `state`、`due_date` 不變。
+
+
+#### 4.14.6 計畫 failed 時的中午名單（v1.22；v1.23 補降級原因；AC-01、AC-07、AC-08、AC-25、AC-26；PM 2026-12-02 裁定，經幕僚長轉達；TechLead §9 審查已併入）
+中午複習不依賴當天新聞是否備好。`DailyPlan` 的 `failed` 分支維持只含 `status`、`planDate`、`failure`（不把 `cardIds` 加進去）。中午名單（`card_ids`、`noon_items`、`seed_remaining`）可以**獨立於新聞**先凍結；凍結標記是 `noon_prepared_at`（不是 null＝已凍結）。選卡與題幹仍用 §4.4、§4.14.5 的同一組 domain 函式，不另寫一套規則。
+
+**總則（四條，全文以下為其細節）**
+1. **已凍結就回凍結的名單，不論計畫狀態**（`failed`、`pending` 被重新認領、`ready` 都一樣）。凍結後任何路徑都只讀，不重選、不再轉種子。
+2. **計畫 `ready` 必定已凍結**（`status = 'ready'` 蘊含 `noon_prepared_at is not null`，下面第 3 個 check）。所以中午名單只有「已凍結」與「沒凍結」兩種。
+3. **開啟中午頁不會自動重算名單**（PM 裁定）。名單沒凍結時，中午頁顯示「沒備好」卡＋原因＋**「重試」按鈕（只出現在這張沒備好卡：名單從未產生）**。一旦凍結（`NoonToday.ready` 或計畫 `ready`），**不再顯示「重試」**——包括已凍結的「沒有 LLM」簡化版（PM 條件 2；v1.22 已蘊含：重試只掛在沒備好卡，已凍結走作答路徑；v1.23 寫明）。**只有使用者按「重試」才會重算**（`POST /noon/today` 帶 `retry: true`）。重試時要等是可以接受的。
+4. **一把租約、所有路徑共用**：能轉種子、能凍結名單的只有持有 `noon_claimed_at` 租約的人，見下。
+
+- **兩階段（打破 T-061a 與 T-025b 的循環依賴）**：**T-061a 先做，只做租約與凍結**：四欄（含 `noon_fallback_reason`）與 check ①②④⑤、中午租約、凍結、`complete()` 的條件、`prepareNoon`（只用**既有的卡**選卡，`seeds` 傳空陣列＝**不做種子補位**，輸出與 T-025a 現行的選卡相同；**不呼叫 LLM、不 enrich、不讀 settings／resolve／用量**，題幹一律 `buildNoonItem(card, undefined, planDate)`）、`POST /noon/today`。**T-061b** 只加 check ③。**T-025b v1.4 之後接**：種子轉卡、enrich、中午素材 LLM、重試路徑與 `daily-prep` 的 settings／resolve／用量組裝。**依賴順序：T-061a → T-025b v1.4，沒有反向依賴**（T-061a 不依賴 T-025b；T-025b v1.4 與前端中午單都只依賴 T-061a，不依賴 T-061b）。T-061b 的前置是 T-061a 已合併、已部署、且新版已確認在線（見下）。
+
+- **`daily_plan` 新增四欄**（`daily_plan` 欄位數 19→23；沿用 T-005 的整表 `select, insert, update` 授權，不加新授權，與 T-056 同一做法。v1.22 曾寫 19→22；T-061a 尚未派工，v1.23 把 `noon_fallback_reason` 併進同一支 migration，不再另開時間戳記）：
+  - `noon_prepared_at timestamptz null`：名單已凍結。0 張也要設（`card_ids` 預設 `'{}'`，不能當「還沒算」）。
+  - `noon_claimed_at timestamptz null`：租約，**180 秒過期**（§4.13.2）。
+  - `noon_failure jsonb null`：最近一次「算中午名單」失敗的原因（`PlanFailureSchema` 形狀）。凍結時清成 null（失敗原因與降級原因分開存：凍結成功就沒有「沒備好」）。
+  - `noon_fallback_reason text null`（v1.23）：已凍結且走了「沒有 LLM」路徑的原因（enum 見下）。**凍結之後不再改**（與名單同樣單向）。`null`＝用了 LLM 版本，或根本不必呼叫 LLM（題幹素材已齊），或 T-061a 階段（該階段無 LLM 可降級，見下）。不得把「沒備好」的 `noon_failure` 寫進這一欄。
+  - check ①：`noon_failure is null or jsonb_typeof(noon_failure) = 'object'`；check ②：`noon_prepared_at is null or noon_failure is null`；check ③：`status <> 'ready' or noon_prepared_at is not null`；check ④：`noon_fallback_reason is null or noon_fallback_reason in ('settings_read_failed', 'usage_read_failed', 'no_consent', 'monthly_cap_reached', 'resolve_failed', 'llm_batch_failed')`；check ⑤：`noon_fallback_reason is null or noon_prepared_at is not null`（有降級原因必已凍結；已凍結且原因為 null 是合法的）。
+  - 認領（§4.13.2 `claimPlan` 第 3 步 reclaim `update`）**不得**動這四欄；`failed` 重新認領時中午欄位原樣保留。
+- **兩支 migration、部署順序與測試歸屬（T-061a 擁有第一支與 plan-store 改動；T-061b 擁有 check ③；決定：check ③ 放第二支，在 Edge Function 上線後才套用）**：
+  - **第一支** `20261202184117_daily_plan_noon_lease.sql`：四欄、check ①②④⑤、補資料 `update daily_plan set noon_prepared_at = claimed_at where status = 'ready' and noon_prepared_at is null`（`failed`／`pending` 的舊列保持 null）。**只加不收**，舊版 Edge Function 照常寫 `ready`（沒有 check ③ 擋）。
+  - **第二支** `20261202192634_daily_plan_noon_ready_check.sql`：`alter table … add constraint … check ③ not valid`；再補一次資料（同上的 `update`，收掉函式上線前後的空窗期寫入）；最後 `validate constraint`。兩支時間戳記皆比 main 上所有檔案晚、非整點、彼此不同，由任務單固定（§4.10）。
+  - **為什麼這個順序**：新的 Edge Function 會寫這四欄，所以欄位必須先存在（第一支先於函式）；舊的 Edge Function 寫 `ready` 不帶 `noon_prepared_at`，check ③ 一旦先於新函式存在，`complete()` 會回 `23514`。所以 check ③ 必須在新函式上線**之後**才套用。
+  - **部署順序（CI 綠燈後由 Hansheng 手動，§13 部署與可觀測性）**：① `supabase db push`（只有 T-061a 的第一支）→ ② `supabase functions deploy`（`api`、`daily-prep`；新程式碼先寫凍結，`complete()` 帶 `noon_prepared_at is not null`）→ ③ 確認新版已在線（見下的可觀測條件）→ ④ `supabase db push`（T-061b 的第二支）。
+  - **「新版已在線」的可觀測條件**（滿足任一即可；確切指令由 SRE 寫在 `docs/DEPLOY_SPEC.md`，SRE 擁有）：① 部署之後，資料庫出現至少一列 `status = 'ready' and noon_prepared_at is not null`（新的 `complete()` 已寫入凍結標記）；或 ② `api` 與 `daily-prep` 的部署時間都晚於 T-061a 合併到 main 的時間（合併時間看該 PR）。條件 ② 的讀法必須對齊現況發佈管線：§13 與 `DEPLOY_SPEC` §6／§8 規定，發佈是 Hansheng 用 Supabase CLI **手動** `supabase functions deploy`（`.github/workflows/` **沒有**發佈 workflow），因此**不要**用 `gh run list`／Actions 的 run 當條件 ②。改讀 `supabase functions list`（或儀表板對應畫面）上 `api` 與 `daily-prep` 的更新時間／版本，兩者都晚於 T-061a 的合併時間即通過。
+  - **若 T-061b 提前套用**（check ③ 已在線、Edge Function 仍是舊的 `complete()`）：舊的 `complete()` 寫 `ready` 而不帶 `noon_prepared_at`，會整天回 `23514`，當天計畫都無法變成 `ready`。恢復步驟（確切指令在 `DEPLOY_SPEC`）：**(a)** 若 T-061a 的函式還沒上線，立即部署 `api` 與 `daily-prep`（新的 `complete()` 會寫凍結標記，之後不再觸發 23514）；**(b)** 若不能立刻部署新函式，另開一支**向前**的 migration，只 drop check ③（不改寫已套用的歷史、不做 down）。時間戳記由任務單固定，必須晚於 `20261202192634`、非整點；本節不預留號碼。函式上線後再以新的 check ③ migration 加回（等同 T-061b 的約束，另開單）。受影響的計畫：租約過期後，`POST /plan/today` 會 reclaim 再備料；05:00 已失敗的使用者再跑一次 `daily-prep` 補做。中午名單若還沒凍結，使用者仍可按「重試」走 `/noon/today`（中午不依賴計畫變成 `ready`）。不要手動改列或自行刪 check。
+  - **兩張單（一張單＝一個分支＝一個 PR）**：`db push` 會套用 main 上所有未套用的 migration，所以第二支**不得與第一支同時存在於 main**。分成 **T-061a**（第一支、plan-store 與 Edge Function 改動、contracts、T-061a 的測試）與 **T-061b**（第二支與因 check ③ 而要修的測試）。T-061b 的前置是：T-061a 已合併、已部署、且新版已確認在線。T-025b v1.4 與前端中午單都只依賴 T-061a，不依賴 T-061b。
+  - **plan-store 改動（T-061a；函式名稱由任務單定，語意如下）**：`readPlan`／`readReadyParts` 映射 `noon_prepared_at`、`noon_claimed_at`、`noon_failure`、`noon_fallback_reason`（這一欄用 `NoonFallbackReasonSchema.nullable()` 解析，不在 enum 內則 `db_failed`，見上）；新增「搶中午租約」「凍結」「記錄失敗並放租約」三個函式，其中凍結的參數型別含 `reason: NoonFallbackReason | null`（T-061a 一律傳 `null`）；`complete()` 不再寫 `card_ids`／`noon_items`／`seed_remaining`／`noon_fallback_reason`，改為加條件 `.not('noon_prepared_at', 'is', null)`（依賴先前的凍結）；`reclaim` 不碰 `noon_*`。
+  - **測試歸屬**：**T-061a**：`supabase/tests/t005_rls_test.sql:31` 的 `columns_are` 加四欄（19→23）；`tooling/t025a-static.test.ts:94-98`（TC-45）的 `toHaveLength(19)` 與標題改 23（列出四欄名）；check ①②④⑤、租約互斥、凍結用過期憑證回 0 列、有 `noon_fallback_reason` 時必已凍結的 pgTAP。**T-061b**：因 check ③ 會壞的資料補 `noon_prepared_at`：`t005_rls_test.sql:25`（`ready` 的種子列）、`:103`（`update … status = 'ready'`）；`t025a_daily_plan_claim_test.sql:46`（`update … status = 'ready'`）。**`:68` 不必改**：`:46` 已把同一列改成 `ready`，T-061b 改 `:46` 時會寫上 `noon_prepared_at`，`:68` 測的就是那一列，check ③ 不會擋。建議 T-061b 把 `:68` 的 `throws_ok` 目前為 `null` 的訊息參數改成約束名 `daily_plan_failure_status_check`（訊息現在是 null，分不出是哪個 check 觸發的）。`t056_daily_plan_meta_test.sql:16`、`:20`（`ready` 插入）；另加 check ③ 本身的 pgTAP。
+
+- **一把租約，三個動作**（所有路徑共用；每一步都是單一條件式 SQL，資料庫保證只有一方成功，與 §4.13.2 同一做法，不用 advisory lock）。**時間值的處理與現行 `claimedAt`／`staleBefore` 相同**（`plan-store.ts` 的 `insertPending`、`reclaim`、`complete`；`prepare.ts` 用 `deps.now()` 算出兩個 ISO 字串）：呼叫端算 `noonClaimedAt = new Date(nowMs).toISOString()` 與 `staleBefore = new Date(nowMs − 180 000).toISOString()` 傳進 SQL，不用資料庫 `now()`（PostgREST 的 `.update()` 也寫不出 `now()`）。
+  - **搶租約**：`update daily_plan set noon_claimed_at = :noonClaimedAt where user_id = … and plan_date = … and noon_prepared_at is null and (noon_claimed_at is null or noon_claimed_at < :staleBefore) returning noon_claimed_at`（PostgREST：`.is('noon_prepared_at', null).or('noon_claimed_at.is.null,noon_claimed_at.lt.<staleBefore>').select('noon_claimed_at')`）。有回傳列＝搶到；0 列＝名單已凍結、或別人正持有未過期的租約。**租約憑證＝這個 `RETURNING` 回來的 `noon_claimed_at` 字串本身。**
+  - **凍結**：`update daily_plan set card_ids = …, noon_items = …, seed_remaining = …, noon_prepared_at = :preparedAt, noon_failure = null, noon_fallback_reason = :reason, noon_claimed_at = null where user_id = … and plan_date = … and noon_prepared_at is null and noon_claimed_at = :憑證 returning *`（`:reason` 為 enum 或 null，與名單在同一次條件式 update 寫入，凍結後不再改）。**比較用的 `:憑證` 必須是上一步 `RETURNING` 回來的那個字串，原樣傳回**，不經 `new Date()`、`Date.parse`、`toISOString()` 轉換（轉換可能改掉格式或精度，`eq` 就對不上；與 `plan-store.ts` 現在 `complete()`、`fail()` 對 `claimed_at` 的用法一致）。`Date.parse` 只可用來比較大小（判斷過期），不得把結果寫回或當憑證。0 列＝租約已被別人接手：重讀該列，已凍結就用它凍結的名單，沒凍結就當作「別人還在算」（見下各路徑）；**自己的計算結果丟掉，不覆蓋**。`:preparedAt` 是呼叫端的 `deps.now().toISOString()`。
+  - **失敗**：算的人失敗時 `update … set noon_failure = <PlanFailure>, noon_claimed_at = null where … and noon_prepared_at is null and noon_claimed_at = <憑證>`（憑證同上，原樣）。立刻放租約，讓使用者重試不必等 180 秒。沒持有租約的人失敗不寫 `noon_failure`。
+  - **種子轉卡只在持有租約時做**，且在凍結之前（T-025b v1.4 才有；凍結寫入失敗時，已轉成的卡留著，因為 `card.seed_chunk_id` 有 unique 約束 `card_seed_chunk_id_key`，T-004；下次算的人用 `insert … on conflict (seed_chunk_id) do nothing` 之後以 `seed_chunk_id` 讀回該卡，不會重複轉）。凍結後不再轉。
+
+- **三條會計算名單的路徑**（都呼叫同一個 `prepareNoon`，`supabase/functions/_shared/plan/prepare-noon.ts`；路徑以外不得計算）：
+  1. **`POST /noon/today` 且 `retry: true`**（使用者按「重試」）。
+  2. **計畫備料要寫 `ready`**（`daily-prep` 或 `POST /plan/today` 的選卡那一步）：先讀該列；`noon_prepared_at` 已有值→**直接用凍結的名單**，不重選、不轉種子；沒有→搶租約，搶到就算並**立刻凍結**（凍結與 `ready` 分成兩次 update，凍結先、單調：之後計畫即使失敗，名單仍保持凍結）。`ready` 的「完成」update 不再寫 `card_ids`／`noon_items`／`seed_remaining`，只多條件 `and noon_prepared_at is not null`（0 列＝被接手，丟掉，§4.13.2）。
+     - **租約被別人持有且未過期**（例如使用者剛好在另一台按了「重試」）：**不等**，計畫寫成 `failed`，`failure.step = 'noon'`、`error.kind = 'plan_not_ready'`、`retryable = true`；下一次 `POST /plan/today` 會看到名單已凍結直接用。
+     - **算中午這段自己失敗**：整份計畫失敗（維持 T-025b TC-31 的語意，不降成「沒有中午的 ready」）；`failure.step` 與錯誤種類見下表；同時照上面「失敗」寫 `noon_failure` 並放租約。
+  3. **`daily-prep` 在新聞／改寫失敗、準備寫 `failed` 之前**：一律**先跑 `prepareNoon`**，再寫計畫 `failed`（AC-08 的零等待不放寬）。這裡是盡力而為：搶不到租約或自己失敗，**都不改變計畫的 `failure`**（那是新聞／改寫的原因），只在自己持有租約時寫 `noon_failure`。
+  - **`POST /plan/today` 現場備料而失敗時不跑 `prepareNoon`**（只有 05:00 的 `daily-prep` 會）。這是為了守住「開啟中午頁不自動重算」：中午頁會先呼叫 `/plan/today`，它若在失敗路徑上順手算名單，就等於開頁就重算。計畫備料**成功**時才算名單（路徑 2），那是計畫本來就要完成的步驟，不是「為了中午頁」另算。
+  - `claimPlan` 的 reclaim、`ready` 之後都不改名單，行為見 §4.14.5。
+
+- **`prepareNoon` 的內容**（括號標明哪一張單做）：
+  1. **組候選**（呼叫端做，domain 仍只篩選、排序、取數量，§4.4）：到期舊卡＋新卡（T-061a）；加上尚未轉成字卡的種子（T-025b v1.4；T-061a 階段 `seeds` 傳空陣列）。新卡池**排除**「`source_type = 'news'` 且 `created_at` 的台北日期＝`plan_date`」的卡（`card` 表沒有 `article_id`，用收錄日判斷；到期舊卡、手動新增與晚上升級的新卡不排除）。`plan_date` 用 `toTaipeiPlanDate(now)`（`packages/domain/src/taipei-date.ts`）。
+  2. **選卡與順延補位**：`selectDailyCards` → `buildNoonItem`／`selectNoonMode` → 順延與補位（§4.14.5）（T-061a，無 LLM、無 enrich）；T-025b v1.4 在中間加 §4.17 enrich 與 §4.14.3 中午素材 LLM。題幹順序照 AC-08：簡單句 → 克漏字句 → 中文意思；沒有例句也沒有中文意思的卡當天不排入，名額依 AC-07 補。
+  3. **沒有 LLM 時仍要能完成**（T-025b v1.4 起才有 LLM 這件事；T-061a 階段永遠是這條路）：`paid_not_allowed`、`resolve` 失敗、LLM 整批失敗都**不是**中午失敗，走 §4.14.5「不呼叫 LLM」的路徑（`buildNoonItem(card, undefined, planDate)`）。**讀設定或取用量失敗時也是這樣**：`daily-prep` 寫 `failed` 之前的 `prepareNoon` 與重試路徑都照常執行 `prepareNoon`，走「沒有 LLM」路徑——沒有 LLM 呼叫，就沒有花付費額度的風險，所以不因此回 `failed`、也不記 `step = 'internal'`。（計畫備料自己要寫 `ready` 時，讀設定失敗仍照 T-055 在更早一步就把計畫寫成 `failed`（`step = 'internal'`），不受這條影響。）
+  4. 凍結寫入（上面「凍結」）。少於 25 張時畫面註明「今天只有 N 張」；0 張套 AC-26。
+  - **凍結是單向的（PM 已接受，經幕僚長轉達）**：凍結之後任何路徑都只讀，不重選（總則第 1 條）；使用者按「重試」若已凍結也只回那份名單（判斷順序第 2 列），且不放「重試」按鈕。因此，05:00 若碰到暫時的 LLM 或讀設定失敗而走「沒有 LLM」路徑並凍結，當天中午就一直是沒有 LLM 的版本。AC-08 允許降級。v1.23：這種簡化版必須帶原因（`noon_fallback_reason`），畫面顯示一句說明（見下）。
+
+- **`noonFallbackReason`（v1.23；PM 條件 1：簡化版必須說明為什麼）**：`noon_failure` 在凍結時清成 null，不能拿來當「為什麼走了沒有 LLM」；所以另存一欄，並在兩條讀取路徑上都回給前端。
+```ts
+// contracts plan.ts（v1.23 新增）
+export const NOON_FALLBACK_REASONS = [
+  'settings_read_failed',
+  'usage_read_failed',
+  'no_consent',
+  'monthly_cap_reached',
+  'resolve_failed',
+  'llm_batch_failed',
+] as const;
+export const NoonFallbackReasonSchema = z.enum(NOON_FALLBACK_REASONS);   // 寫入與 DB check ④只用這些值；伺服器輸出不得寫其他字串
+export type NoonFallbackReason = (typeof NOON_FALLBACK_REASONS)[number];
+
+/** 回應 parse（前端與任何讀 API 的人）。缺鍵或明確的 null 都當 null；已知值原樣；未知字串（含空字串）收成 'unknown'，不讓整個 DailyPlan／NoonToday 失敗。'unknown' 只存在於 parse 結果，伺服器不得寫入、不得輸出、也不在 DB check 裡。精神同 §5.4.5 對未知 finishReason 的收容（不是讓 schema 嚴格失敗）；回應物件本身仍是 z.object（strip），與 §5.4 第 5 點一致。用 `z.string()` 而非 `.min(1)`，避免空字串讓整個計畫／中午回應 parse 失敗。 */
+export const NoonFallbackReasonFieldSchema = z.preprocess(
+  (v) => (v === undefined ? null : v),
+  z.union([
+    z.null(),
+    NoonFallbackReasonSchema,
+    z.string().transform(() => 'unknown' as const),
+  ]),
+);
+export type NoonFallbackReasonParsed = NoonFallbackReason | 'unknown' | null;   // 等於 z.infer<typeof NoonFallbackReasonFieldSchema>
+```
+  - **出現在哪**：`NoonToday.ready` 與 `DailyPlan.ready` 都帶 `noonFallbackReason`（**跨網路回應的 parse**（前端）用 `NoonFallbackReasonFieldSchema`，型別是 `NoonFallbackReasonParsed`；**伺服器組裝與輸出型別**必填，值只能是 `NoonFallbackReason | null`，與 `meta`／`fallbackReason` 同一「輸出必填、值可為 null」原則，且**不得輸出 `'unknown'`**）。計畫 `ready` 時中午頁走 `/plan/today`，計畫 `failed` 但名單已凍結時走 `/noon/today`，兩條路顯示同一句。`DailyPlan.failed`／`pending` 與 `NoonToday.failed`／`pending` **不加**這個欄（沒凍結就沒有簡化版可解釋）。
+  - **伺服器讀庫（`plan-store.ts` 的 `readReadyParts`，約第 231～256 行）**：這一欄**不**走 `NoonFallbackReasonFieldSchema`（否則庫裡的非法值會被收成 `'unknown'` 再輸出）。先用 `NoonFallbackReasonSchema.nullable()` 解析 `daily_plan.noon_fallback_reason`（缺列或 SQL null 當 `null`），通過後才組進 `DailyPlan`；值不在 enum 內（含空字串、未知字串）回 `db_failed`（與現有 `shapeError('select daily_plan')` 相同）。`readPlan` 把該欄映射到 `DailyPlan.ready.noonFallbackReason`。凍結函式的參數型別是 `NoonFallbackReason | null`（T-061a 一律傳 `null`；T-025b v1.4 起才傳下面的優先順序值）。
+  - **誰寫、寫什麼**：**T-061a** 凍結時一律寫 `null`。該階段沒有 settings／resolve／LLM，寫一個「尚未接線」的值會讓每個使用者每天看到「簡化版」句，但那時簡化版就是唯一版本，不該當降級顯示（Designer 也寫：原因為空或還沒有欄時不顯示這句）。**T-025b v1.4** 起才依下面的優先順序填值；不另開 migration、不加端點。
+  - **優先順序**（管線由前到後，每一步短路，**先發生的贏**；與 `prepareNoon` 實際呼叫順序相同）：
+    | 優先（先） | 值 | 何時寫入 | 與既有錯誤型別的對齊 |
+    |---|---|---|---|
+    | 1 | `settings_read_failed` | 讀 `profile.settings` 失敗 | 內部是 `db_failed`／`internal`，不用這兩個 kind 當值（畫面會變成「伺服器暫時存不了資料」，和「題目是簡化版」對不上） |
+    | 2 | `usage_read_failed` | 取當月付費用量（`sumPaidUsageThisMonthNtd`）失敗 | 同上 |
+    | 3 | `no_consent` | `resolve('llm', …)` 回 `paid_not_allowed` 且 `reason = 'no_consent'` | 沿用 `ProviderError` 的 `reason`，不另造名稱、也不把整個 kind `paid_not_allowed` 當值（那還要再拆 reason 才能對上兩句文案） |
+    | 4 | `monthly_cap_reached` | 同上且 `reason = 'monthly_cap_reached'` | 同上 |
+    | 5 | `resolve_failed` | `resolve('llm', …)` 回其他錯誤（`not_configured`、`unavailable`、`auth` 等） | 不把每個 `ProviderErrorKind` 都做成獨立值：產品只有一句「今天沒有可用的語言模型」，再拆沒有對應文案 |
+    | 6 | `llm_batch_failed` | §4.14.3 的**中午素材**請求失敗，**且**入選卡裡至少有一張本來會送進該請求（見下「不算降級」與 §4.14.5「LLM 整批失敗」） | 各種供應商 kind（`timeout`、`unavailable`、`invalid_response`…）收成這一個值，同一句「今天題目的語言模型沒有回應」 |
+  - **1～5 的來源與分類（T-025b v1.4）**：`PlanDeps.llm` 今天是 `Result<RewriteDeps, AppError>`（`prepare.ts`）；`api/plan.ts` 的 `resolveProviders` 與 `daily-prep/prepare-user.ts` 把讀設定、取用量、`resolve` 的失敗併成同一個 `AppError`（前兩步多半是 `db_failed`），**單看 kind 分不出** `settings_read_failed` 與 `usage_read_failed`。v1.23 起 Err 改帶階段：
+```ts
+export type PlanLlmStage = 'settings' | 'usage' | 'resolve';
+export type PlanLlmFailure = { readonly error: AppError; readonly stage: PlanLlmStage };
+// PlanDeps.llm：Result<RewriteDeps, PlanLlmFailure>
+// 寫計畫 failed 時仍只用 failure.error（T-055 的 kind／step 不變）；stage 只供中午降級分類
+export function toPlanLlmFailure(stage: PlanLlmStage, error: AppError): PlanLlmFailure;
+export function noonFallbackFromLlmFailure(failure: PlanLlmFailure):
+  Exclude<NoonFallbackReason, 'llm_batch_failed'>;   // 依上表 1～5：settings→settings_read_failed，usage→usage_read_failed，resolve 再看 paid_not_allowed.reason，其餘 resolve_failed
+```
+    組裝 `PlanDeps.llm` 的兩條路徑（`POST /plan/today` 的 `resolveProviders`、`daily-prep` 的 `makePrepareUser`）以及中午重試路徑，都必須呼叫這兩個函式，**不得各自判斷**。函式放在 `prepare.ts`（或它旁邊、兩條入口都 import 的模組）。本項由 **T-025b v1.4** 做，動到 `prepare.ts`、`api/plan.ts`、`daily-prep/prepare-user.ts`、`daily-prep/index.ts`。`llm_batch_failed` 不在這個函式裡，由 `prepareNoon` 在跑完素材請求後依下一點決定。
+  - **不算降級（維持 `null`，不顯示那句）**：
+    1. LLM 路徑成功，或根本不必呼叫 LLM（題幹素材已齊）。
+    2. **只 enrich 失敗**（§4.14.5「LLM 整批失敗」）：第 3 步只順延「（enrich 之後）仍然沒有例句和中文意思」的卡，其他照常組題幹。不寫 `llm_batch_failed`。
+    3. **中午素材請求失敗，但入選卡沒有任何一張需要它**（沒有卡會被送進 §4.14.3 那一批：例如 enrich 之後仍全部缺例句與中文意思、都要順延；又例如卡只有中文意思、沒有例句——§4.14.3 規定沒有例句的卡不送，這種情況也維持 `null`）。請求失敗不影響已產出的名單內容，維持 `null`。
+    4. **部分失敗**：只有部分題目的素材成功、其餘失敗；單題已依 AC-08 自己退回模式 A／自行回想。整頁寫「今天題目是簡化版」會讓已有完整題的卡片被說成簡化版，所以不設值。若日後要標示「部分簡化」，再加新 enum 值，不挪用 `llm_batch_failed`。
+    - 因此 `llm_batch_failed` 的規則是：**§4.14.3 的中午素材請求失敗，且入選卡（`sel1`，enrich 之後）裡至少有一張已有例句**（§4.14.3：只有有例句的卡才會被送進該請求）。
+  - **畫面**（文案由 PM／Designer 定；下面只規定資料怎麼對）：`noonFallbackReason` 不是 null 時，在首頁中午焦點與複習頁題目上方顯示一句，模板為「今天題目是簡化版：{原因}」。`null`、缺鍵不顯示。parse 得到 `'unknown'` 時用一句通用說明，不開新的寫入值。不寫「改用免費」，不暗示今天還能升級成完整題。已凍結就不放「重試」。
+
+- **`POST /noon/today` 契約**（跨網路，最外層 camelCase；JWT 與其他 API 相同，§5.1；掛在既有 `api` 函式的路由表，與 `/plan/today` 同處，§5.1.1）：
+```ts
+// contracts plan.ts（新增）
+export const NoonTodayRequestSchema = z.strictObject({ retry: z.boolean().default(false) });   // 請求本體可用 strict（§5.4）；空物件 {} 等於 retry: false
+export const NoonTodaySchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending'), planDate: PlanDateSchema }),
+  z.object({
+    status: z.literal('ready'), planDate: PlanDateSchema,
+    cardIds: z.array(CardIdSchema).max(25),
+    noonItems: NoonItemsSchema,
+    seedRemaining: z.number().int().min(0).nullable(),
+    noonFallbackReason: NoonFallbackReasonFieldSchema,   // v1.23；parse 見上；伺服器輸出必填，值可為 null
+  }),
+  z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanFailureSchema }),
+]);   // 回應用 z.object（strip），不用 strict
+```
+  - **兩種用法，同一條路由，用 `retry` 分**：**檢查**（`retry` 省略或 `false`）只讀、**絕不**搶租約、轉種子或呼叫 LLM，不需要 settings／resolve／用量；**重試**（`retry: true`，只有使用者按「重試」才送）才會算。前端的輪詢一律送 `retry: false`。
+  - **判斷順序**（伺服器讀 `daily_plan` 今天那一列，`planDate = toTaipeiPlanDate(now)`；「過期」一律用 Edge Function 的 `deps.now()` 和 `Date.parse` 比較，與 `claimPlan` 第 3 步同一判斷，差幾秒無妨，真正決定誰搶到的是上面的 SQL 條件）：
+    | # | 條件 | 檢查（`retry: false`） | 重試（`retry: true`） |
+    |---|---|---|---|
+    | 1 | 今天沒有列 | `failed`，`failure` 由伺服器合成（見第 5 列）。**不建列、不呼叫 `claimPlan`**；前端先呼叫過 `/plan/today`，正常不會到這裡 | 同左（不建列） |
+    | 2 | `noon_prepared_at` 不是 null | `ready`＋凍結的名單，**不論 `status`** | 同左（重試已無事可做，不重算） |
+    | 3 | `status = 'pending'` 且 `claimed_at` **未過期**（不早於 `now − 180 秒`，計畫備料中） | `pending` | `pending`（不與計畫備料搶） |
+    | 4 | `noon_claimed_at` 未過期（有人在算名單） | `pending` | `pending` |
+    | 5 | 其餘：`failed`、沒凍結、沒人在算；**或 `status = 'pending'` 但 `claimed_at` 已過期**（備料者已死，一定結束了） | `failed`，`failure` ＝ `noon_failure`；若為 null（05:00 沒跑到、算到一半程序死掉、租約過期）由**伺服器合成** `{ step: 'noon', error: { kind: 'plan_not_ready', message, retryable: true }, timeout_sec: null, failed_at: <now> }` | 搶租約→`prepareNoon`→凍結→`ready`；失敗→寫 `noon_failure`、放租約→`failed`（**新**的原因）；搶租約 0 列→重讀一次：已凍結回 `ready`，否則 `pending` |
+  - 三種都是 HTTP 200。`failed` 的 `failure` 一律是「中午這段為什麼沒備好」，**不是**計畫上新聞／改寫的 `failure`（那個仍由 `/plan/today` 的 `failed` 回）。
+  - `plan_not_ready` 在此只出現在 `failure.error`（HTTP 200 的本體裡），**不**當成 HTTP 錯誤回；§11.2 說「`plan_not_ready` 保留給其他端點」的規則，這裡新增這個例外。
+  - 卡片內容仍由前端用既有的 `listCards(cardIds)` 讀（RLS 限本人）。本端點不回卡片列、不改 `POST /reviews`、不改 `POST /checkins`。
+  - **依賴組成**：**T-061a 階段**：`POST /noon/today`（檢查與重試）與 `prepareNoon` 只需要使用者 client 的 `daily_plan`／`card` 讀寫函式與時鐘，沒有 settings、resolve、用量、`recordCall`（沒有 LLM 呼叫）。**T-025b v1.4 起**，重試路徑與 `daily-prep` 的 `prepareNoon` 依 `/plan/today` 的組裝（§4.13.2、§4.13.4）加上：讀 `profile.settings`（§4.12.5）、`resolve('llm', …)`（成功或失敗都放進 deps；失敗只讓 `prepareNoon` 走「沒有 LLM」路徑）、取當月付費用量（`sumPaidUsageThisMonthNtd`）、`recordCall`（enrich 與中午素材每次實際送出的 LLM 請求記一筆 `provider_call`）、client type。**讀設定或取用量失敗**：不回 `failed`、不記 `step = 'internal'`，照第 3 點「沒有 LLM」路徑繼續（本節 `prepareNoon` 的第 3 點）。檢查路徑只需要使用者 client 讀那一列。
+  - **錯誤與 `failure.step` 對照**（`failure.error` 用 `toApiErrorBody` 的 `error` 形狀；HTTP 狀態碼一律由 `httpStatusOf` 決定；`PLAN_FAILURE_STEPS` 沿用，不加值，`'noon'` 本來就在 enum 裡）：
+    | 情況 | `failure.step` | `failure.error.kind` | 備註 |
+    |---|---|---|---|
+    | 讀候選卡、種子、已用種子失敗；種子轉卡失敗 | `cards` | 原本的 `db_failed`／`internal` | 計畫路徑同樣記 `cards`（TC-31） |
+    | 凍結寫入失敗（非 0 列） | `save` | 原本的 `db_failed` | 已轉的種子卡留著，下次不會重複轉 |
+| 讀設定、取用量、組 deps 失敗（T-025b v1.4 起的重試與 `daily-prep`） | —（不是失敗） | — | 走「沒有 LLM」路徑繼續（`prepareNoon` 第 3 點；沒有 LLM 呼叫就沒有花錢風險） |
+    | 計畫路徑拿不到租約（別人持有未過期） | `noon` | `plan_not_ready`（`retryable: true`） | 計畫寫 `failed`，不等 |
+    | 凍結 0 列，重讀仍沒凍結（租約被別人接手、對方還在算） | `noon` | `plan_not_ready`（`retryable: true`） | 重試路徑回 `pending`；計畫路徑寫 `failed` |
+    | 伺服器合成（列 5、`noon_failure` 為 null） | `noon` | `plan_not_ready`（`retryable: true`） | 只合成不寫入 |
+    | LLM、enrich、中午素材失敗；`paid_not_allowed`；`resolve` 失敗 | —（不是失敗） | — | 降級，§4.14.5 |
+    - 還沒讀到那一列之前的錯誤（未登入 401、請求本體不合法 400、`toTaipeiPlanDate` 失敗、讀列時資料庫錯誤）才回 HTTP 錯誤狀態碼與 `toApiErrorBody`。
+
+- **前端（既有 `NoonPage`；`planFailureMessage` 在 `error-messages.ts`，§5.9.2）**：
+  1. **進入中午頁**：先照現狀呼叫 `POST /plan/today`（§5.9.1；`pending` 的輪詢規則不變），保證今天有列。回 `ready`→用 `cardIds`／`noonItems`／`noonFallbackReason`（計畫 `ready` 必已凍結）。回 `failed`→**不**把整頁換成「今天的素材沒備好」；改呼叫 `POST /noon/today`（`retry: false`，檢查；**本端點一律要帶 JSON body**，`{}` 即可，不像 `/plan/today` 沒有 body，§5.1.1）。回 `pending` 同 §5.9.1。
+  2. **檢查的三種結果**：`ready`→走現有作答路徑，**不放「重試」**；若 `noonFallbackReason` 不是 null，在首頁中午焦點與複習頁題目上方顯示「今天題目是簡化版：{原因}」（文案由 Designer 定）。`failed`→顯示**「沒備好」卡**：原因用 `planFailureMessage(failure)` 的**同一張分支表**（`plan_not_ready` 與 `step = 'noon'` 照 §5.0.4 通用文字，不另開分支；文字由 PM／Designer 定）＋**「重試」**按鈕（這是「重試」唯一出現的地方；AC-01、AC-25 的「顯示原因」原則）。`pending`（計畫備料中，或有人正在算名單）→顯示「準備中」，按下面的規則輪詢（輪詢只是等進行中的計算，不重算；準備中也不放「重試」，超過 180 秒才落到沒備好卡）。
+  3. **按「重試」**（只有這個動作送 `retry: true`）：按鈕改為不可按並顯示「準備中」（`aria-busy`）；請求回來前**等**（伺服器最長約 150 秒，Edge Function 上限，**未驗證**實際時間；前端 170 秒沒有回應就中止並當成失敗顯示「沒備好」＋「重試」）。回 `ready`→進作答。回 `failed`→**再顯示「沒備好」卡，原因換成這次新的 `failure`**，「重試」仍可按（沒有重試次數上限）。回 `pending`（別人持有租約、或計畫備料中）→進入輪詢。
+  4. **輪詢規則**：`pending` 時每 **3 秒**送一次 `POST /noon/today`（**一律 `retry: false`**），最多到第一次進入等待後 **180 秒**（＝租約時間）；回 `ready`→進作答；回 `failed`→顯示「沒備好」＋原因＋「重試」；超過 180 秒仍 `pending`→也顯示「沒備好」＋「重試」（原因用合成的 `plan_not_ready`）。**輪詢本身永遠不會觸發重算**；重算只來自使用者的「重試」。第一次檢查就回 `pending` 也照這條輪詢（第 3、4 列：計畫備料中或有人在算；過期的已落到第 5 列，不會卡在 `pending`）。
+  5. N＜25 或 N＝0 的文案與打卡照 §4.15.4、AC-07、AC-26。
+
+- **負責的單與依賴**（TASKS.md 的狀態不由 Architect 改；以下只指名誰要做）：**T-061a → T-025b v1.4**，沒有反向依賴；前端中午單只依賴 T-061a 的契約。T-061b 的前置是 T-061a 已合併、已部署、且新版已確認在線。一張單＝一個分支＝一個 PR。
+  | 項目 | 單 | 內容 |
+  |---|---|---|
+  | 第一支 migration（四欄，含 `noon_fallback_reason` 與 check ①②④⑤）、plan-store 三個新函式與 `readPlan`／`readReadyParts` 映射該欄（讀庫用 `NoonFallbackReasonSchema.nullable()`）、凍結函式參數為 `reason: NoonFallbackReason | null`（T-061a 一律傳 `null`）、`complete()` 改動、`prepareNoon`（T-061a 階段：既有的卡、無種子、無 LLM、無 enrich、無 settings）、`preparePlan` 改成先讀凍結／搶租約／凍結、`daily-prep` 失敗前呼叫、`POST /noon/today` 路由、`NoonTodayRequestSchema`／`NoonTodaySchema`／`NoonFallbackReasonFieldSchema`（`DailyPlan.ready` 與 `NoonToday.ready` 都帶該欄）、T-061a 的測試（§上「測試歸屬」，欄位數 19→23） | **T-061a**（TechLead 新開；任務單見 PR #203，尚未派工） | 後端與 contracts；部署順序見上 |
+  | 第二支 migration（check ③）與因它而要修的 pgTAP 測試資料 | **T-061b**（前置：T-061a 已合併、已部署、且新版已確認在線） | 只動 `supabase/migrations`、`supabase/tests` |
+  | 種子轉卡（持有租約時）、enrich、中午素材 LLM、重試路徑與 `daily-prep` 的 settings／resolve／用量組裝（`prepareNoon` 第 3 點的降級規則）；`PlanDeps.llm` 的 Err 帶 `stage`；共用 `toPlanLlmFailure`／`noonFallbackFromLlmFailure`（`prepare.ts`、`api/plan.ts`、`daily-prep/prepare-user.ts`、`daily-prep/index.ts`）；依優先順序與「素材請求失敗且至少一張卡需要它」把 `noon_fallback_reason` 寫進凍結；T-025b TC-31 語意不變 | **T-025b v1.4**（只依賴 T-061a；不加 migration、不加端點；原因欄已由 T-061a 建好） | 後端 |
+  | `NoonPage` 的檢查／重試／輪詢／「沒備好」卡；已凍結時不放「重試」；`noonFallbackReason` 不是 null 時在首頁中午焦點與複習頁顯示簡化版一句；`ApiClient.noonToday(retry)` 與 mock | 前端中午單（TechLead 開；編號待定，**未驗證**） | 前端，只依賴 T-061a 的契約（T-061a 期間原因恆為 null，那句不會出現；T-025b v1.4 開始填值後同一套前端就會顯示） |
+  | 晨間頁維持現狀；本節只讓 §4.13.1 的 `DailyPlan` 規則文字與 T-058 對得上（`meta`／`fallbackReason` 不受影響） | **T-058 v1.1**（只改任務單文字，不改範圍） | 文件 |
+
+- **不改**：`DailyPlan` 的 `failed` 形狀、選卡排序、AC-07／AC-08 題型與題幹、PRD、`DEFAULT_TTS_VOICE`、模型選擇。不加中午專用資料表。AC-08 不放寬：05:00 的 `daily-prep` 一律先跑 `prepareNoon`，所以正常情況下中午名單在開頁前就已凍結；只有 05:00 那次也沒算成功時，才會看到「沒備好」＋「重試」。
 
 ### 4.15 設定與時段開始時間（S8、S9；T-020、T-047；PRD v1.5 Q-36～Q-38；ADR-017 決定 1～3）
 #### 4.15.1 `SettingsSchema`（`packages/contracts/src/settings.ts`；`profile.settings jsonb` 的完整形狀）
@@ -1258,7 +1436,7 @@ export function slotWindow(slot: Slot, start: SlotStart): { readonly fromMinute:
 #### 4.15.4 中午的步驟（PRD v1.6 Q-41、Q-42、AC-10、AC-26）
 - `SLOT_STEPS.noon` **維持 `['cards']`**：依 PRD v1.6 AC-26／Q-41，中午只有「複習今天的卡」一個步驟；手動新增字卡（AC-10）和今晚題目預覽（AC-13）**隨時可用、不限中午**，不是步驟，不寫 `slot_checkin`，不影響 AC-21 打勾與 streak。
 - AC-26 的中午「進入」＝打開複習畫面時送 `{slot: 'noon', step: 'slot', status: 'opened'}`；「完成」＝今天 `card_ids` 的卡全部答完時送 `{slot: 'noon', step: 'cards', status: 'completed'}`。
-- 今天 `card_ids` 是 **0 張**時：打開複習畫面就同時送 `opened` 和 `completed`（N＝0 亦屬「全部答完」），畫面顯示「今天只有 0 張」（與 AC-07 少於 25 張時同一句文案）。這是 PRD v1.6 Q-42／AC-26 已決定的行為（Hansheng 2026-11-27 合併 #96 時採用，v1.6 寫進 PRD），不再列待決。
+- 今天 `card_ids` 是 **0 張**時：打開複習畫面就同時送 `opened` 和 `completed`（N＝0 亦屬「全部答完」），畫面顯示「今天只有 0 張」（與 AC-07 少於 25 張時同一句文案）。這是 PRD v1.6 Q-42／AC-26 已決定的行為（Hansheng 2026-11-27 合併 #96 時採用，v1.6 寫進 PRD），不再列待決。v1.22：這裡的 `card_ids` 以 `POST /noon/today` 回的名單為準（計畫 `ready` 或計畫 `failed` 但中午已凍結，§4.14.6）；不得把「`DailyPlan.failed` 沒有 `cardIds` 欄位」當成 0 張。
 
 #### 4.15.5 `monthly_paid_cap_ntd` 的值與範圍（v1.13 訂契約，v1.14 節次由重複的 §4.15.4 改來；回覆 [D2] #103；ADR-019 決定 3；**Hansheng 2026-11-28 決定**）
 - **獨立的上限 schema**（放在 contracts `src/settings.ts`，**不改**共用的 `NtdSchema`；用量和其他金額仍是 ≥ 0 的整數元、沒有上限）：
@@ -1932,6 +2110,7 @@ export type PaidConsent = Brand<{ readonly grantedAt: string; readonly monthlyCa
 |---|---|---|---|
 | `GET /health` | — → `{ ok: true }`（`HealthResponseSchema`）；沒有或無效 JWT → 401 `unauthenticated` | ≤ 1 s | NFR-05、AC-23（基礎） |
 | `POST /plan/today` | — → `DailyPlan`（冪等；已存在就直接回傳；`pending`／`ready`／`failed` 都是 200，§11.2 v1.12；v1.20：`ready` 帶 `meta`、`fallbackReason`，§4.13.1；認領成功後付費被擋 → 200 `failed`，§4.13.4） | ≤ 2 s（已備好時） | AC-01、AC-05、AC-07、AC-13 |
+| `POST /noon/today` | `NoonTodayRequestSchema`（`{ retry?: boolean }`，**strict**，空物件＝`false`；**一律要帶 JSON body**，§5.1.1）→ `NoonToday`（冪等；§4.14.6。**`retry` 省略／`false`＝只讀檢查**：中午名單已凍結（不論計畫狀態）→ 200 `ready`＋`cardIds`／`noonItems`／`seedRemaining`／`noonFallbackReason`；計畫 `pending` 且備料租約未過期、或中午租約未結束 → 200 `pending`；其餘（含今天沒有列、過期的 `pending`）→ 200 `failed`＋`failure`（中午名單沒備好的原因，必要時由伺服器合成 `step = 'noon'`、`plan_not_ready`）。**`retry: true`＝使用者按「重試」**：搶租約、`prepareNoon`、凍結；失敗回新的 `failure`。不改 `DailyPlan.failed` 的形狀） | 檢查 ≤ 2 s；重試視 enrich／LLM（T-061a 階段沒有，T-025b v1.4 起有），最長為 Edge Function 上限 150 秒（**未驗證**） | AC-01、AC-07、AC-08、AC-25、AC-26 |
 | `POST /cards` | `{chunk, sourceSentence, sourceType, meaningZh?, exampleEn?, synonyms?}` → `Card`（**不呼叫 AI**；`exampleEn`、`synonyms` 是 v1.11 為手動生卡確認加的，§5.8.4） | ≤ 1 s p95（未驗證） | AC-03、AC-06、AC-16 |
 | `POST /cards/lookup` | `{selection, sentence}` → `{meaningZh, meta}`（反白任意詞句時才用；§5.8.2） | 見 §8 | AC-03 |
 | `POST /cards/generate` | `{input}` → 串流 NDJSON（每行一個 `CardStreamEvent`：chunk → example → synonyms → done；**不建卡**，確認後前端呼叫 `POST /cards`；§5.8.4） | 見 §8、ADR-005 | AC-10 |
@@ -1966,7 +2145,7 @@ export type Route = (req: Request, ctx: AuthContext, deps: RouteDeps) => Promise
 - **`api/**` 不讀系統時鐘**：除了 `index.ts` 的接線，一律用 `deps.now()`（台北日期用 `toTaipeiPlanDate(deps.now())`）。測試注入固定時間。
 - **body 驗證（所有收 JSON 的 route 共用）**：
   1. body 讀不到或不是 JSON → 400 `validation`，`issues: [{ path: 'body', message: … }]`。
-  2. schema `safeParse` 失敗 → 400 `validation`，每個 zod issue 對應一個 `{ path: issue.path.join('.'), message: issue.message }`。多出的欄位由 schema 去掉（例如 body 帶 `userId` 也不採用，`user_id` 一律取自 `AuthContext`）。
+  2. schema `safeParse` 失敗 → 400 `validation`，每個 zod issue 對應一個 `{ path: issue.path.join('.'), message: issue.message }`。多出的欄位由 schema 去掉（例如 body 帶 `userId` 也不採用，`user_id` 一律取自 `AuthContext`）。**例外（v1.22）**：`NoonTodayRequestSchema` 是 strict（`z.strictObject`），多出的鍵（連同 `userId`）回 400 `validation`，與 `packages/contracts/src/tts.ts` 的 `TtsRequestSchema`（`.strict()`）同一類「使用者提交的請求本體」；回應仍一律 strip。`POST /noon/today` **一律要帶 JSON body**（空物件 `{}` 即可，等於 `retry: false`），沒有 body 或不是 JSON 時依第 1 點回 400；這和沒有 body 的 `POST /plan/today` 不同。
   3. 之後才是各 route 自己的檢查（例如 `POST /checkins` 的「只能今天或昨天」，`POST /reviews` 的流程見 §4.11）。
 - **新依賴一律加在 `RouteDeps`，不改 `Route` 簽名**。本版已知的：
 | 依賴 | `RouteDeps` 欄位（名稱由第一張用到的單定） | 由誰在 `index.ts` 接線 | 第一張用到的單 |
@@ -2392,6 +2571,7 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 - **要等多久**：平常（05:00 排程已經做好）不會出現。真的要現場備料時，新聞判定＋改寫＋（T-025b 起）enrich、中午素材、TTS，估計 20～60 秒，最長是 Edge Function 的 150 秒上限（**全部未驗證**，T-025a、T-025b 要量）。
 - **輪詢改成「等到 180 秒」**（修改 §4.13.2 第 4 步）：收到 `pending` 後每 5 秒再呼叫一次，**最多等到第一次收到 `pending` 之後 180 秒**（＝租約時間，§4.13.2）；超過就顯示「沒備好」。v1.10 的「最多 6 次」（30 秒）比備料可能需要的時間短，會在還在做的時候就顯示失敗，所以改掉。
 - **「沒備好」**＝收到 `{ status: 'failed' }` 之後，前端**自動再呼叫 1 次** `POST /plan/today`（伺服器會重新認領、重做，§4.13.2 第 3 步），還是 `failed` 才顯示。這和 Designer 的「自動重試 1 次後」一致，也就是 §6 第 5 點的「開 App 時重試一次」。重試時伺服器重新讀設定、重新算用量（§4.13.4）：原因是 `paid_not_allowed` 而使用者之後完成了同意或調高上限，重試就會成功；沒變就得到同一個原因。
+- **中午頁的「沒備好」與「準備中」（v1.22；§4.14.6）**：與上面的計畫「沒備好」分開。`/plan/today` 回 `failed` 時中午頁改問 `POST /noon/today`：名單已凍結就直接複習、**不放「重試」**（若 `noonFallbackReason` 不是 null，加一句「今天題目是簡化版：{原因}」）；沒凍結就顯示「沒備好」卡＋原因＋「重試」（「重試」只出現在這張卡），只有按「重試」才重算；`pending`（計畫備料中、或有人在算名單）時每 3 秒檢查一次（不重算），最多 180 秒。過期的 `pending` 與今天沒有列都落到「沒備好」，不會卡在等待。
 - **「改用舊文章」**：`ready` 且 `isFallbackArticle = true`（AC-01）；不是錯誤狀態。v1.20：若 `fallbackReason` 不是 null（供應商錯誤才退回舊文章），畫面多一行原因（§5.9.2）。
 
 #### 5.9.2 `daily_plan` 失敗的原因（S5；`prep.md` 不確定 2）
@@ -2400,7 +2580,7 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 // contracts plan.ts
 export const PLAN_FAILURE_STEPS = ['news', 'rewrite', 'cards', 'noon', 'tts', 'save', 'internal'] as const;
 export const PlanFailureSchema = z.object({
-  step: z.enum(PLAN_FAILURE_STEPS),             // 在哪一步失敗（實際上會讓計畫失敗的只有 news、rewrite、cards、save、internal；noon、tts 失敗只降級，列出來是為了將來不用改 enum）
+  step: z.enum(PLAN_FAILURE_STEPS),             // 在哪一步失敗（實際上會讓計畫失敗的是 news、rewrite、cards、save、internal；v1.22 起 `noon` 也會：計畫備料拿不到中午租約，或 `POST /noon/today` 合成／記錄「中午名單沒備好」時用（§4.14.6）；`tts` 失敗只降級）
   error: ApiErrorBodySchema.shape.error,        // kind、provider、capability、retryAfterSec
   timeout_sec: z.number().int().positive().nullable(),   // kind = 'timeout' 時填這次呼叫的 timeoutMs ÷ 1000，否則 null
   failed_at: z.iso.datetime({ offset: true }),
@@ -2417,6 +2597,7 @@ z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanF
   | `error.kind = 'paid_not_allowed'`（v1.20） | `error.reason`（`no_consent`／`monthly_cap_reached`）、`error.provider` | 照 §5.0.4 那一列的範本（「付費供應商要先在設定頁同意並設定每月上限。」／「本月付費上限 NT${上限} 已用完。」）＋「到設定」；不寫成「改用免費」 |
   | 其他供應商錯誤（`quota_exhausted`、`rate_limited`、`unavailable`、`not_configured` …） | `error.kind`、`error.provider`、`error.retryAfterSec` | 照 §5.0.4 那一列的範本 |
   | `db_failed`、`internal` 等 | `error.kind` | §5.0.4 的通用文字 |
+  | `step = 'noon'`、`error.kind = 'plan_not_ready'`（v1.22；中午名單沒備好） | — | 沿用 §5.0.4 `plan_not_ready` 那一列（「今天的素材沒備好。」）；不另開分支。若 Designer 要中午專用句子，那是文字變更，由 PM／Designer 在 `noon.md` 定 |
   - 例句裡的「60 秒」來自 `timeout_sec`，不寫死在文字裡。
 - `news_unavailable` 只會在「三類都沒有新文章，也沒有舊文章可以退回」時出現（§11.2）；改寫失敗時會先退回舊文章（ADR-013 決定 6），退回也失敗才記 `step = 'rewrite'`。**例外（v1.20；ADR-013 修訂 1）**：`paid_not_allowed` 不退回舊文章，直接記 `step = 'rewrite'`（§4.13.4）。讀設定、解析或取用量失敗記 `step = 'internal'`。
 - **改用舊文章的原因（v1.20；PM 裁定 1；AC-25）**：`DailyPlan`（ready）的 `fallbackReason` 不是 null 時（§4.13.1），頁面在既有的「改用舊文章」註記旁多一行：「今天的文章是舊的，因為……」，「因為」之後用同一張分支表（上表）以 `fallbackReason` 產生。`fallbackReason` 是 null 但 `isFallbackArticle` 是 true（三類都沒有新文章）時，只有 AC-01 原本的註記。一行的位置與文字由 PM／Designer 在設計審查時決定，本節只規定資料來源。
@@ -2454,7 +2635,7 @@ z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanF
   - Kore／Puck 的性別依 Google Cloud Gemini-TTS 官方語音表；Ava／Andrew 與設定頁已採用的標示一致。識別值本身仍未驗證（A-004）。本表只定畫面顯示，不改模型選擇。
 - **「付費」標籤看供應商，不看模型**：`PROVIDER_TIERS[provider] === 'paid'`（`registry.ts`，T-020 後搬到 contracts）。`gemini-3.8-flash` 本身不是付費模型，用免費的 `gemini` 呼叫它就是免費（每天 20 次，§10）；用 `gemini-paid` 才算付費。所以 Designer 寫的「付費模型」在畫面上要寫成「{供應商名稱}・{模型名稱}」，付費標籤跟著供應商。
 - 結果頁的 `meta`（§5.1「所有 AI 結果回應都帶 `meta`」）帶的是 ID，前端用這張表轉成名稱（AC-24）。
-- **晨間計畫的名稱（v1.20）**：`DailyPlan`（ready）的 `meta`（`llmProvider`、`llmModel`、`ttsProvider`、`ttsVoice`，§4.13.1）也用上面的表轉成名稱，語音用 `Record<VoiceId, string>`。**每個欄位是 null 就不顯示那一項**（沒有送出請求；其中「TTS 全部來自快取命中時 TTS 名稱為 null」**待 PM 確認**，確認前前端只能依賴「沒送出 `synthesize` 請求則為 null」），`meta` 整個是 null（v1.20 之前備好的計畫）也不顯示；前端不得用目前的設定或預設值補。顯示的位置與文字由 Designer 審查時決定。
+- **晨間計畫的名稱（v1.20）**：`DailyPlan`（ready）的 `meta`（`llmProvider`、`llmModel`、`ttsProvider`、`ttsVoice`，§4.13.1）也用上面的表轉成名稱，語音用 `Record<VoiceId, string>`。**每個欄位是 null 就不顯示那一項**（沒有送出該能力的請求；TTS 全部來自快取命中時兩個 TTS 欄位為 null，已由 PM 確認，#158）。混合快取時只顯示本次實際送出的那一組（§4.13.4）。`meta` 整個是 null（v1.20 之前備好的計畫）也不顯示；前端不得用目前的設定或預設值補。顯示的位置與文字由 Designer 審查時決定。
 
 ## 6. 錯誤處理
 1. **不丟例外跨模組**：`domain`、`providers`、`db`、`news` 一律回 `Result<T, AppError>`，正式程式不寫 `throw`（§3.2 第 4 點，lint 執行）；`fetch`、`supabase-js`、`JSON.parse` 丟出的例外在模組內 `catch` 轉成 `err`，zod 用 `safeParse`；窮舉檢查用 `const unreachable: never = x; return unreachable;`。HTTP handler 是唯一把錯誤轉成回應的地方（handler 最外層可以 `try/catch` 兜底，轉成 500 回應）。測試程式不受此限（ADR-008 修訂 1）。
@@ -2878,7 +3059,7 @@ RSS 都在 2026-11-22 18:5x（台北時間）實測回 200；robots.txt 以 Pyth
   - `POST /plan/today` 回 **200**＋`{ status: 'failed', planDate, failure }`（`DailyPlanSchema`）。`pending`、`ready`、`failed` 三種都是 200；只有還沒拿到計畫列之前的錯誤（未登入 401、認領時資料庫錯誤 500 `db_failed`）才回錯誤狀態碼。
   - `news_unavailable` 出現在 `failure.error` 裡，是「回應內容的一部分」，不是 HTTP 錯誤，所以和「`news_unavailable` 不直接回給前端」的原意不衝突；前端照 §5.9.2 顯示「三類都沒有新文章，也沒有還沒讀過的舊文章。」。
   - 改寫失敗而且沒有舊文章 → `failure.step = 'rewrite'`，`error` 是改寫的那個供應商錯誤（§5.9.2）。`paid_not_allowed`（v1.20）不論有沒有舊文章都是這一種。
-  - `plan_not_ready` 保留給**其他端點**「需要今天的計畫但還沒有」的情況（例如計畫還沒 `ready` 就呼叫 `/shadow/attempts`），不再用在 `/plan/today`。
+  - `plan_not_ready` 保留給**其他端點**「需要今天的計畫但還沒有」的情況（例如計畫還沒 `ready` 就呼叫 `/shadow/attempts`），不再用在 `/plan/today`（v1.22 例外：`POST /noon/today` 的 `failure.error` 與計畫備料拿不到中午租約時的 `failure.error` 會用，見 §4.14.6；它在 HTTP 200 的本體裡，不當 HTTP 錯誤回）。
 - 頁面顯示「今天的類別：AI／軟體工程／半導體產業」；換過類別時多一行「今天的 <原類別> 沒有新文章，改用 <實際類別>」。
 - 測試（`domain`，時間由參數注入）：連續 9 天的類別序列；三種跳類別情況；三類全空時改用舊文章；`anchor_date` 之前的日期（mod 負數）也正確。
 
@@ -3071,8 +3252,8 @@ english-coach/
 | AC-04 | `features/morning`、`audio/player`、`audio/vad`、`slot_checkin` | 計次用 VAD，失敗時可手動 +1（未驗證 VAD 準確度） |
 | AC-05 | `domain/plan`（選句）、`features/shadowing`、`/tts` | 「/」斷句由備料時 LLM 產生；選句與 3＋2 規則見 §4.6 |
 | AC-06 | `features/shadowing`、`audio/wav-encoder`、`/shadow/attempts`、`providers/azure-speech`、`domain/shadowing` | 解鎖只看正確率 ≥ 80%、語速 ≥ 70% |
-| AC-07 | `domain/plan`（25 張選卡）、`seed_chunk` | 15 舊＋10 新；不足時補齊（Q-12）；排序與種子用完見 §4.4 |
-| AC-08 | `features/noon` | 不使用麥克風 |
+| AC-07 | `domain/plan`（25 張選卡）、`seed_chunk`、`POST /noon/today` | 15 舊＋10 新；不足時補齊（Q-12）；排序與種子用完見 §4.4；計畫 failed 時中午仍走同一規則（§4.14.6、v1.22） |
+| AC-08 | `features/noon`、`POST /noon/today`、`POST /plan/today` | 不使用麥克風；題幹回退順序見 §4.14；計畫 failed 時仍可複習（§4.14.6、v1.22）；沒有 LLM 的簡化版帶 `noonFallbackReason`、已凍結不放「重試」（v1.23） |
 | AC-09 | `domain/srs`、`/reviews`、`/settings`、`features/settings` | 預設 3／7／14、之後 14、忘記 1 天；全部可在設定調整（§4.2、Q-18） |
 | AC-10 | `/cards/generate`、`audio/speech-synthesis`、手動新增畫面（隨時可開，不限中午；PRD v1.6） | 3 s 出 chunk＋可播放、8 s（p95）完整（Q-14） |
 | AC-11 | `features/resume`（瀏覽器解析＋去個資）、`/resume`、`providers/gemini` | ≥ 15 題、三類各 ≥ 3 |
@@ -3090,6 +3271,7 @@ english-coach/
 | AC-23 | `api`（直接寫 Postgres） | 無本機延遲同步 |
 | AC-24 | `features/settings`、`/settings`、`providers/registry`、結果頁 `meta` | 下一次請求即生效；同一設定頁另含複習間隔（Q-18）與新聞輪替設定 |
 | AC-25 | `providers/registry`、`storage`（IndexedDB）、`/retry`、錯誤畫面 | ADR-003 |
+| AC-26 | `features/noon`、`POST /noon/today`、`POST /checkins`、`slot_checkin` | 中午一步；0 張打開即進入並完成（§4.15.4）；計畫 failed 時名單見 §4.14.6（v1.22） |
 | NFR-01 | `apps/web`（PWA、版面）、`sw` | 第 9 節 |
 | NFR-02 | 同 AC-23 | |
 | NFR-03 | `providers/registry`、`/settings` | 不需改程式即可切換 |
@@ -3156,6 +3338,8 @@ Q-14～Q-20 已於 2026-11-22 G2 由 Hansheng 決定（答案見 `docs/OPEN_QUES
 | v1.9.1 | 2026-11-26 | TechLead 寫 T-018 時的兩點：<br>• §7 登入只用 email＋密碼，刪掉「或 magic link」。理由：內建寄信每小時 2 封、沒有 SLA；Android 上信裡的連結開在 PWA 還是瀏覽器未驗證；E2E 不用收信；PRD 沒有要求<br>• §2 測試列補上前端元件測試用 `jsdom`＋Testing Library（ADR-001 修訂 1）；根目錄 `engines.node` 由 T-018 收緊到 jsdom 的要求（`^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`，幕僚長 2026-11-26 20:24 決定） |
 | v1.10 | 2026-11-27 | 產品單契約缺口第一批（TechLead 9 項＋2026-11-27 契約缺口稽核）：新增 ADR-015、ADR-016。<br>• §5.5～§5.7：Azure Speech（發音評估＋TTS，T-017）與 Groq Whisper（T-016）的請求、回應欄位、錯誤對應；不開 PoC、照官方文件實作、測試標「未驗證」；A-002 不再是 T-016 的前提，Azure 實測編為 A-004，兩者都改成之後的驗證<br>• §4.10 種子庫匯入規則（T-024）與第 1 批抽查樣本（T-050，`mulberry32` 固定種子）<br>• §4.11 `POST /reviews`：`card_review.review_date`＋unique、`record_card_review` SQL 函式（T-032）<br>• §4.12 bucket（`audio`、`tts`、`resume`）、Storage RLS、signed URL 有效期、TTS 快取鍵、secret 金鑰 client、`purge-audio`（T-046）與 `daily-prep` 排程<br>• §4.13 contracts `plan.ts`（`DailyPlan`、`shadow_items` 元素、`failure`）與備料並發（主鍵認領＋租約，T-025a）；§4.13.3 T-025 拆成 T-025a（不做預先產生 TTS、種子補位、中午素材 LLM）與 T-025b（Hansheng 2026-11-27 決定），契約在 T-025a 定好<br>• §4.14 中午題目（依 PRD v1.5（PR #90，head `4b88c04`）AC-07、AC-08、Q-39、Q-40）：題型由卡片狀態決定（`selectNoonMode`）；簡單句、干擾選項、中文情境、語塊由 `daily-prep` 一次批次 LLM 呼叫產生，逐張檢查、不合格的欄位設成 null；打散用固定種子並保證和原句不同；全部存進 `daily_plan.noon_items`，`card`／`seed_chunk` 不加欄位；卡片沒有例句或中文意思時，同一次呼叫暫時補上（不寫回卡片，永久補齊屬第二張 G2 的 T-027）；自行回想的題幹依序用簡單句 → 克漏字句 → 中文意思；兩者都沒有的卡順延到隔天，依 AC-07 補位、補位卡不再呼叫 LLM；§10 Gemini 每日呼叫數加 1<br>• §9.2 `holdUpdatePrompt`、錄音不分段寫入 IndexedDB<br>• §5.1.1 route 形狀（`RouteDeps`、`Route`、body 驗證、新依賴一律加在 `RouteDeps`；依 T-053（TechLead）、Architect 核可）<br>• §3 新增 `_shared/plan` 列；§4.3、§5.0.1、§8 AC-06、§12、§17 同步 |
 | v1.11 | 2026-11-27 | 產品契約第二批（2026-11-27 契約缺口稽核 S5、S6、S8～S10 與各單問題、D2b／PR #93 Designer 的不確定事項、TechLead 的 `VITE_` 三題、BOARD 的 §9.1.5 候選）：新增 ADR-017。<br>• §4.15：完整 `SettingsSchema`（含「不評分」`pronunciation.scoring`、預取開關 `cards.prefetch`、`llm.diagnose_model`、`tts.voice`、`ui.m2_seen`）與 patch 合併規則；`slot_start` 照 PRD v1.5 Q-36～Q-38，「不重新判定」做在 `POST /checkins` 的寫入端；`SLOT_STEPS.noon` 依 Q-41 維持 `['cards']`。<br>• §4.16：`Diagnosis` 形狀（字序號標記、Senior 逐句對照、3～5 升級語塊）；chunk 命中不用 LLM、引號與重複字的規則（PR #51 QA）；`/retry` 的條件與重做步驟；M2 里程碑存 `settings.ui.m2_seen`。<br>• §4.17：enrich 建卡時由前端呼叫、只補空欄位、不產生 TTS；舊卡由 T-025b 備料時批次補齊並寫回；`NoonItemSchema` 刪 `temp_example_en`、`temp_meaning_zh`（取代 ADR-016 決定 13 的暫時補例句）。<br>• §4.18：Azure 整個失敗時回錯誤、不自動改用 Groq；「不評分」用 STT 算正確率與語速；修正 §6 第 5 點。<br>• §5.8：lookup、enrich（單張＋批次）、手動生卡串流（逐行驗證、確認後才建卡：`CardStreamEvent.done` 拿掉 `cardId`、`POST /cards` 加 `exampleEn`／`synonyms`）、診斷、履歷出題的契約；A-001 在 T-034 合併後才開。<br>• §5.9：「準備中」與「沒備好」的條件、輪詢改成等到 180 秒；`daily_plan.failure jsonb`（`PlanFailureSchema`，`DailyPlan.failed` 改帶 `failure`）與原因分支表；沒有 `retryAfterSec` 時前端照供應商重置規則算；顯示名稱與「付費」標籤。<br>• §9.3：跟唸計次（音量數列純函式＋手動 +1，門檻未驗證）。§9.1.5：tokens 解析規則 8～10。§3.2 第 8 點：bundle 加變數名稱掃描（SRE O 單）、原始碼改三個名稱的精確白名單並擴大掃描範圍。<br>• §1、§10：chunk 命中不用 Gemini，重算 Gemini 每日次數。§5.1、§12 同步。Groq、Azure 帳號還沒開，A-002、A-004 之後再做，這次的語音相關數字仍是未驗證。 |
+| v1.23 | 2026-12-02 | 中午「沒有 LLM」降級必須帶原因（PM 接受單向凍結後的兩項條件）。依賴 #201（v1.22）已合併。<br>• §4.14.6、§4.13.1、§4、§4.10、§4.13.3、§5.1、§5.9.1：新增 `noon_fallback_reason`（text null）與 `noonFallbackReason`（`NoonToday.ready` 與 `DailyPlan.ready` 都帶；`failed`／`pending` 不加）。凍結時與名單寫在同一次 update，之後不再改；凍結仍清掉 `noon_failure`（失敗與降級分開）。<br>• enum（snake_case）：`settings_read_failed`、`usage_read_failed`、`no_consent`、`monthly_cap_reached`、`resolve_failed`、`llm_batch_failed`。優先順序依管線短路，先發生的贏。`no_consent`／`monthly_cap_reached` 沿用 `paid_not_allowed.reason`，不另造名稱。部分 LLM 失敗不算降級（維持 null）。回應 parse：缺鍵＝null；未知字串收成 `'unknown'`（只在 parse 結果，不寫入），精神同 §5.4.5；回應物件仍 strip。<br>• 「重試」按鈕只出現在名單從未產生的「沒備好」卡；已凍結（含簡化版）不放「重試」（v1.22 已蘊含，本版寫明）。簡化版顯示「今天題目是簡化版：{原因}」，文案由 Designer 定。<br>• 欄位併進 T-061a 的 `20261202184117`（check ④⑤；`daily_plan` 19→23，取代 v1.22 的 19→22，因 T-061a 尚未派工，不另開時間戳記）。T-061a 凍結一律寫 null（該階段無 LLM 可降級，不顯示那句）；T-025b v1.4 開始依優先順序填值（`PlanDeps.llm` 的 Err 帶 `stage`，兩條組裝路徑共用分類函式）。回應 parse 用 `z.string()` 把空字串收成 `'unknown'`（型別 `NoonFallbackReasonParsed`）；伺服器讀庫用嚴格 `NoonFallbackReasonSchema.nullable()`，非法值回 `db_failed`，不輸出 `'unknown'`。`llm_batch_failed` 只在 §4.14.3 素材請求失敗且至少一張入選卡需要它時寫；只 enrich 失敗維持 `null`（§4.14.5）。條件 ② 讀 `supabase functions list`（手動部署，不用 Actions）。T-061b 提前套用的恢復見 §4.14.6（先部署函式或向前 drop check ③；確切指令在 `DEPLOY_SPEC`）。負責的單：T-061a、T-061b、T-025b v1.4、前端中午單。<br>• 不改模型選擇，不改 `DEFAULT_TTS_VOICE`，不改需求範圍、不改 `DailyPlan.failed` 形狀。 |
+| v1.22 | 2026-12-02 | 計畫 meta 規則定案，以及計畫 failed 時中午複習仍可用。依賴 #196（v1.21）與 #158 的 PM 確認已合併。<br>• §4.8.5、§4.13.4、§5.9.4：拿掉「TTS 全部來自快取時名稱為 null」的「待 PM 確認」。PM 已於 #158 確認該情況兩個 TTS 欄位為 null。**混合快取**（有的句命中、有的句本次合成）不改 `PlanMeta`／`provider_meta` 形狀，只存並顯示本次實際送出 `synthesize` 的那一組（同一次備料一份 resolve 快照）；不得用設定、預設值或快取裡的舊名稱補。<br>• §4.13.1：`meta`／`fallbackReason` 的 `.nullable().default(null)` 只約束 parse 輸入（舊回應缺鍵視為 null）；伺服器組裝與輸出型別兩鍵仍必填。`PlanMetaSchema` 必須是 `z.object`（strip），不可用 `z.strictObject`；`.strict()` 只用在請求本體。T-056 的 TC-5 若仍要求多餘鍵失敗，應改成丟掉多餘鍵（main 已符合：T-056-fix2 已移到 TC-9／TC-10，不需改測試）。<br>• §4.13.1：`citedExperience === null` 無法區分題庫題與已退休的履歷題；不加 `origin`／`source`／`retired` 旗標（PM 確認）。<br>• §4.14.6（新增）、§4.13.2、§4.13.3、§4.14.5、§4.15.4、§4、§4.10、§5.1、§5.1.1、§5.9.1、§5.9.2、§11.2：計畫 `failed` 時中午仍可複習（PM 2026-12-02 裁定；TechLead 三輪審查已併入）。不改 `DailyPlan.failed` 形狀。新冪等端點 `POST /noon/today`，請求 `{ retry?: boolean }`（**strict**，§5.1.1 的 strip 規則例外；一律要帶 JSON body）：**`retry` 省略＝只讀檢查**（已凍結→`ready`，不論計畫狀態；備料租約未過期的 `pending` 或有人在算→`pending`；今天沒有列、過期的 `pending`、其餘→`failed`＋原因，必要時伺服器合成 `step = 'noon'`、`plan_not_ready`），**`retry: true`＝使用者按「重試」才重算**。開啟中午頁**不自動重算**；沒凍結時顯示「沒備好」卡＋原因＋「重試」（AC-01、AC-25）。`daily_plan` 加 `noon_prepared_at`（凍結）、`noon_claimed_at`（租約 180 秒）、`noon_failure`（最近失敗原因），欄位數 19→22。**兩支 migration**：`20261202184117`（三欄、check ①②、補資料）與 `20261202192634`（check ③ `ready` 蘊含已凍結，`not valid` → 補資料 → `validate`）；部署順序 ①`db push` T-061a 的第一支 → ②`functions deploy` → ③確認新版在線（可觀測條件：出現 `status = 'ready' and noon_prepared_at is not null` 的列，或 `api`／`daily-prep` 部署時間晚於 T-061a 合併；確切指令由 SRE 確認）→ ④`db push` T-061b 的第二支，所以 `complete()` 不會碰到 `23514`。若 T-061b 提前套用，舊的 `complete()` 會整天回 `23514`。一張單＝一個分支＝一個 PR；T-061b 的前置是 T-061a 已合併、已部署、且新版已確認在線。要修的 pgTAP 與 `t025a-static` 測試的行號與歸屬寫在 §4.14.6（`:68` 不必改）。**租約憑證**是 `RETURNING` 回來的 `noon_claimed_at` 字串，原樣傳回，不轉 `Date`（同 `claimedAt`）。**一把租約共用**：`/noon/today` 重試、計畫備料寫 `ready`、`daily-prep` 失敗前的 `prepareNoon` 三條路徑；`ready` 蘊含已凍結；計畫路徑拿不到租約不等、寫 `failed`（`step = 'noon'`、`plan_not_ready`）；中午這段失敗仍讓整份計畫失敗（TC-31）。`daily-prep` 在新聞失敗後一律先跑 `prepareNoon`（AC-08 不放寬）；`/plan/today` 現場失敗時不跑。**兩階段，T-061a → T-025b v1.4（無反向依賴；T-025b v1.4 與前端中午單都只依賴 T-061a）**：T-061a 只做租約與凍結（既有的卡、無種子、無 LLM、無 enrich、不讀 settings）；T-025b v1.4 再加種子轉卡、enrich、中午素材 LLM、重試與 `daily-prep` 的 settings／resolve／用量組裝；讀設定或取用量失敗時仍走「沒有 LLM」路徑、不記 `step = 'internal'`。凍結是單向的：05:00 若因暫時的 LLM 或讀設定失敗走「沒有 LLM」路徑並凍結，當天中午就一直是沒有 LLM 的版本（AC-08 允許降級，但這是新行為，已通知 PM，經幕僚長轉達）。§4.13.3 的「T-025b 不改形狀、不加 migration 欄位、不改 API」與「完成寫入不變」兩處舊規則已改成與本節一致。前端：先 `/plan/today`，`failed` 才問 `/noon/today`；輪詢每 3 秒、最多 180 秒、一律不重算。負責的單：T-061a、T-061b、T-025b v1.4、前端中午單、T-058 v1.1。<br>• 不改模型選擇，不改 `DEFAULT_TTS_VOICE`，不改需求範圍。 |
 | v1.21 | 2026-12-02 | T-026 寫單前 TechLead 提的 Q3～Q5（資料欄位）。依賴 #158（v1.20）已合併。<br>• Q3（§4.13.1、§4 `question` 表、AC-11／AC-13）：`DailyPlan`（ready）的 `tonightQuestion` 加 `citedExperience: string \| null`，來源是 `question.cited_experience`，在 `readPlan` 讀題目時一起取（select 加 `cited_experience`、`retired`）；題目已退休（刪除或換新履歷）時回 null，不再送出引用文字（AC-12）。**不加 `daily_plan` 欄位、不需要 migration**；**契約變更**（`DailyPlanSchema`、`plan-store.ts`、含非 null `tonightQuestion` 的測試資料）。<br>• Q4（§11.3.3、AC-03）：`NewsChunk` 維持 `chunk`、`meaning_zh`、`sentence_index` 三欄，不加用法說明欄；原型 `news.html` 第 80 行的說明列在資料裡沒有對應，由 Designer 拿掉（`morning.md`）。不改契約、不改 schema。<br>• Q5（§11.2、§4 `news_article` 表、AC-01）：`news_article.read_at` 由前端在早上閱讀頁顯示文章時寫（只在 null 時寫，RLS 與 `grant update (read_at)` 已存在），不是 `ready` 時寫；寫入失敗不擋閱讀；與 `slot_checkin` 互不相依。不改契約、不改 schema、不需要 migration，由 T-026 實作。<br>• 不改需求範圍、不改模型選擇、不改 `DEFAULT_TTS_VOICE`。 |
 | v1.20 | 2026-11-29 | 夜間備料依使用者自己的供應商、模型與語音（PM 選項 B；PM 五點答覆與三項裁定；TechLead 五點）。依賴 #156（v1.19）已合併。<br>• §4.13.4（新增；過渡期 T-020-fix2 的用量接線可暫用 `DEFAULT_SETTINGS` 但不得傳字面 0；「TTS 全部來自快取時 `meta` 的 TTS 名稱為 null」待 PM 確認）：`daily-prep` 與 `POST /plan/today` 用同一份設定快照（`parseProviderPick`，六個鍵）加 `sumPaidUsageThisMonthNtd`，resolve `llm` 與 `tts`（語音是 `pick.tts.voice`）；resolve 結果（含讀設定、取用量失敗）帶進 `PlanDeps`，**認領成功才用**，已 `ready` 的計畫不看、不重備；認領成功且 `paid_not_allowed` → `failed`（`step = 'rewrite'`），HTTP 200，不退回舊文章；讀設定／取用量失敗 → `failed`（`step = 'internal'`）；TTS 被擋 → 跳過預先產生、`tts_path` null、計畫仍 `ready`、播放時 `/tts` 回 403；備料實際送出的每個 LLM／TTS 請求都寫 `provider_call`（寫入失敗只 log）；`meta` 沒送出請求就是 null、不得用設定或預設值補；供應商錯誤退回舊文章時寫 `fallback_reason`（PM 裁定 1）。<br>• §4.8.5（新增）與 §4.8 表：`daily_plan` 加 `provider_meta jsonb null`、`fallback_reason jsonb null` 與四個 check（`failed` 的列刻意不存 `provider_meta`；migration 由之後新開的單加，時間戳記照 §4.10）。<br>• §4.10：列出已保留的時間戳記（T-050 六批 `20261129010001`～`20261129010006`、T-020-fix2 `20261129120437`），新單必須更晚且不得湊整數。<br>• §4.13.1：`PlanMetaSchema`、`DailyPlan`（ready）加 `meta`、`fallbackReason`；§4.13.2：`PlanDeps.llm`／`tts` 錯誤型別放寬為 `AppError`、新增 `recordCall`、認領成功後才用 resolve 結果；§4.13.3：T-025b 的 TTS 供應商與語音來自 `pick`、加欄位的單在 T-025b 之前。<br>• §4.12.5：`PlanStore.readProviderSettings()`（只讀 `profile.settings`，帶 `user_id`，不是新例外）；讀設定／取用量失敗改為認領後寫 `failed`。§4.15.6：備料呼叫計入本月用量（沒送出的請求備料路徑不寫列）。§4.19：`daily-prep` 預先產生 TTS 用使用者的供應商與語音。<br>• §5.0.4：`paid_not_allowed` 直接回應是 403；記成計畫 `failure` 時是 200；認領後讀設定／取用量失敗寫成 `failure`（`db_failed`、`internal`）也是 200。§5.1：`/plan/today` 與 `/tts` 列、`PlanMeta` 的 `meta` 說明。§5.1.1：測試工廠「沒覆寫回錯誤」的兩個例外（T-020 的 `paidUsageThisMonthNtd`＝NT$0；T-055 的 `makeTestSettingsStore().read`＝`{ settings: {}, slotStart: {} }` 與四個條件）。<br>• §5.9.1、§5.9.2：重試重新讀設定；`paid_not_allowed` 分支；`fallbackReason` 的一行原因（位置與文字交 Designer 審查）。§5.9.2 並更正「T-025a 尚未派工」的過時說明。§5.9.4：晨間計畫名稱顯示（null 不顯示）。§11.2、§11.3.1、§11.3.5：`paid_not_allowed` 不退回舊文章、其他供應商錯誤退回時要說明原因。ADR-013 修訂 1。不改模型選擇，不改 `DEFAULT_TTS_VOICE`（仍是 Ava）。 |
 | v1.19 | 2026-11-29 | T-020 補寫與 migration 時間戳記規則（幕僚長轉交 T-020 第 1 次 run 的三題裁示，以及對齊 TASKS §1 與 `tooling/migrations-unique.test.mjs`）。依賴 #129（v1.18）已合併。<br>• §4.12.5：`daily-prep` 的本月用量是唯一的非 PlanStore 路徑，直接呼叫 `sumPaidUsageThisMonthNtd`（函式自帶 `user_id`／`tier`，不是新的跨使用者例外）；`createServiceClient` 的允許清單不含 `paid-consent.ts`（該檔自建 client，與 §4.12.1 一致）；`secret-client-scope.test.ts` 同時掃 `.secretKey`，允許清單為 `env.ts`、`auth.ts`、`service-db.ts`、`paid-consent.ts`。<br>• §4.12.1：`paid-consent.ts` 自建 secret client 呼叫 `set_paid_consent`，不經 `createServiceClient`（其 `rpc` 型別只開放兩個 purge 函式）。<br>• §5.0.4：`storage_failed.op` 只在伺服器內部的 `AppError`，不進 `ApiErrorBodySchema`、不跨網路；前端還原時固定填 `'download'`，不得依 `op` 分支。<br>• §4.10：migration 時間戳記由任務單固定，必須晚於 main 上每一個檔；自查若發現同名或更晚的檔，停下回報，由 TechLead 開只改文件的 PR 改號。不允許錯亂順序，因 `supabase db push` 預設拒絕早於遠端最新一筆的本地檔，需 `--include-all`（見官方 CLI 參考）。撞號由 `tooling/migrations-unique.test.mjs` 擋下。不改模型選擇，不改 `DEFAULT_TTS_VOICE`。 |
