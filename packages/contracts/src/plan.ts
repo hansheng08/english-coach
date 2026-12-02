@@ -80,7 +80,12 @@ export const DailyPlanSchema = z.discriminatedUnion('status', [
     noonItems: NoonItemsSchema,
     cardIds: z.array(CardIdSchema).max(25),
     tonightQuestion: z
-      .object({ id: QuestionIdSchema, text: z.string(), category: z.enum(['intro', 'behavioral', 'technical']) })
+      .object({
+        id: QuestionIdSchema,
+        text: z.string(),
+        category: z.enum(['intro', 'behavioral', 'technical']),
+        citedExperience: z.string().nullable(),
+      })
       .nullable(),
     seedRemaining: z.number().int().min(0).nullable(),
     meta: PlanMetaSchema.nullable().default(null),

@@ -181,7 +181,7 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
         };
       }
       if (call.table === 'news_source') return { data: { id: 'src', name: 'Source' }, error: null };
-      return { data: { id: '44444444-4444-4444-8444-444444444444', text: 'Tell me.', category: 'intro' }, error: null };
+      return { data: { id: '44444444-4444-4444-8444-444444444444', text: 'Tell me.', category: 'intro', cited_experience: null, retired: false }, error: null };
     };
     const { client, calls } = recording(respond);
     const stored = expectOk(await planStoreFrom(client, USER).readPlan(PLAN_DATE));
@@ -189,6 +189,100 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
     expect(stored?.plan.status === 'ready' ? stored.plan.article.sourceName : null).toBe('Source');
     expect(calls.map((c) => c.table)).toEqual(['daily_plan', 'news_article', 'news_source', 'question']);
     for (const call of calls) expect(scopedToUser(call), call.table).toBe(true);
+  });
+
+  describe('tonightQuestion.citedExperience', () => {
+    const QID = '44444444-4444-4444-8444-444444444444';
+    const readWith = async (questionRow: unknown, questionId: string | null = QID) => {
+      const respond = (call: Call): DbResponse<unknown> => {
+        if (call.table === 'daily_plan') {
+          return {
+            data: {
+              plan_date: '2026-11-28',
+              planned_category: 'ai',
+              actual_category: 'ai',
+              category_skipped: [],
+              article_id: '33333333-3333-4333-8333-333333333333',
+              is_fallback_article: false,
+              shadow_items: [],
+              noon_items: [],
+              card_ids: [],
+              tonight_question_id: questionId,
+              status: 'ready',
+              failure: null,
+              claimed_at: CLAIMED_AT,
+              seed_remaining: null,
+            },
+            error: null,
+          };
+        }
+        if (call.table === 'news_article') {
+          return { data: { id: '33333333-3333-4333-8333-333333333333', source_id: 'src', title: 'T', original_url: 'https://example.invalid/a', rewritten_text: 'x', sentences: ['x'], chunks: [] }, error: null };
+        }
+        if (call.table === 'news_source') return { data: { id: 'src', name: 'Source' }, error: null };
+        return { data: questionRow, error: null };
+      };
+      const rec = recording(respond);
+      const result = await planStoreFrom(rec.client, USER).readPlan(PLAN_DATE);
+      return { result, calls: rec.calls };
+    };
+    const qrow = (over: Record<string, unknown>): Record<string, unknown> => ({
+      id: QID,
+      text: 'Tell me.',
+      category: 'behavioral',
+      cited_experience: 'Led the Acme migration',
+      retired: false,
+      ...over,
+    });
+    const tonight = (r: Awaited<ReturnType<typeof readWith>>['result']) => {
+      const stored = expectOk(r);
+      return stored?.plan.status === 'ready' ? stored.plan.tonightQuestion : undefined;
+    };
+
+    it('(AC-T60-2) (TC-3) a resume question carries its cited experience', async () => {
+      const { result } = await readWith(qrow({}));
+      expect(tonight(result)).toEqual({ id: QID, text: 'Tell me.', category: 'behavioral', citedExperience: 'Led the Acme migration' });
+    });
+
+    it('(AC-T60-2) (TC-4) a bank question has citedExperience null', async () => {
+      const { result } = await readWith(qrow({ cited_experience: null }));
+      expect(tonight(result)?.citedExperience).toBeNull();
+    });
+
+    it('(AC-T60-3) (TC-5) a retired resume question keeps id, text, category but drops the citation', async () => {
+      const { result } = await readWith(qrow({ retired: true }));
+      const q = tonight(result);
+      expect(q).toEqual({ id: QID, text: 'Tell me.', category: 'behavioral', citedExperience: null });
+      expect(JSON.stringify(expectOk(result))).not.toContain('Acme');
+    });
+
+    it('(AC-T60-4) (TC-6) the question query selects cited_experience and retired, is own-or-shared, has no retired filter, tables in order', async () => {
+      const { calls } = await readWith(qrow({}));
+      expect(calls.map((c) => c.table)).toEqual(['daily_plan', 'news_article', 'news_source', 'question']);
+      const q = calls[3];
+      const select = q?.ops.find((o) => o.method === 'select')?.args[0];
+      expect(select).toBe('id, text, category, cited_experience, retired');
+      expect(q && has(q, 'or', OR_OWN_OR_SHARED)).toBe(true);
+      expect(q?.ops.some((o) => o.args[0] === 'retired')).toBe(false);
+    });
+
+    it('(AC-T60-4) (TC-7) a malformed question row is a shapeError, not null', async () => {
+      for (const bad of [
+        { id: QID, text: 'Tell me.', category: 'behavioral', retired: false },
+        { id: QID, text: 'Tell me.', category: 'behavioral', cited_experience: null },
+        qrow({ retired: 'false' }),
+      ]) {
+        const { result } = await readWith(bad);
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.kind).toBe('db_failed'); // shapeError 的 kind
+      }
+    });
+
+    it('(AC-T60-4) (TC-8) no tonight_question_id: question is not queried and tonightQuestion is null', async () => {
+      const { result, calls } = await readWith(qrow({}), null);
+      expect(calls.map((c) => c.table)).toEqual(['daily_plan', 'news_article', 'news_source']);
+      expect(tonight(result)).toBeNull();
+    });
   });
 
   it('(AC-T56-4) (TC-6) a ready row reads provider_meta and fallback_reason as camelCase meta and fallbackReason; null stays null', async () => {
