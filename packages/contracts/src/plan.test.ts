@@ -101,6 +101,20 @@ describe('plan contracts', () => {
     expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: { id: UUID_C, text: 'Q', category: 'intro', citedExperience: 5 } })).success).toBe(false);
   });
 
+  it('(AC-T60-6) (TC-10) (AC-T60-7) (TC-11) the default ready fixture already carries citedExperience and parses', () => {
+    const fixture = ready();
+    expect(fixture['tonightQuestion']).not.toBeNull();
+    expect(fixture['tonightQuestion']).toHaveProperty('citedExperience', null);
+    const parsed = DailyPlanSchema.safeParse(fixture);
+    expect(parsed.success).toBe(true);
+    if (parsed.success && parsed.data.status === 'ready') {
+      expect(parsed.data.tonightQuestion).not.toBeNull();
+      expect(parsed.data.tonightQuestion).toHaveProperty('citedExperience', null);
+    } else {
+      expect.fail('fixture should parse as a ready plan');
+    }
+  });
+
   it('(AC-T25-1) (TC-1) DailyPlanSchema accepts pending, ready and failed (with failure)', () => {
     expect(DailyPlanSchema.safeParse({ status: 'pending', planDate: '2026-11-28' }).success).toBe(true);
     expect(DailyPlanSchema.safeParse(ready()).success).toBe(true);
