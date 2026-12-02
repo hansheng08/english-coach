@@ -127,6 +127,7 @@ jobs:
           bash .github/scripts/pr-body-check-test.sh
           bash .github/scripts/ci-supersede-test.sh
           bash .github/scripts/ci-autorerun-test.sh
+          bash .github/scripts/ci-finished-test.sh
           bash .github/scripts/supabase-start-test.sh
           node .github/scripts/claude-permission-check.mjs .
           node .github/scripts/fail-open-lint.mjs .
@@ -389,6 +390,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Decide
+        id: decide
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_MODE: ${{ needs.ci-guard.outputs.mode }}
@@ -403,3 +405,25 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           HEAD_REF: ${{ github.head_ref }}
         run: node .github/scripts/ci-ok.mjs
+      # O-039: last step, after the step that decides ci-ok's result; nothing reads its result.
+      # It only sends one `ci-finished` event for PR runs of this repo (never push or forks).
+      - name: 'Notify Grok: ci-finished (best effort)'
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 1
+        # o004-allow: best-effort notification; a webhook failure must not turn the required ci-ok red. The script prints ::warning:: and a job-summary line; ci-workflow-check allows only this one step.
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          DECIDE_OUTCOME: ${{ steps.decide.outcome }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          WEBHOOK_URL: ${{ secrets.GROK_CHIEF_WEBHOOK_URL }}
+          WEBHOOK_KEY: ${{ secrets.GROK_CHIEF_WEBHOOK_KEY }}
+        run: bash .github/scripts/ci-finished.sh
