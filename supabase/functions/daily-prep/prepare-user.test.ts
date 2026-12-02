@@ -1,4 +1,5 @@
 import { err, NtdSchema, ok, PlanDateSchema, UserIdSchema, type Ntd } from '@english-coach/contracts';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { makeTestPlanStore } from '../_shared/db/test/fakes.ts';
 import { defaultFallback, memStore, readyPlanFrom } from '../_shared/plan/test/mem-store.ts';
@@ -182,7 +183,7 @@ describe('makePrepareUser (daily-prep usage wiring)', () => {
     expect(done.state.failed).toEqual([]);
   });
 
-  it('(AC-T20-20) (TC-29) (AC-T57-3) usage failure never reaches resolve (the claim still runs first); index.ts wiring', async () => {
+  it('(AC-T20-20) (TC-29) usage failure is returned as is, with no resolve and no storeFor; index.ts wiring', async () => {
     const seen: Ntd[] = [];
     let storeCalls = 0;
     const failure = { kind: 'db_failed' as const, message: 'usage down' };
@@ -204,5 +205,14 @@ describe('makePrepareUser (daily-prep usage wiring)', () => {
     expect(indexSource).toContain('sumPaidUsageThisMonthNtd');
     expect(indexSource).toContain('.plan');
     expect(indexSource).not.toContain('NtdSchema.parse(0)');
+  });
+
+  it('(AC-T57-6) (TC-8) the TC-29 test title is the original main text and appears exactly once', () => {
+    const selfSource = readFileSync(new URL(import.meta.url), 'utf8');
+    // 名稱拆成片段再組合，讓這條測試自己的原文不含完整名稱。
+    const title = ['(AC-T20-20) (TC-', '29) usage failure is returned as is, ', 'with no resolve and no storeFor; index.ts wiring'].join('');
+    const needle = ["it('", title, "'"].join('');
+    expect(selfSource.length).toBeGreaterThan(0);
+    expect(selfSource.split(needle).length - 1).toBe(1);
   });
 });
