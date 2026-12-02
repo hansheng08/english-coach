@@ -1,4 +1,4 @@
-import { err } from '@english-coach/contracts';
+import { err, ok } from '@english-coach/contracts';
 import { makeTestPlanStore } from '../../db/test/fakes.ts';
 import type { PlanDeps } from '../prepare.ts';
 
@@ -10,9 +10,12 @@ export function makeTestPlanDeps(overrides?: Partial<PlanDeps>): PlanDeps {
   return {
     store: makeTestPlanStore(),
     llm: err({ kind: 'not_configured', provider: 'gemini', capability: 'llm', message: 'not stubbed: llm' }),
+    tts: err({ kind: 'not_configured', provider: 'azure-speech', capability: 'tts', message: 'not stubbed: tts' }),
+    recordCall: () => Promise.resolve(ok(null)),
     fetch: () => Promise.reject(new Error('not stubbed: fetch')),
     now: () => new Date('2026-11-28T00:00:00Z'),
     log: () => undefined,
+    logLine: () => undefined,
     ...overrides,
   };
 }

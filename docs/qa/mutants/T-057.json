@@ -1,0 +1,319 @@
+{
+  "task": "T-057",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('settings')",
+      "after": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('*')",
+      "expectFail": [
+        "(AC-T57-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('settings').eq('user_id', userId).maybeSingle()",
+      "after": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('settings').maybeSingle()",
+      "expectFail": [
+        "(AC-T57-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "      return ok(settings ?? {});",
+      "after": "      return ok(settings ?? null);",
+      "expectFail": [
+        "(AC-T57-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('settings').eq('user_id', userId).maybeSingle());\n      if (!row.ok) return err(row.error);",
+      "after": "    readProviderSettings: async () => {\n      const row = await selectOne('select profile', mine('profile').select('settings').eq('user_id', userId).maybeSingle());\n      if (!row.ok) return ok({});",
+      "expectFail": [
+        "(AC-T57-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "                    llm_provider: input.meta.llmProvider,",
+      "after": "                    llm_provider: input.meta.llmModel,",
+      "expectFail": [
+        "(AC-T57-5)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "{ fallback_reason: input.fallbackReason }",
+      "after": "{ fallback_reason: null }",
+      "expectFail": [
+        "(AC-T57-5)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            ...(input.meta === undefined\n",
+      "after": "            ...(input.meta !== undefined\n",
+      "expectFail": [
+        "(AC-T57-5)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/db/test/fakes.ts",
+      "before": "    readProviderSettings: () => notStubbed('readProviderSettings'),",
+      "after": "    readProviderSettings: () => Promise.resolve(ok({})),",
+      "expectFail": [
+        "(AC-T57-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "  if (llmFailure !== null && llmFailure.error.kind === 'paid_not_allowed') return err(llmFailure);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T57-3) (TC-4)",
+        "(AC-T57-3) (AC-T57-4) QA"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    fallbackReason: llmFailure === null ? null : toPlanFailure(deps, llmFailure),",
+      "after": "    fallbackReason: null,",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "      sent ??= { provider: inner.id, model: req.model };\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "        errorKind: r.ok ? null : r.error.kind,",
+      "after": "        errorKind: null,",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "      if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "      const recorded = await deps.recordCall({",
+      "after": "      const recorded = !r.ok ? ok(null) : await deps.recordCall({",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "  const built = await build({ ...deps, llm: recording.llm }, planDate",
+      "after": "  const built = await build(deps, planDate",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)",
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    ttsProvider: null,\n    ttsVoice: null,\n  };",
+      "after": "    ttsProvider: 'azure-speech',\n    ttsVoice: null,\n  };",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    llmProvider: sentLlm?.provider ?? null,",
+      "after": "    llmProvider: sentLlm?.provider ?? 'gemini',",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "  const done = await deps.store.complete({ ...built.value, meta });",
+      "after": "  const done = await deps.store.complete(built.value);",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "        provider: inner.id,\n        model: req.model,",
+      "after": "        provider: 'groq',\n        model: req.model,",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "      const recorded = await deps.recordCall({",
+      "after": "      await deps.recordCall({ capability: 'llm', provider: inner.id, model: req.model, tier: inner.tier, errorKind: null, latencyMs: 0 });\n      const recorded = await deps.recordCall({",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/functions/_shared/plan/test/mem-store.ts",
+      "before": "    meta: input.meta ?? null,",
+      "after": "    meta: null,",
+      "expectFail": [
+        "(AC-T57-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "    const pick = read.ok ? parseProviderPick(read.value) : err(read.error);",
+      "after": "    const pick = read.ok ? parseProviderPick({}) : err(read.error);",
+      "expectFail": [
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "      tts = deps.providers.resolve('tts', pick.value, used.value);",
+      "after": "      tts = deps.providers.resolve('tts', pick.value, 0 as typeof used.value);",
+      "expectFail": [
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "      tts = deps.providers.resolve('tts', pick.value, used.value);",
+      "after": "      tts = err({ kind: 'internal', message: 'qa' });",
+      "expectFail": [
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "      const failure: AppError = !pick.ok ? pick.error : !used.ok ? used.error :",
+      "after": "      const failure: AppError = !pick.ok ? { kind: 'internal', message: 'qa' } : !used.ok ? used.error :",
+      "expectFail": [
+        "(AC-T57-3) (TC-4)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "!pick.ok ? pick.error : !used.ok ? used.error :",
+      "after": "!pick.ok ? pick.error : !used.ok ? { kind: 'unavailable', provider: 'gemini', capability: 'llm', message: 'qa' } :",
+      "expectFail": [
+        "(AC-T57-3) (TC-4)",
+        "(AC-T57-3) QA"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "        recordCall: (r) => deps.recordCall(userId, r),",
+      "after": "        recordCall: () => Promise.resolve({ ok: true as const, value: null }),",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)",
+        "(AC-T57-4) QA"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "        logLine: deps.log,",
+      "after": "        logLine: () => undefined,",
+      "expectFail": [
+        "(AC-T57-4) (TC-5)",
+        "(AC-T57-4) QA"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "    const store = deps.storeFor(userId);\n    const read = await store.readProviderSettings();",
+      "after": "    const store = deps.storeFor(userId);\n    const read = await deps.storeFor(userId).readProviderSettings();",
+      "expectFail": [
+        "(AC-T20-20) (TC-29)",
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/daily-prep/index.ts",
+      "before": "          recordCall: (userId, r) => insertProviderCall(client.plan, userId, r),",
+      "after": "          recordCall: () => Promise.resolve({ ok: true as const, value: null }),",
+      "expectFail": [
+        "(AC-T57-2) (AC-T57-4) QA"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/daily-prep/index.ts",
+      "before": "            console.log(line);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T57-2) (AC-T57-4) QA"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "    tts: deps.providers.resolve('tts', pick.value, used.value),",
+      "after": "    tts: err({ kind: 'internal', message: 'qa' }),",
+      "expectFail": [
+        "(AC-T20-6) (TC-10)",
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "    tts: deps.providers.resolve('tts', pick.value, used.value),",
+      "after": "    tts: deps.providers.resolve('tts', pick.value, 0 as typeof used.value),",
+      "expectFail": [
+        "(AC-T20-6) (TC-10)",
+        "(AC-T57-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "      recordCall: (r) => userDb.insertProviderCall(r),",
+      "after": "      recordCall: () => Promise.resolve({ ok: true as const, value: null }),",
+      "expectFail": [
+        "(AC-T57-4) QA"
+      ]
+    }
+  ]
+}

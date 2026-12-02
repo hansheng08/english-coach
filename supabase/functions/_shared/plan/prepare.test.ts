@@ -4,6 +4,7 @@ import {
   toApiErrorBody,
   UserIdSchema,
   type LlmProvider,
+  type AppError,
   type LlmRequest,
   type NewsCategory,
   type ProviderError,
@@ -11,6 +12,7 @@ import {
 } from '@english-coach/contracts';
 import { expectErr, expectOk } from '@english-coach/contracts/testing';
 import { describe, expect, it } from 'vitest';
+import type { ProviderCallRecord } from '../db/provider-call.ts';
 import { FEEDS, FIXTURE_NOW, fakeFetch, recordedWeb, type Route } from '../news/test/fixtures.ts';
 import { goodRaw } from '../news/test/rewrite-samples.ts';
 import { JUDGE_PROMPT } from '../news/rewrite.ts';
@@ -471,5 +473,97 @@ describe('runPrepare', () => {
       expect(s.state.fallbackAsked).toEqual([]);
       expect(s.web.calls).toEqual([]);
     }
+  });
+});
+
+describe('T-057 accounting, meta and fallback reason (§4.13.4)', () => {
+  const recorded = (s: ReturnType<typeof setup>, result: Result<null, AppError> = ok(null)) => {
+    const calls: ProviderCallRecord[] = [];
+    const lines: string[] = [];
+    const deps = {
+      ...s.deps,
+      recordCall: (r: ProviderCallRecord) => {
+        calls.push(r);
+        return Promise.resolve(result);
+      },
+      logLine: (line: string) => lines.push(line),
+    };
+    return { deps, calls, lines };
+  };
+
+  it('(AC-T57-4) (TC-5) every sent LLM request is one provider_call, success or failure; the judge and the failing rewrite give two rows', async () => {
+    const s = setup({ web: recordedWeb(), script: { rewrite: err(perr('rate_limited')) }, fallback: ok(defaultFallback('semiconductor')) });
+    const r = recorded(s);
+    expect(expectOk(await preparePlan(r.deps, USER, PLAN_DATE)).status).toBe('ready');
+    expect(r.calls).toHaveLength((s.llm?.judged() ?? 0) + (s.llm?.rewritten() ?? 0));
+    expect(r.calls).toHaveLength(2);
+    expect(r.calls.map((c) => c.errorKind)).toEqual([null, 'rate_limited']);
+    expect(r.calls.every((c) => c.capability === 'llm' && c.provider === 'gemini' && c.tier === 'free' && c.model === MODEL)).toBe(true);
+  });
+
+  it('(AC-T57-4) (TC-5) a failed resolve sends nothing and records nothing; a recordCall error changes neither the plan nor the model name and logs one line', async () => {
+    const none = setup({ web: recordedWeb(), script: 'none', fallback: ok(defaultFallback('semiconductor')) });
+    const noneRec = recorded(none);
+    expectOk(await preparePlan(noneRec.deps, USER, PLAN_DATE));
+    expect(noneRec.calls).toHaveLength(0);
+
+    const good = setup({ web: recordedWeb(), script: { rewrite: err(perr('rate_limited')) }, fallback: ok(defaultFallback('semiconductor')) });
+    const okRec = recorded(good);
+    const reference = expectOk(await preparePlan(okRec.deps, USER, PLAN_DATE));
+
+    const broken = setup({ web: recordedWeb(), script: { rewrite: err(perr('rate_limited')) }, fallback: ok(defaultFallback('semiconductor')) });
+    const failing = recorded(broken, err({ kind: 'db_failed', message: 'insert failed' }));
+    const plan = expectOk(await preparePlan(failing.deps, USER, PLAN_DATE));
+    expect(plan).toEqual(reference);
+    expect(failing.lines).toEqual(['plan recordCall kind=db_failed', 'plan recordCall kind=db_failed']);
+  });
+
+  it('(AC-T57-5) (TC-7) a ready plan carries the sent provider and model, TTS names stay null, and a clean run has no fallback reason', async () => {
+    const s = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
+    expectOk(await run(s));
+    const done = s.state.completed[0];
+    expect(done?.meta).toEqual({ llmProvider: 'gemini', llmModel: MODEL, ttsProvider: null, ttsVoice: null });
+    expect(done?.fallbackReason).toBeNull();
+  });
+
+  it('(AC-T57-5) (TC-7) nothing sent means null names; a provider error that falls back to the old article has a reason; no news at all has none', async () => {
+    const notSent = setup({ web: recordedWeb(), script: 'none', fallback: ok(defaultFallback('semiconductor')) });
+    expectOk(await run(notSent));
+    expect(notSent.state.completed[0]?.meta).toEqual({ llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null });
+    expect(notSent.state.completed[0]?.fallbackReason?.error.kind).toBe('not_configured');
+
+    const sentThenFailed = setup({ web: recordedWeb(), script: { rewrite: err(perr('quota_exhausted')) }, fallback: ok(defaultFallback('semiconductor')) });
+    const plan = expectOk(await run(sentThenFailed));
+    const done = sentThenFailed.state.completed[0];
+    expect(done?.isFallbackArticle).toBe(true);
+    expect(done?.meta?.llmProvider).toBe('gemini');
+    expect(done?.fallbackReason).toMatchObject({ step: 'rewrite', error: { kind: 'quota_exhausted' } });
+    expect(plan.status === 'ready' && plan.fallbackReason?.error.kind).toBe('quota_exhausted');
+    expect(plan.status === 'ready' && plan.meta?.llmModel).toBe(MODEL);
+
+    const noNews = setup({ fallback: ok(defaultFallback('semiconductor')) });
+    expectOk(await run(noNews));
+    expect(noNews.state.completed[0]?.isFallbackArticle).toBe(true);
+    expect(noNews.state.completed[0]?.fallbackReason).toBeNull();
+    expect(noNews.state.completed[0]?.meta).toEqual({ llmProvider: null, llmModel: null, ttsProvider: null, ttsVoice: null });
+  });
+
+  it('(AC-T57-5) (TC-7) a failed plan writes no provider_meta: fail() has no meta and nothing was recorded', async () => {
+    const s = setup({ web: recordedWeb() });
+    const deps = { ...s.deps, llm: err<AppError>({ kind: 'db_failed', message: 'settings' }) };
+    const r = recorded({ ...s, deps });
+    expect(expectOk(await preparePlan(r.deps, USER, PLAN_DATE)).status).toBe('failed');
+    expect(s.state.completed).toEqual([]);
+    expect(r.calls).toEqual([]);
+  });
+
+  it('(AC-T57-3) (TC-4) an existing ready plan is returned without looking at a broken llm cell', async () => {
+    const first = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
+    expectOk(await run(first));
+    const deps = { ...first.deps, llm: err<AppError>({ kind: 'db_failed', message: 'settings' }), tts: err<AppError>({ kind: 'db_failed', message: 'settings' }) };
+    const again = expectOk(await runPrepare(deps, USER, PLAN_DATE));
+    expect(again.existing).toBe(true);
+    expect(again.plan.status).toBe('ready');
+    expect(first.state.failed).toEqual([]);
   });
 });

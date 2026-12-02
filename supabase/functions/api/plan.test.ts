@@ -24,6 +24,16 @@ import type { NewsSource } from '../_shared/news/types.ts';
 import { createRouter, ROUTES } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
 
+// vite 的 import.meta.glob（不安裝 vite 型別；只宣告用到的簽名）。
+declare global {
+  interface ImportMeta {
+    glob(pattern: string, options?: { query?: string; import?: string; eager?: boolean }): Record<string, unknown>;
+  }
+}
+
+const rawPlan = import.meta.glob('./plan.ts', { query: '?raw', import: 'default', eager: true })['./plan.ts'];
+const planSource = typeof rawPlan === 'string' ? rawPlan : '';
+
 const GOOD: TokenClaims = { role: 'authenticated', sub: '3f2b8c1e-5a4d-4e7b-9c1a-0d2e6f7a8b9c', is_anonymous: false };
 const NOW = new Date('2026-11-27T04:00:00Z'); // Taipei 2026-11-27 12:00
 const bearer = { Authorization: 'Bearer a.b.c' };
@@ -374,9 +384,19 @@ describe('POST /plan/today usage wiring (AC-T20-6)', () => {
   it('(AC-T20-6) (TC-10) passes the monthly paid usage (120) to resolve as the third argument', async () => {
     const w = wired(() => Promise.resolve(ok(NtdSchema.parse(120))));
     await w.handle(post());
-    expect(w.resolve).toHaveBeenCalledTimes(1);
+    // T-057：同一份 pick 與同一個用量 resolve llm 與 tts 兩次。
+    expect(w.resolve).toHaveBeenCalledTimes(2);
     expect(w.resolve.mock.calls[0]?.[0]).toBe('llm');
     expect(w.resolve.mock.calls[0]?.[2]).toBe(120);
+    expect(w.resolve.mock.calls[1]?.[0]).toBe('tts');
+    expect(w.resolve.mock.calls[1]?.[2]).toBe(120);
+    expect(w.resolve.mock.calls[1]?.[1]).toBe(w.resolve.mock.calls[0]?.[1]);
+  });
+
+  it('(AC-T57-2) (TC-3) api/plan.ts never uses DEFAULT_SETTINGS or a literal 0 as the usage', () => {
+    expect(planSource).not.toContain('DEFAULT_SETTINGS');
+    expect(planSource).not.toMatch(/resolve\([^)]*,\s*0\s*\)/u);
+    expect(planSource).not.toContain('NtdSchema.parse(0)');
   });
 
   it('(AC-T20-6) (TC-10) a failing usage query is its error status and resolve is never called', async () => {

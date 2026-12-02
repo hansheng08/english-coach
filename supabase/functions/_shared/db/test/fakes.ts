@@ -37,6 +37,7 @@ export function makeTestPlanStore(overrides?: Partial<PlanStore>): PlanStore {
     complete: () => notStubbed('complete'),
     fail: () => notStubbed('fail'),
     readNewsSettings: () => notStubbed('readNewsSettings'),
+    readProviderSettings: () => notStubbed('readProviderSettings'),
     listNewsSources: () => notStubbed('listNewsSources'),
     isArticleUsed: () => notStubbed('isArticleUsed'),
     insertArticle: () => notStubbed('insertArticle'),

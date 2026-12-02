@@ -1,8 +1,18 @@
-import { DailyPlanSchema, err, httpStatusOf, map, toApiErrorBody, type AppError, type Result } from '@english-coach/contracts';
+import {
+  DailyPlanSchema,
+  err,
+  httpStatusOf,
+  map,
+  toApiErrorBody,
+  type AppError,
+  type Result,
+  type TtsProvider,
+} from '@english-coach/contracts';
 import { toTaipeiPlanDate } from '@english-coach/domain';
 import type { AuthContext } from '../_shared/db/auth.ts';
 import type { PlanStore } from '../_shared/db/plan-store.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
+import type { UserDb } from '../_shared/db/user-db.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
 import type { RewriteDeps } from '../_shared/news/rewrite.ts';
 import { preparePlan } from '../_shared/plan/prepare.ts';
@@ -13,6 +23,7 @@ import { loadProviderPick } from '../_shared/settings/provider-settings.ts';
 type PlanRouteDeps = {
   readonly now: () => Date;
   readonly planStore: (ctx: AuthContext) => PlanStore;
+  readonly userDb: (ctx: AuthContext) => UserDb;
   readonly settingsStore: (ctx: AuthContext) => SettingsStore;
   readonly providers: Registry;
   readonly fetch: FetchLike;
@@ -25,16 +36,23 @@ function failure(e: AppError): Response {
   return new Response(JSON.stringify(toApiErrorBody(e)), { status: httpStatusOf(e), headers: JSON_HEADERS });
 }
 
-async function resolveLlm(ctx: AuthContext, deps: PlanRouteDeps): Promise<Result<RewriteDeps, AppError>> {
+/** 一份設定快照＋一次用量，resolve `llm` 與 `tts`；任何一步失敗都放進兩格，不退回預設值（§4.13.4）。 */
+async function resolveProviders(
+  ctx: AuthContext,
+  deps: PlanRouteDeps,
+): Promise<{ readonly llm: Result<RewriteDeps, AppError>; readonly tts: Result<TtsProvider, AppError> }> {
   const settings = deps.settingsStore(ctx);
   const pick = await loadProviderPick(settings);
-  if (!pick.ok) return err(pick.error);
+  if (!pick.ok) return { llm: err(pick.error), tts: err(pick.error) };
   const used = await settings.paidUsageThisMonthNtd(deps.now());
-  if (!used.ok) return err(used.error);
-  return map(deps.providers.resolve('llm', pick.value, used.value), (provider) => ({
-    llm: provider,
-    model: pick.value.llm.model,
-  }));
+  if (!used.ok) return { llm: err(used.error), tts: err(used.error) };
+  return {
+    llm: map(deps.providers.resolve('llm', pick.value, used.value), (provider) => ({
+      llm: provider,
+      model: pick.value.llm.model,
+    })),
+    tts: deps.providers.resolve('tts', pick.value, used.value),
+  };
 }
 
 /**
@@ -47,10 +65,20 @@ export const postPlanToday: PlanRoute = async (_req, ctx, deps) => {
 
   // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
   // 讀設定、解析、取用量、resolve 的失敗都放進 `llm`，交給 preparePlan 在認領成功後才寫 failed（§4.13.4）。
-  const llm = await resolveLlm(ctx, deps);
+  const { llm, tts } = await resolveProviders(ctx, deps);
+  const userDb = deps.userDb(ctx);
 
   const plan = await preparePlan(
-    { store: deps.planStore(ctx), llm, fetch: deps.fetch, now: deps.now, log: () => undefined },
+    {
+      store: deps.planStore(ctx),
+      llm,
+      tts,
+      recordCall: (r) => userDb.insertProviderCall(r),
+      fetch: deps.fetch,
+      now: deps.now,
+      log: () => undefined,
+      logLine: () => undefined,
+    },
     ctx.userId,
     today.value,
   );

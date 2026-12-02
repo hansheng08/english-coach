@@ -3,6 +3,7 @@ import { expectOk } from '@english-coach/contracts/testing';
 import { describe, expect, it } from 'vitest';
 import { planDbClientFrom, type DbResponse, type PlanDbClient, type PlanQuery } from './client.ts';
 import { listProfileUserIds } from './service-db.ts';
+import { makeTestPlanStore } from './test/fakes.ts';
 import { planStoreFrom, type PlanStore } from './plan-store.ts';
 
 const USER = UserIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
@@ -90,6 +91,7 @@ const everyMethod = (store: PlanStore): readonly (() => Promise<unknown>)[] => [
     }),
   () => store.fail({ planDate: PLAN_DATE, claimedAt: CLAIMED_AT, failure: FAILURE }),
   () => store.readNewsSettings(),
+  () => store.readProviderSettings(),
   () => store.listNewsSources(),
   () => store.isArticleUsed({ url: 'https://example.invalid/a', sha256: 'a'.repeat(64) }),
   () =>
@@ -245,6 +247,44 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
     expect(call && has(call, 'lt', 'created_at', '2026-11-28T00:00:00+08:00')).toBe(true);
     expect(call?.ops.some((o) => o.method === 'order' && o.args[0] === 'created_at' && JSON.stringify(o.args[1]) === '{"ascending":false}')).toBe(true);
     expect(call && has(call, 'limit', 1)).toBe(true);
+  });
+
+  it('(AC-T57-1) (TC-1) readProviderSettings selects only settings with user_id; no row or null settings is {}; a read error is db_failed', async () => {
+    const custom = { llm: { provider: 'gemini', model: 'gemini-3.8-flash' } };
+    const withRow = recording(() => ({ data: { settings: custom }, error: null }));
+    expect(expectOk(await planStoreFrom(withRow.client, USER).readProviderSettings())).toEqual(custom);
+    const call = withRow.calls[0];
+    expect(call?.table).toBe('profile');
+    expect(call?.ops.find((o) => o.method === 'select')?.args).toEqual(['settings']);
+    expect(call && has(call, 'eq', 'user_id', USER)).toBe(true);
+
+    const noRow = recording(() => ({ data: null, error: null }));
+    expect(expectOk(await planStoreFrom(noRow.client, USER).readProviderSettings())).toEqual({});
+    const nullSettings = recording(() => ({ data: { settings: null }, error: null }));
+    expect(expectOk(await planStoreFrom(nullSettings.client, USER).readProviderSettings())).toEqual({});
+
+    const broken = recording(() => ({ data: null, error: { code: '42501', message: 'secret row text' } }));
+    const failed = await planStoreFrom(broken.client, USER).readProviderSettings();
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T57-1) (TC-2) makeTestPlanStore without an override answers readProviderSettings with not stubbed', async () => {
+    const r = await makeTestPlanStore().readProviderSettings();
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.message).toContain('not stubbed:');
+  });
+
+  it('(AC-T57-5) complete writes provider_meta in snake_case and fallback_reason in the same update', async () => {
+    const { client, calls } = recording(() => ({ data: [{ plan_date: '2026-11-28' }], error: null }));
+    const meta = { llmProvider: 'gemini', llmModel: 'gemini-3.8-flash', ttsProvider: null, ttsVoice: null } as const;
+    expectOk(await planStoreFrom(client, USER).complete({ ...everyArgsComplete(), meta, fallbackReason: FAILURE }));
+    const update = calls[0]?.ops.find((o) => o.method === 'update')?.args[0];
+    expect(update).toMatchObject({
+      status: 'ready',
+      provider_meta: { llm_provider: 'gemini', llm_model: 'gemini-3.8-flash', tts_provider: null, tts_voice: null },
+      fallback_reason: FAILURE,
+    });
   });
 
   it('(AC-T25-18) (TC-27) listProfileUserIds selects only user_id', async () => {
