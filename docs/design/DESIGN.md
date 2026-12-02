@@ -1,4 +1,4 @@
-# DESIGN：english-coach 設計系統（D2a＋D2b 第 1、2 批，v1.8.3）
+# DESIGN：english-coach 設計系統（D2a＋D2b 第 1、2 批，v1.8.6）
 
 - 編號：D-003（D2a）。分支 `design/system`。依據：`docs/design/BRIEF.md` v1.0、PRD v1.3（PR #52；v1.2 也比對過）、`english-coach-plan.md`、D1 決定（§11）、ARCHITECTURE v1.9 §9.1／ADR-014（PR #53 已於 2026-11-26 20:03 合併，f1a6077）。
 - v1.1（D2 第 2 輪，2026-11-26）：依 PM 文案檢查（PR #54 留言 13 點）與 Hansheng 19:48 決定修訂：streak 條件文案、Mastered 改 M2 刻度、AC-15 無 `:has()` 退回、診斷標記可點、新增「今天只有 N 張」畫面。
@@ -13,6 +13,7 @@
 - v1.8.1（PR #197 PM 對照後，2026-12-02；同一分支）：把 `home.md` §3 改為已決定（PM 2026-12-02）：早上／中午完成態不放按鈕、不預告下一時段（A）；晚上進行中／「晚上完成了」／「今天三段都完成了」（B，加 `index-evening-progress.html`、`index-evening-done.html`、`index-evening-alldone.html`）；沒備好卡任何時段同一張、小標跟 `slotAt`，加 `home-prep-failed-evening.html`（C）；早上／中午不加鼓勵語（D）；早上只顯示類別（E）；按鈕用字含「繼續閱讀」（F）；`citedExperience` 為 null 只拿掉引用列、不加說明（G）。註明「到期舊卡 15、新卡 10」只是 AC-07 預設示範。記入 Architect 回覆（failed 回傳沒有 cardIds 等；`fallbackReason` 只在就緒且改用舊文章時出現）。留下兩項不確定：`tonightQuestion` 整筆為 null 的晚上卡；計畫 failed 時中午用哪一份卡單。沒有新增 token。
 - v1.8.2（PR #197 PM 補充裁定，2026-12-02；同一分支）：`citedExperience` 為 null 時，題庫題與剛退役的履歷題用同一種處理（只拿掉引用列），不需要來源旗標。計畫失敗時中午複習仍可做：依 AC-07 補滿（先到期舊卡、再種子庫新卡）；N 可能小於 25，文案用「今天只有 N 張」，0 張依 AC-26；沒備好卡保留「中午仍可做」；資料來源由 Architect／TechLead 定，若技術做不到 PM 會重新裁定。計畫已就緒但 `tonightQuestion` 整筆為 null 時（T-039 前過渡期，ARCH §4.20）：晚上焦點卡只寫「今晚還沒有題目」，另放「上傳履歷」連結（≥48px，→ `resume.html`），不假造題目、不寫「內建題庫的題目」。補 `index-noon-short.html`（N＝12）、`index-evening-noquestion.html`。本單沒有未決事項。沒有新增 token。
 - v1.8.3（PR #197 文案更正，2026-12-02；同一分支）：今晚無題目卡用字更正為「今晚還沒有題目」（晚＝晚上）。沒有新增 token。
+- v1.8.6（中午名單沒備好／簡化版原因句，2026-12-02；分支 `design/noon-list-failed`）：依 ARCH v1.22（#201，已合併）與 PM 裁定（18:53 AC-08 例外選 (b)；19:42 收窄 #197 的 C、時段列不可死點、已凍結中午頁文案）。補「中午的字卡沒備好」卡與重試中／計算中等待頁；計畫失敗且名單沒凍結時不寫「中午仍可做」，早上／晚上焦點卡上的中午時段列連到沒備好卡。已凍結後：簡化版「今天題目是簡化版：{原因}」、N＜25「今天只有 N 張」、0 張依 AC-26，都不放「重試」；兩句同時出現時簡化版在上。原因句依已合併的 ARCH v1.23（PR #206，merge `5d42c3e`）的 `noonFallbackReason` enum 與優先順序對表。開分支時 #206 尚未進 main，提交前已合併，對表與合併後正文一致。本號避開 #199（T-036，head `18c6bc8`，使用 v1.8.4／v1.8.5，標題為 v1.8.5，預期先合併）。沒有新增 token。
 - 方向：**R2-C 夜幕焦點**（Hansheng 2026-11-26 18:40 選定）。深色模式＝**跟隨系統＋手動三段切換（淺色／深色／跟隨系統）**。
 - 交付物：本文件、`tokens.json`、元件展示頁 `prototype/screens/system.html`、可點的靜態原型 `prototype/screens/*.html`（假資料）、畫面規格 `screens/*.md`、基準截圖 `screens/shots/`。
 - 範圍：D2a＝登入、首頁今日任務、早上閱讀、跟讀闖關、中午複習、晚上口說（診斷 AC-15、跟讀改寫、無稿重答、結果）＋主題切換。D2b 第 1 批補上紀錄、履歷、錯誤、素材沒備好；第 2 批補上設定、新增字卡。字卡清單／搜尋仍以 `later.html` 佔位。
