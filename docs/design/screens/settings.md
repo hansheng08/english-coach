@@ -1,5 +1,5 @@
-# 設定（`settings.html`、錯誤狀態 `settings-error.html`）｜AC-26、AC-09、AC-24、AC-25、AC-27～AC-29（D2b 第 2 批）
-截圖：`shots/settings-*`、`shots/settings-error-*`（手機 360、電腦 1280，淺色＋深色）。
+# 設定（`settings.html`、錯誤狀態 `settings-error.html`、履歷列還沒上傳 `settings-resume-empty.html`、長檔名 `settings-resume-long.html`）｜AC-26、AC-09、AC-24、AC-25、AC-27～AC-29（D2b 第 2 批）
+截圖：`shots/settings-*`、`shots/settings-error-*`、`shots/settings-resume-long-*`、`shots/settings-resume-empty-*`（手機 360、電腦 1280，淺色＋深色）。
 依據：PRD v1.5 AC-26（Q-36～Q-38）、AC-09、AC-24、AC-25；ARCHITECTURE v1.11（#96）§4.15（`SettingsSchema`、patch、`slot_start`）、§4.2（SRS）、§4.9（付費同意）、§5.3（供應商表）、§5.9.4（顯示名稱）；ADR-017；TASKS T-020（設定頁範圍）、T-047（時段時間、跳過）；ADR-014（主題）。
 
 ## 1. 入口與版面
@@ -16,7 +16,7 @@
 | 複習間隔 | 5 格數字：第 1 階、第 2 階、第 3 階、第 3 階之後、忘記後（單位「天」）；預設 3／7／14／14／1；規則：每格 1～365 的整數、第 1～3 階要越來越長、第 3 階之後 ≥ 第 3 階、忘記後 ≤ 第 1 階；「儲存」「還原預設（3／7／14／14／1）」；說明只影響之後的排程 | AC-09、ARCH §4.2 |
 | 模型與供應商 | 依 ARCH v1.11 §4.15.1 `SettingsSchema` 與 §5.9.4 顯示名稱：**AI 模型**（`llm.model`：Gemini 3.5 Flash-Lite 預設／Gemini 3.8 Flash「免費層每天約 20 次」／Gemini 3.1 Flash-Lite）；**晚上診斷用的模型**（`llm.diagnose_model`，原生下拉，預設「和上面相同」＝null）；**AI 供應商**（`llm.provider`：Gemini 預設／Gemini（付費））；**語音轉文字**（`stt`：Groq・Whisper Large v3 Turbo 預設／Gemini・Gemini 3.5 Transcribe／Azure 語音・Azure 短語音辨識；§5.3 MVP 沒有付費 STT，不列）；**跟讀的發音評分**（開關「評發音分數」＝`pronunciation.scoring`，關閉＝「不評分」；供應商 Azure 語音 預設／Azure 語音（付費））；**朗讀**（`tts.provider`：Azure 語音 預設／Gemini；「聲音」下拉＝`tts.voice`，聲音顯示名稱依序為 Ava（女聲）、Andrew（男聲）、Kore（女聲）、Puck（男聲）（識別值 azure:en-US-AvaNeural、azure:en-US-AndrewNeural、gemini:Kore、gemini:Puck）；尚未手動選過時預設 Ava；切換朗讀供應商時清單只列出該供應商的語音（Azure：Ava、Andrew；Gemini：Kore、Puck））；**新增字卡**（開關「打字停下就先開始產生」＝`cards.prefetch`，預設開）。「付費」標籤跟著供應商、不跟模型（§5.9.4）；沒同意付費時付費選項停用並寫「先在下方『付費』開啟同意並設定每月上限」。選了就生效（AC-24「下一次請求即使用新選項」），區塊右上「✓ 已儲存」。 | AC-24、AC-25、ARCH §4.15、§5.3、§5.9.4、§4.18 |
 | 付費 | 開關「允許使用付費供應商」（預設關，說明「關閉時只會用免費方案；免費額度用完也不會自動改用付費。」）；每月上限 NT$ 欄（開關關閉時停用；同意時必填，0～1000 的整數，打開開關預填 300，0＝這個月不能用付費供應商）；本月付費用量 NT$0（估算、非帳單，匯率 USD 1＝NT$35；實際費用以供應商帳單為準） | AC-25、ADR-003、ADR-019、ARCH §4.9、§4.15.4、§4.15.5 |
-| 履歷 | 一列連結「履歷與面試題」＋目前檔名與題數（`Hansheng_Resume_2026.pdf・16 題`），進 `resume.html` | 批次 1 還沒放的履歷入口，本批加上 |
+| 履歷 | 一列連結「履歷與面試題」。有履歷時副標為 `{fileName}・{題數} 題`（例 `Hansheng_Resume_2026.pdf・16 題`），進 `resume.html`；檔名是清理後的原始檔名（ARCH v1.14 §4.21），360 寬截斷規則與 `resume.md` §3 相同（長檔名原型 `settings-resume-long.html`）。此列不顯示去個資計數。**還沒上傳**時副標為「還沒上傳」，不放檔名、不放題數，進 `resume-empty.html`（原型 `settings-resume-empty.html`；PM 2026-12-02，PR #199，L）。 | 批次 1 還沒放的履歷入口，本批加上；檔名顯示 T-036 |
 | 帳號 | 目前登入的 email＋「登出」 | AC-23 |
 
 ## 3. 互動與狀態
@@ -47,3 +47,8 @@
 5. ~~診斷能不能單獨指定模型~~ 已由 ARCH v1.11 `llm.diagnose_model` 回答，原型加了「晚上診斷用的模型」下拉。
 6. ~~Gemini 語音（Kore、Puck）的顯示名稱與性別標示~~ 已決定，見 §4a（PRD v1.6 AC-24／Q-43）。語音 ID 本身仍未驗證（ARCH §5.0／A-004），改了要同步。
 7. ~~每月上限可以是空的嗎~~ 已決定，見 §4a：未同意時為 null；同意時必填。
+8. ~~設定頁還沒上傳履歷時的副標~~ 已決定（PM 2026-12-02，PR #199，L）：寫「還沒上傳」，不放檔名、不放題數。原型 `settings-resume-empty.html`。
+
+## 已決定（PM 2026-12-02，PR #199 對照）
+- **L**：還沒上傳履歷時，設定「履歷」列副標為「還沒上傳」，沒有檔名、也沒有題數。
+
