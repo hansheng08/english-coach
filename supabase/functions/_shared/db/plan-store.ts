@@ -27,6 +27,7 @@ import {
   type NoonItem,
   type PlanDate,
   type PlanFailure,
+  type PlanMeta,
   type QuestionId,
   type Result,
   type ShadowItem,
@@ -64,6 +65,10 @@ export type CompleteInput = {
   readonly tonightQuestionId: QuestionId | null;
   /** T-025a 一律 null；T-025b 才計算（§4.13.1）。 */
   readonly seedRemaining: number | null;
+  /** 實際送出請求用到的名稱；沒送出就是 null（§4.13.4）。和「完成」同一個 update。 */
+  readonly meta?: PlanMeta;
+  /** 供應商錯誤讓計畫退回舊文章的原因；其他情況 null（§4.13.4）。 */
+  readonly fallbackReason?: PlanFailure | null;
 };
 
 /** 沒有新文章時退回的舊文章：跟讀句與語塊要從它來。 */
@@ -97,6 +102,8 @@ export type PlanStore = {
   readonly complete: (input: CompleteInput) => Res<boolean>;
   readonly fail: (input: { readonly planDate: PlanDate; readonly claimedAt: string; readonly failure: PlanFailure }) => Res<boolean>;
   readonly readNewsSettings: () => Res<NewsSettings>;
+  /** `profile.settings` 原值（只 select `settings`、帶 `user_id`）；沒有列或沒有 settings → `{}`；解析由呼叫端（`parseProviderPick`）做。 */
+  readonly readProviderSettings: () => Res<unknown>;
   readonly listNewsSources: () => Res<readonly NewsSource[]>;
   readonly isArticleUsed: (key: { readonly url: string; readonly sha256: string }) => Res<boolean>;
   readonly insertArticle: (input: ArticleInsert) => Res<ArticleId>;
@@ -317,6 +324,17 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
             card_ids: [...input.cardIds],
             tonight_question_id: input.tonightQuestionId,
             seed_remaining: input.seedRemaining,
+            ...(input.meta === undefined
+              ? {}
+              : {
+                  provider_meta: {
+                    llm_provider: input.meta.llmProvider,
+                    llm_model: input.meta.llmModel,
+                    tts_provider: input.meta.ttsProvider,
+                    tts_voice: input.meta.ttsVoice,
+                  },
+                }),
+            ...(input.fallbackReason === undefined ? {} : { fallback_reason: input.fallbackReason }),
             error: null,
             failure: null,
           })
@@ -350,6 +368,13 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       const news = isRecord(settings) ? settings['news'] : undefined;
       const parsed = NewsSettingsSchema.safeParse(news ?? {});
       return parsed.success ? ok(parsed.data) : err({ kind: 'internal', message: 'profile.settings.news is invalid' });
+    },
+
+    readProviderSettings: async () => {
+      const row = await selectOne('select profile', mine('profile').select('settings').eq('user_id', userId).maybeSingle());
+      if (!row.ok) return err(row.error);
+      const settings = row.value?.['settings'];
+      return ok(settings ?? {});
     },
 
     listNewsSources: async () => {

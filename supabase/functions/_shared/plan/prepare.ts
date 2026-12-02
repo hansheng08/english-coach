@@ -11,15 +11,19 @@ import {
   type ArticleId,
   type CardId,
   type DailyPlan,
+  type LlmProvider,
+  type LlmRequest,
   type NewsCategory,
   type NewsChunk,
   type NewsSettings,
   type NoonItem,
   type PlanDate,
   type PlanFailure,
+  type PlanMeta,
   type ProviderError,
   type Result,
   type ShadowItem,
+  type TtsProvider,
   type UserId,
 } from '@english-coach/contracts';
 import {
@@ -34,6 +38,7 @@ import {
   type ShadowSentenceCandidate,
 } from '@english-coach/domain';
 import type { CompleteInput, PlanCard, PlanStore } from '../db/plan-store.ts';
+import type { ProviderCallRecord } from '../db/provider-call.ts';
 import type { FetchLike } from '../news/http.ts';
 import { findArticle, type IngestDeps, type NewsEvent } from '../news/ingest.ts';
 import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle, type RewriteDeps } from '../news/rewrite.ts';
@@ -42,9 +47,15 @@ export type PlanDeps = {
   readonly store: PlanStore;
   /** resolve 的結果，或讀設定、解析、取用量的錯誤（`AppError`）；認領成功後才使用（§4.13.4）。 */
   readonly llm: Result<RewriteDeps, AppError>;
+  /** 同上，TTS 格；預先產生由 T-025b 使用，本單只負責放進來（TTS 格的錯誤不讓計畫失敗）。 */
+  readonly tts: Result<TtsProvider, AppError>;
+  /** 每次實際送出的 LLM 請求記一筆 provider_call（§4.13.4）；失敗不改變備料結果。 */
+  readonly recordCall: (r: ProviderCallRecord) => Promise<Result<null, AppError>>;
   readonly fetch: FetchLike;
   readonly now: () => Date;
   readonly log: (e: NewsEvent) => void;
+  /** 一行文字 log（只用於 `plan recordCall kind=…`，不含內容）。 */
+  readonly logLine: (line: string) => void;
 };
 
 export type ClaimResult =
@@ -139,7 +150,16 @@ type ArticleChoice = {
   readonly skipped: readonly NewsCategory[];
   readonly sentences: readonly string[];
   readonly chunks: readonly NewsChunk[];
+  /** 供應商錯誤讓計畫退回舊文章的原因（§4.13.4）；其他情況 null。 */
+  readonly fallbackReason: PlanFailure | null;
 };
+
+const toPlanFailure = (deps: PlanDeps, f: Failing): PlanFailure => ({
+  step: f.step,
+  error: toApiErrorBody(f.error).error,
+  timeout_sec: f.timeoutSec,
+  failed_at: deps.now().toISOString(),
+});
 
 /** §11.2 第 1～3 步＋§11.3.5：找新文章、改寫、寫入；判定或改寫失敗直接退回舊文章（不換類別）。 */
 async function chooseArticle(
@@ -207,9 +227,12 @@ async function chooseArticle(
       skipped,
       sentences: content.value.sentences,
       chunks: content.value.chunks,
+      fallbackReason: null,
     });
   }
 
+  // 付費被擋不退回舊文章（ADR-013 修訂 1），即使是判定或改寫回來的。
+  if (llmFailure !== null && llmFailure.error.kind === 'paid_not_allowed') return err(llmFailure);
   const older = await store.readFallbackArticle(planned);
   if (!older.ok) return err(failing('news', older.error));
   if (older.value === null) {
@@ -229,6 +252,7 @@ async function chooseArticle(
     skipped: order,
     sentences: older.value.sentences,
     chunks: older.value.chunks,
+    fallbackReason: llmFailure === null ? null : toPlanFailure(deps, llmFailure),
   });
 }
 
@@ -315,7 +339,7 @@ async function build(
   planned: NewsCategory,
   settings: NewsPlanSettings,
   claimedAt: string,
-): Promise<Result<CompleteInput, Failing>> {
+): Promise<Result<Omit<CompleteInput, 'meta'>, Failing>> {
   const choice = await chooseArticle(deps, planned, settings);
   if (!choice.ok) return err(choice.error);
 
@@ -340,7 +364,43 @@ async function build(
     cardIds: plan.cardIds,
     tonightQuestionId: selectTonightQuestion(questions.value),
     seedRemaining: null,
+    fallbackReason: choice.value.fallbackReason,
   });
+}
+
+type SentLlm = { provider: LlmProvider['id']; model: LlmRequest<unknown>['model'] };
+
+/**
+ * 包住 LLM provider：每次實際送出的 generate 請求（成功或失敗）記一筆 provider_call，並記下送出的那組名稱（§4.13.4）。
+ * `llm` 本身是錯誤時沒有請求可送，原樣回傳。記帳失敗只 log 一行，不改變結果。
+ */
+function recordLlm(deps: PlanDeps): { readonly llm: PlanDeps['llm']; readonly sent: () => SentLlm | null } {
+  let sent: SentLlm | null = null;
+  if (!deps.llm.ok) return { llm: deps.llm, sent: () => null };
+  const { llm: inner, model } = deps.llm.value;
+  const wrapped: LlmProvider = {
+    id: inner.id,
+    capability: inner.capability,
+    tier: inner.tier,
+    displayName: inner.displayName,
+    generate: async <T>(req: LlmRequest<T>): Promise<Result<T, ProviderError>> => {
+      sent ??= { provider: inner.id, model: req.model };
+      const startedAt = deps.now().getTime();
+      const r = await inner.generate(req);
+      const recorded = await deps.recordCall({
+        capability: 'llm',
+        provider: inner.id,
+        model: req.model,
+        tier: inner.tier,
+        errorKind: r.ok ? null : r.error.kind,
+        latencyMs: deps.now().getTime() - startedAt,
+      });
+      if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);
+      return r;
+    },
+    stream: (req) => inner.stream(req),
+  };
+  return { llm: ok({ llm: wrapped, model }), sent: () => sent };
 }
 
 /** 被別人接手（complete／fail 回 false）時，丟掉自己的結果，回資料庫現在的內容。 */
@@ -352,12 +412,7 @@ async function currentPlan(deps: PlanDeps, planDate: PlanDate): Promise<Result<D
 }
 
 async function writeFailure(deps: PlanDeps, planDate: PlanDate, claimedAt: string, f: Failing): Promise<Result<DailyPlan, AppError>> {
-  const failure: PlanFailure = {
-    step: f.step,
-    error: toApiErrorBody(f.error).error,
-    timeout_sec: f.timeoutSec,
-    failed_at: deps.now().toISOString(),
-  };
+  const failure = toPlanFailure(deps, f);
   const written = await deps.store.fail({ planDate, claimedAt, failure });
   if (!written.ok) return err(f.error);
   if (!written.value) return currentPlan(deps, planDate);
@@ -375,13 +430,22 @@ export async function runPrepare(deps: PlanDeps, _userId: UserId, planDate: Plan
   if (claim.value.kind === 'existing') return ok({ plan: claim.value.plan, existing: true });
   const { claimedAt } = claim.value;
 
-  const built = await build(deps, planDate, planned, settings.value, claimedAt);
+  const recording = recordLlm(deps);
+  const built = await build({ ...deps, llm: recording.llm }, planDate, planned, settings.value, claimedAt);
   if (!built.ok) {
     const failed = await writeFailure(deps, planDate, claimedAt, built.error);
     return failed.ok ? ok({ plan: failed.value, existing: false }) : err(failed.error);
   }
 
-  const done = await deps.store.complete(built.value);
+  // 名稱只來自實際送出的請求；沒送出就是 null，不用設定或預設值補（§4.13.4）。沒有 synthesize 時 TTS 兩欄也是 null。
+  const sentLlm = recording.sent();
+  const meta: PlanMeta = {
+    llmProvider: sentLlm?.provider ?? null,
+    llmModel: sentLlm?.model ?? null,
+    ttsProvider: null,
+    ttsVoice: null,
+  };
+  const done = await deps.store.complete({ ...built.value, meta });
   if (!done.ok) {
     const failed = await writeFailure(deps, planDate, claimedAt, failing('save', done.error));
     return failed.ok ? ok({ plan: failed.value, existing: false }) : err(failed.error);

@@ -2,6 +2,7 @@ import { denoEnv } from '../_shared/config/deno-env.ts';
 import { loadSupabaseSecretEnv } from '../_shared/config/env.ts';
 import { sumPaidUsageThisMonthNtd } from '../_shared/db/paid-usage.ts';
 import { planStoreFrom } from '../_shared/db/plan-store.ts';
+import { insertProviderCall } from '../_shared/db/provider-call.ts';
 import { createServiceClient, listProfileUserIds } from '../_shared/db/service-db.ts';
 import { createProviders, realFetch } from '../_shared/providers/wiring.ts';
 import { createDailyPrepHandler } from './handler.ts';
@@ -22,8 +23,12 @@ Deno.serve(
           usage: (userId, at) => sumPaidUsageThisMonthNtd(client.plan, userId, at),
           providers,
           storeFor: (userId) => planStoreFrom(client.plan, userId),
+          recordCall: (userId, r) => insertProviderCall(client.plan, userId, r),
           fetch: realFetch,
           now,
+          log: (line) => {
+            console.log(line);
+          },
         }),
       };
     },

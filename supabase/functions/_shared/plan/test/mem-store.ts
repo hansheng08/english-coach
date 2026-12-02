@@ -73,8 +73,8 @@ export function readyPlanFrom(input: CompleteInput): DailyPlan {
     cardIds: input.cardIds,
     tonightQuestion: null,
     seedRemaining: input.seedRemaining,
-    meta: null,
-    fallbackReason: null,
+    meta: input.meta ?? null,
+    fallbackReason: input.fallbackReason ?? null,
   });
 }
 
