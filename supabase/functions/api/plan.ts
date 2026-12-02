@@ -1,11 +1,13 @@
-import { DailyPlanSchema, httpStatusOf, map, toApiErrorBody, type AppError } from '@english-coach/contracts';
+import { DailyPlanSchema, err, httpStatusOf, map, toApiErrorBody, type AppError, type Result } from '@english-coach/contracts';
 import { toTaipeiPlanDate } from '@english-coach/domain';
 import type { AuthContext } from '../_shared/db/auth.ts';
 import type { PlanStore } from '../_shared/db/plan-store.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
+import type { RewriteDeps } from '../_shared/news/rewrite.ts';
 import { preparePlan } from '../_shared/plan/prepare.ts';
-import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';
+import type { Registry } from '../_shared/providers/registry.ts';
+import { loadProviderPick } from '../_shared/settings/provider-settings.ts';
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構子集；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
 type PlanRouteDeps = {
@@ -23,6 +25,18 @@ function failure(e: AppError): Response {
   return new Response(JSON.stringify(toApiErrorBody(e)), { status: httpStatusOf(e), headers: JSON_HEADERS });
 }
 
+async function resolveLlm(ctx: AuthContext, deps: PlanRouteDeps): Promise<Result<RewriteDeps, AppError>> {
+  const settings = deps.settingsStore(ctx);
+  const pick = await loadProviderPick(settings);
+  if (!pick.ok) return err(pick.error);
+  const used = await settings.paidUsageThisMonthNtd(deps.now());
+  if (!used.ok) return err(used.error);
+  return map(deps.providers.resolve('llm', pick.value, used.value), (provider) => ({
+    llm: provider,
+    model: pick.value.llm.model,
+  }));
+}
+
 /**
  * POST /plan/today：冪等補做或直接回傳今天的計畫（ARCHITECTURE §4.13.2、§5.1）。不收 body。
  * pending、ready、failed 三種都是 200；只有還沒拿到計畫列之前的錯誤才回錯誤狀態碼（§11.2 v1.12）。
@@ -32,12 +46,8 @@ export const postPlanToday: PlanRoute = async (_req, ctx, deps) => {
   if (!today.ok) return failure({ kind: 'internal', message: 'cannot compute today' });
 
   // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
-  const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(deps.now());
-  if (!used.ok) return failure(used.error);
-  const llm = map(deps.providers.resolve('llm', DEFAULT_SETTINGS, used.value), (provider) => ({
-    llm: provider,
-    model: DEFAULT_SETTINGS.llm.model,
-  }));
+  // 讀設定、解析、取用量、resolve 的失敗都放進 `llm`，交給 preparePlan 在認領成功後才寫 failed（§4.13.4）。
+  const llm = await resolveLlm(ctx, deps);
 
   const plan = await preparePlan(
     { store: deps.planStore(ctx), llm, fetch: deps.fetch, now: deps.now, log: () => undefined },

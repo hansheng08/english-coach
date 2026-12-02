@@ -439,4 +439,37 @@ describe('runPrepare', () => {
     const s = setup({ overrides: { insertPending: () => Promise.resolve(err(dbFailed())) } });
     expect(expectErr(await run(s)).kind).toBe('db_failed');
   });
+
+  it('(AC-T55-9) (TC-14) a claimed plan with paid_not_allowed is failed/rewrite and never reads the old article; not_configured still does', async () => {
+    const blocked = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
+    const deps = { ...blocked.deps, llm: err<ProviderError>(perr('paid_not_allowed')) };
+    const plan = expectOk(await preparePlan(deps, USER, PLAN_DATE));
+    expect(plan.status).toBe('failed');
+    if (plan.status === 'failed') {
+      expect(plan.failure.step).toBe('rewrite');
+      expect(plan.failure.error.kind).toBe('paid_not_allowed');
+    }
+    expect(blocked.state.fallbackAsked).toEqual([]);
+    expect(blocked.web.calls).toEqual([]);
+
+    const control = setup({ web: recordedWeb(), script: 'none', fallback: ok(defaultFallback('semiconductor')) });
+    expect(expectOk(await run(control)).status).toBe('ready');
+    expect(control.state.completed[0]?.isFallbackArticle).toBe(true);
+    expect(control.state.fallbackAsked).toEqual(['semiconductor']);
+  });
+
+  it('(AC-T55-3) (TC-6) a settings or usage error in llm is failed/internal with that error; no news is fetched', async () => {
+    for (const kind of ['db_failed', 'internal'] as const) {
+      const s = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
+      const deps = { ...s.deps, llm: err({ kind, message: 'x' }) };
+      const plan = expectOk(await preparePlan(deps, USER, PLAN_DATE));
+      expect(plan.status).toBe('failed');
+      if (plan.status === 'failed') {
+        expect(plan.failure.step).toBe('internal');
+        expect(plan.failure.error.kind).toBe(kind);
+      }
+      expect(s.state.fallbackAsked).toEqual([]);
+      expect(s.web.calls).toEqual([]);
+    }
+  });
 });

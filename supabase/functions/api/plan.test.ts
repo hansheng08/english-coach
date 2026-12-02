@@ -1,10 +1,25 @@
-import { ApiErrorBodySchema, DailyPlanSchema, err, NtdSchema, ok, PlanDateSchema, type LlmProvider } from '@english-coach/contracts';
+import {
+  ApiErrorBodySchema,
+  DailyPlanSchema,
+  err,
+  NtdSchema,
+  ok,
+  PlanDateSchema,
+  type AppError,
+  type LlmProvider,
+  type LlmRequest,
+  type ProviderError,
+  type Result,
+} from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { TokenClaims } from '../_shared/db/auth.ts';
 import { makeTestSettingsStore } from '../_shared/db/test/fakes.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import { defaultFallback, memStore, type MemOptions } from '../_shared/plan/test/mem-store.ts';
 import { createRegistry } from '../_shared/providers/registry.ts';
+import { JUDGE_PROMPT } from '../_shared/news/rewrite.ts';
+import { FEEDS, FIXTURE_NOW, fakeFetch, recordedWeb } from '../_shared/news/test/fixtures.ts';
+import { goodRaw } from '../_shared/news/test/rewrite-samples.ts';
 import type { NewsSource } from '../_shared/news/types.ts';
 import { createRouter, ROUTES } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
@@ -121,7 +136,220 @@ describe('POST /plan/today (ARCHITECTURE §5.1, §11.2 v1.12)', () => {
   });
 });
 
+/** T-055：/plan/today 讀使用者自己的供應商與模型（設定用可變的假 store；新聞用錄好的網頁）。 */
+describe('POST /plan/today reads the user provider settings (T-055)', () => {
+  const feedSource = (id: string, category: NewsSource['category'], feedUrl: string): NewsSource => ({
+    id,
+    name: id,
+    feedUrl,
+    category,
+    priority: 1,
+    fetchMode: 'rss_full',
+    includeUrlPattern: null,
+    enabled: true,
+  });
+  const realSources: readonly NewsSource[] = [
+    feedSource('tns-ai', 'ai', FEEDS.tnsAi.url),
+    feedSource('sdtimes', 'software', FEEDS.sdTimes.url),
+    feedSource('semieng', 'semiconductor', FEEDS.semiEngineering.url),
+  ];
+  const DB_FAILED: AppError = { kind: 'db_failed', message: 'select profile settings failed' };
+
+  type Read = ReturnType<SettingsStore['read']>;
+  const settingsOf = (settings: unknown): Read => Promise.resolve(ok({ settings, slotStart: {} }));
+  const consent = { paid_consent_at: '2026-11-01T00:00:00Z' } as const;
+
+  function recordingLlm(id: 'gemini' | 'gemini-paid', tier: 'free' | 'paid') {
+    const models: string[] = [];
+    const llm: LlmProvider = {
+      id,
+      capability: 'llm',
+      tier,
+      displayName: 'Fake',
+      generate<T>(req: LlmRequest<T>): Promise<Result<T, ProviderError>> {
+        models.push(req.model);
+        const raw = req.system === JUDGE_PROMPT ? { category_match: true } : goodRaw();
+        const parsed = req.schema.safeParse(raw);
+        return Promise.resolve(
+          parsed.success ? ok(parsed.data) : err({ kind: 'invalid_response', provider: id, capability: 'llm', message: 'fake' }),
+        );
+      },
+      stream: () => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.resolve({ done: true as const, value: undefined }) }) }),
+    };
+    return { llm, models };
+  }
+
+  function harness(opts: { read: () => Read; usage?: number; fallback?: boolean }) {
+    const free = recordingLlm('gemini', 'free');
+    const paid = recordingLlm('gemini-paid', 'paid');
+    const providers = createRegistry({
+      providers: [free.llm, paid.llm],
+      env: (name) => (name === 'GEMINI_PAID_API_KEY' ? 'k-123' : undefined),
+    });
+    const resolve = vi.spyOn(providers, 'resolve');
+    const read = vi.fn(opts.read);
+    const current: { mem: ReturnType<typeof memStore> } = { mem: freshMem() };
+    function freshMem() {
+      const m = memStore({
+        sources: realSources,
+        ...(opts.fallback === true ? { fallback: ok(defaultFallback('semiconductor')) } : {}),
+      });
+      const failOnce = m.store.fail;
+      const store = {
+        ...m.store,
+        // 讓 failed 真的留在假 store 裡，才測得到下一次重新認領。
+        fail: (input: Parameters<typeof failOnce>[0]) => {
+          m.state.row = { plan: { status: 'failed', planDate: input.planDate, failure: input.failure }, claimedAt: input.claimedAt };
+          return failOnce(input);
+        },
+      };
+      return { store, state: m.state };
+    }
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            now: () => FIXTURE_NOW,
+            planStore: () => current.mem.store,
+            providers,
+            settingsStore: () =>
+              makeTestSettingsStore({ read, paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(opts.usage ?? 0))) }),
+            fetch: fakeFetch(recordedWeb()).fetch,
+          }),
+        ),
+      }),
+    );
+    return { handle, free, paid, resolve, read, current, fresh: () => (current.mem = freshMem()) };
+  }
+
+  const planOf = async (res: Response) => DailyPlanSchema.parse(await res.json());
+
+  it('(AC-T55-2) (TC-3) the LLM request uses settings.llm.model and resolve gets the user settings', async () => {
+    const h = harness({ read: () => settingsOf({ llm: { model: 'gemini-3.8-flash' } }) });
+    const res = await h.handle(post());
+    expect(res.status).toBe(200);
+    expect((await planOf(res)).status).toBe('ready');
+    expect(h.free.models.length).toBeGreaterThan(0);
+    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash']));
+    expect(h.resolve.mock.calls[0]?.[1].llm.model).toBe('gemini-3.8-flash');
+  });
+
+  it('(AC-T55-2) (TC-4) a settings change between two requests is used by the second one; settings are read once per request', async () => {
+    let model = 'gemini-3.5-flash-lite';
+    const h = harness({ read: () => settingsOf({ llm: { model } }) });
+    await h.handle(post());
+    const first = new Set(h.free.models);
+    h.free.models.length = 0;
+    model = 'gemini-3.8-flash';
+    h.fresh();
+    await h.handle(post());
+    expect([...first]).toEqual(['gemini-3.5-flash-lite']);
+    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash']));
+    expect(h.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('(AC-T55-3) (TC-5) a paid LLM without consent or at the cap is a 200 failed/rewrite/paid_not_allowed with no LLM call and no old article; with consent and room it is used', async () => {
+    const cases = [
+      { settings: { llm: { provider: 'gemini-paid' } }, usage: 0, reason: 'no_consent' },
+      { settings: { llm: { provider: 'gemini-paid' }, ...consent, monthly_paid_cap_ntd: 300 }, usage: 300, reason: 'monthly_cap_reached' },
+    ];
+    for (const c of cases) {
+      const h = harness({ read: () => settingsOf(c.settings), usage: c.usage, fallback: true });
+      const res = await h.handle(post());
+      expect(res.status).toBe(200);
+      const body = await planOf(res);
+      expect(body.status).toBe('failed');
+      if (body.status === 'failed') {
+        expect(body.failure.step).toBe('rewrite');
+        expect(body.failure.error).toMatchObject({ kind: 'paid_not_allowed', reason: c.reason });
+      }
+      expect(h.free.models).toEqual([]);
+      expect(h.paid.models).toEqual([]);
+      expect(h.current.mem.state.fallbackAsked).toEqual([]);
+    }
+    const ok3 = harness({
+      read: () => settingsOf({ llm: { provider: 'gemini-paid' }, ...consent, monthly_paid_cap_ntd: 300 }),
+      usage: 120,
+    });
+    const res = await ok3.handle(post());
+    expect(res.status).toBe(200);
+    expect((await planOf(res)).status).toBe('ready');
+    expect(ok3.paid.models.length).toBeGreaterThan(0);
+    expect(ok3.free.models).toEqual([]);
+  });
+
+  it('(AC-T55-3) (TC-6) unreadable or invalid settings are a 200 failed/internal with the same error, no resolve, no LLM; the next call reclaims at once', async () => {
+    const unreadable = harness({ read: () => Promise.resolve(err(DB_FAILED)) });
+    const first = await unreadable.handle(post());
+    expect(first.status).toBe(200);
+    const body = await planOf(first);
+    expect(body.status === 'failed' && body.failure.step).toBe('internal');
+    expect(body.status === 'failed' && body.failure.error.kind).toBe('db_failed');
+    const second = await unreadable.handle(post());
+    expect(second.status).toBe(200);
+    const again = await planOf(second);
+    expect(again.status === 'failed' && again.failure.error.kind).toBe('db_failed');
+    expect(unreadable.current.mem.state.reclaimed).toHaveLength(1);
+    expect(unreadable.resolve).not.toHaveBeenCalled();
+    expect(unreadable.free.models).toEqual([]);
+
+    const invalid = harness({ read: () => settingsOf({ llm: { provider: 'groq' } }) });
+    const res = await invalid.handle(post());
+    expect(res.status).toBe(200);
+    const bad = await planOf(res);
+    expect(bad.status === 'failed' && bad.failure.step).toBe('internal');
+    expect(bad.status === 'failed' && bad.failure.error.kind).toBe('internal');
+    expect(invalid.resolve).not.toHaveBeenCalled();
+    expect(invalid.free.models).toEqual([]);
+  });
+
+  it('(AC-T55-3) (TC-13) a claimed plan with an unconsented paid LLM is 200 (not 403), even with an unread old article in the store', async () => {
+    const h = harness({ read: () => settingsOf({ llm: { provider: 'gemini-paid' } }), fallback: true });
+    const res = await h.handle(post());
+    expect(res.status).not.toBe(403);
+    expect(res.status).toBe(200);
+    const body = await planOf(res);
+    expect(body.status === 'failed' && body.failure.error).toMatchObject({ kind: 'paid_not_allowed', reason: 'no_consent' });
+    expect(body.status === 'failed' && body.failure.step).toBe('rewrite');
+  });
+
+  it('(AC-T55-8) (TC-12) a ready plan is returned as is after the user switches to an unconsented paid LLM', async () => {
+    let settings: unknown = {};
+    const h = harness({ read: () => settingsOf(settings) });
+    const first = await (await h.handle(post())).text();
+    expect(DailyPlanSchema.parse(JSON.parse(first)).status).toBe('ready');
+    const llmCalls = h.free.models.length;
+    const asked = h.current.mem.state.fallbackAsked.length;
+    settings = { llm: { provider: 'gemini-paid' } };
+    const second = await h.handle(post());
+    expect(second.status).toBe(200);
+    expect(await second.text()).toBe(first);
+    expect(h.free.models.length).toBe(llmCalls);
+    expect(h.paid.models).toEqual([]);
+    expect(h.current.mem.state.failed).toEqual([]);
+    expect(h.current.mem.state.completed).toHaveLength(1);
+    expect(h.current.mem.state.fallbackAsked).toHaveLength(asked);
+  });
+
+  it('(AC-T55-8) (TC-15) a ready plan is returned as is after the settings become unreadable', async () => {
+    let broken = false;
+    const h = harness({ read: () => (broken ? Promise.resolve(err(DB_FAILED)) : settingsOf({})) });
+    const first = await (await h.handle(post())).text();
+    expect(DailyPlanSchema.parse(JSON.parse(first)).status).toBe('ready');
+    const llmCalls = h.free.models.length;
+    broken = true;
+    const second = await h.handle(post());
+    expect(second.status).toBe(200);
+    expect(await second.text()).toBe(first);
+    expect(h.free.models.length).toBe(llmCalls);
+    expect(h.current.mem.state.failed).toEqual([]);
+    expect(h.current.mem.state.completed).toHaveLength(1);
+  });
+});
+
 describe('POST /plan/today usage wiring (AC-T20-6)', () => {
+  const planOf = async (res: Response) => DailyPlanSchema.parse(await res.json());
   const wired = (paidUsage: () => ReturnType<SettingsStore['paidUsageThisMonthNtd']>) => {
     const { store } = memStore({ sources, fallback: ok(defaultFallback('semiconductor')) });
     const providers = createRegistry({ providers: [fakeLlm], env: () => undefined });
@@ -154,8 +382,53 @@ describe('POST /plan/today usage wiring (AC-T20-6)', () => {
   it('(AC-T20-6) (TC-10) a failing usage query is its error status and resolve is never called', async () => {
     const w = wired(() => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })));
     const res = await w.handle(post());
-    expect(res.status).toBe(500);
-    expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('db_failed');
+    expect(res.status).toBe(200);
+    const body = await planOf(res);
+    expect(body.status).toBe('failed');
+    expect(body.status === 'failed' && body.failure.step).toBe('internal');
+    expect(body.status === 'failed' && body.failure.error.kind).toBe('db_failed');
     expect(w.resolve).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T55-3) (TC-16) (AC-T55-10) a failing usage query after a successful claim is a 200 failed/internal/db_failed, twice, with no resolve and no LLM', async () => {
+    const m = memStore({ sources, fallback: ok(defaultFallback('semiconductor')) });
+    const failOnce = m.store.fail;
+    const store = {
+      ...m.store,
+      // 讓 failed 真的留在假 store 裡，才測得到下一次重新認領。
+      fail: (input: Parameters<typeof failOnce>[0]) => {
+        m.state.row = { plan: { status: 'failed', planDate: input.planDate, failure: input.failure }, claimedAt: input.claimedAt };
+        return failOnce(input);
+      },
+    };
+    const providers = createRegistry({ providers: [fakeLlm], env: () => undefined });
+    const resolve = vi.spyOn(providers, 'resolve');
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            now: () => NOW,
+            planStore: () => store,
+            providers,
+            settingsStore: () =>
+              makeTestSettingsStore({
+                paidUsageThisMonthNtd: () => Promise.resolve(err({ kind: 'db_failed', message: 'select provider_call usage failed' })),
+              }),
+            fetch: () => Promise.resolve(new Response('', { status: 404 })),
+          }),
+        ),
+      }),
+    );
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const res = await handle(post());
+      expect(res.status).toBe(200);
+      const body = await planOf(res);
+      expect(body.status).toBe('failed');
+      expect(body.status === 'failed' && body.failure.step).toBe('internal');
+      expect(body.status === 'failed' && body.failure.error.kind).toBe('db_failed');
+      expect(resolve).not.toHaveBeenCalled();
+    }
+    expect(m.state.reclaimed).toHaveLength(1);
   });
 });

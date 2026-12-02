@@ -66,7 +66,8 @@ export function makeTestTtsStore(overrides?: Partial<TtsStore>): TtsStore {
  */
 export function makeTestSettingsStore(overrides?: Partial<SettingsStore>): SettingsStore {
   return {
-    read: () => notStubbed('read'),
+    // 例外（ARCHITECTURE §5.1.1、T-055）：空物件只表示「沒有自訂」，預設由 contracts schema 補上。
+    read: () => Promise.resolve(ok({ settings: {}, slotStart: {} })),
     write: () => notStubbed('write'),
     setPaidConsent: () => notStubbed('setPaidConsent'),
     paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(0))),
