@@ -20,6 +20,7 @@
   | `db_failed`、`internal` 等 | `error.kind` | 「發生未預期的錯誤。」 |
   - `failure.step`（news、rewrite、cards、save、internal）不顯示給使用者，只用在紀錄與除錯。
 - 晚上的「今晚題目」在 `daily_plan` 裡，所以素材沒備好時晚上第一步也在等待。計畫 failed 時回傳沒有 `tonightQuestion`（Architect 回覆 2026-12-02）；焦點卡用同一張「沒備好」卡，小標改為「今晚 · {evening 開始時間}」。
+- 計畫失敗時中午複習仍可做（已決定，PM 2026-12-02 補充）：依 AC-07 先排到期舊卡、再從種子庫補新卡；N 可能小於 25，文案用「今天只有 N 張」；0 張依 AC-26。沒備好卡保留「中午仍可做」那句。資料來源由 Architect／TechLead 定；若技術做不到 PM 會重新裁定。
 - 首頁的「連續」與「Mastered」不受影響，照常顯示。
 - 「準備中」的呼吸點在 `prefers-reduced-motion: reduce` 時不動。
 - 新元件：`.dot.wait`（等待點：斜紋圓，和「未開始」空心圓、「完成」實心勾用形狀區分）、`.hero .why`（焦點卡上的原因框）、`.note-soft`（一般頁面上的說明框，`sunken` 底）。
@@ -36,5 +37,5 @@
 3. ~~契約不一致：`SLOT_STEPS.noon`~~ 已解決：PRD v1.5 Q-41 中午只有字卡複習一步，和 ARCH §4.8.3／v1.11 §4.15.4 `SLOT_STEPS.noon = ['cards']` 一致；原型（`home-prep-*`）中午已改成一步，下方加「隨時可用」面板。
 4. ~~素材沒備好時「新增字卡」能不能用~~ 已決定（PM）：入口不停用，按了才顯示原因（`add-card-error.html`，`noon.md` §3）。
 5. 改用舊文章時，跟讀 5 句是否也來自那篇舊文章（應該是，`daily-prep` 同一篇）→ TechLead 確認。
-6. **計畫 failed 時，中午複習用哪一份卡單。** 上文寫中午字卡複習不需要今天的素材、照常可以做；但 failed 的 `POST /plan/today` 沒有 `cardIds`（見上方 Architect 回覆）。本版不發明答案。時段列的中午一步仍可點，原型假資料仍寫「複習 25 張」只是示意。→ PM／Architect。同題亦記在 `home.md` §3。
+6. ~~計畫 failed 時，中午複習用哪一份卡單~~ 已決定（PM 2026-12-02 補充）：中午複習仍可做。卡單依 AC-07 補滿（先到期舊卡，再從種子庫補新卡）；張數可能不足 25，文案用當天 N，並顯示「今天只有 N 張」；0 張依 AC-26。沒備好卡上保留「中午的字卡複習不需要今天的素材，照常可以做。」**資料來源由 Architect／TechLead 定；若技術做不到 PM 會重新裁定。** N＜25 的首頁示範見 `index-noon-short.html`（`home.md` §2.3）。
 7. ~~`slotAt` 已是晚上時用哪張沒備好卡、小標是否寫死「早上 · 07:30」~~ 已決定（PM 2026-12-02 C）：任何時段都用同一張「今天的素材沒備好」卡，小標跟 `slotAt`，不寫死早上。見 `home-prep-failed-evening.html`。
