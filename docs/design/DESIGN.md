@@ -1,4 +1,4 @@
-# DESIGN：english-coach 設計系統（D2a＋D2b 第 1、2 批，v1.8）
+# DESIGN：english-coach 設計系統（D2a＋D2b 第 1、2 批，v1.8.1）
 
 - 編號：D-003（D2a）。分支 `design/system`。依據：`docs/design/BRIEF.md` v1.0、PRD v1.3（PR #52；v1.2 也比對過）、`english-coach-plan.md`、D1 決定（§11）、ARCHITECTURE v1.9 §9.1／ADR-014（PR #53 已於 2026-11-26 20:03 合併，f1a6077）。
 - v1.1（D2 第 2 輪，2026-11-26）：依 PM 文案檢查（PR #54 留言 13 點）與 Hansheng 19:48 決定修訂：streak 條件文案、Mastered 改 M2 刻度、AC-15 無 `:has()` 退回、診斷標記可點、新增「今天只有 N 張」畫面。
@@ -10,6 +10,7 @@
 - v1.7（對齊 PRD v1.6，2026-11-28；分支 `design/prd-v16-align`）：依 PRD v1.6（#106）與 Hansheng 已合併的 #96、#103、#108。中午排入 0 張改為已決定（AC-26／Q-42：打開複習即進入並完成，畫面顯示「今天只有 0 張」）；補首頁完成態 `index-noon-zero.html`、日曆／明細 11/11 例。設定頁聲音下拉加上 Kore（女聲）、Puck（男聲），顯示名稱與順序照 AC-24／Q-43，預設仍是 Ava（女聲）。Azure 額度用完用字改為已決定（AC-25／Q-44：「下個月再試」，不寫確切日期）。設定頁每月上限與本月用量對齊 ARCH v1.13／ADR-019（#108：0～1000、同意時必填、預填 300、估算非帳單、匯率 35）。AC-10 Given「隨時手動新增」改為已決定。拿掉已結案的「待 Hansheng／待決」。沒有新增 token。
 - v1.7.1（PR #115 PM 對照後小修，2026-11-28；同一分支）：中午練習紀錄列本版不能點開改為已決定（PM：這是 PRD 的產品範圍；若之後要開，須先走 G1 增補 AC-22）。設定頁歷史句補齊四個聲音名稱；BRIEF 把手動新增改為隨時可用、不算中午步驟（Q-41／AC-10）。本月付費用量加「實際費用以供應商帳單為準」（ARCH §4.15.5）。
 - v1.8（T-036 履歷檔名與去個資計數顯示，2026-12-02；分支 `design/t036-upload-display`）：依 ARCH v1.14 §4.21（#114）與 Architect 建議。履歷卡與設定列顯示清理後的原始檔名（不改成通用 `resume.pdf`）；360 寬截斷主體、副檔名留在右邊。去個資計數只列 > 0 的類別，標籤為「n 支電話／n 個 Email／n 個地址」，全為 0 時寫「沒有找到電話、Email、地址」。新增 `resume-long-name.html`、`resume-pii-zero.html`、`resume-pii-one.html`、`settings-resume-long.html`。沒有新增 token。
+- v1.8.1（PR #199 PM 對照後，2026-12-02；同一分支）：H 維持主體「…」、副檔名留在右邊；I 用「地址」不用「住址」（NFR-04）；J 維持「請留在這一頁」，離開而中斷則不顯示成功、不取代舊履歷與舊題目，不做背景上傳；K 練習紀錄保留題目、逐字稿與分數，拿掉引用履歷列、不加新標籤（AC-22／AC-12）；L 還沒上傳時設定列副標為「還沒上傳」。新增 `settings-resume-empty.html`。沒有新增 token。
 - 方向：**R2-C 夜幕焦點**（Hansheng 2026-11-26 18:40 選定）。深色模式＝**跟隨系統＋手動三段切換（淺色／深色／跟隨系統）**。
 - 交付物：本文件、`tokens.json`、元件展示頁 `prototype/screens/system.html`、可點的靜態原型 `prototype/screens/*.html`（假資料）、畫面規格 `screens/*.md`、基準截圖 `screens/shots/`。
 - 範圍：D2a＝登入、首頁今日任務、早上閱讀、跟讀闖關、中午複習、晚上口說（診斷 AC-15、跟讀改寫、無稿重答、結果）＋主題切換。D2b 第 1 批補上紀錄、履歷、錯誤、素材沒備好；第 2 批補上設定、新增字卡。字卡清單／搜尋仍以 `later.html` 佔位。

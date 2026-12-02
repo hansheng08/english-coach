@@ -1,5 +1,5 @@
 # 履歷與面試題（D-005，D2b 第 1 批）｜AC-11、AC-12、AC-13、NFR-04
-原型：`resume-empty.html`（還沒上傳）、`resume-generating.html`（處理中）、`resume.html`（有履歷＋題目：短檔名、已移除電話與 Email）、`resume-long-name.html`（檔名較長，360 寬截斷）、`resume-pii-zero.html`（去個資計數全為 0）、`resume-pii-one.html`（只移除一類：地址）、`resume.html#del`（刪除確認，截圖檔名 `resume-del-*`）、`resume-deleted.html`（刪除完成）。設定列長檔名見 `settings-resume-long.html`。截圖：`shots/{resume-empty,resume-generating,resume,resume-long-name,resume-pii-zero,resume-pii-one,resume-del,resume-deleted,settings-resume-long}-*`。
+原型：`resume-empty.html`（還沒上傳）、`resume-generating.html`（處理中）、`resume.html`（有履歷＋題目：短檔名、已移除電話與 Email）、`resume-long-name.html`（檔名較長，360 寬截斷）、`resume-pii-zero.html`（去個資計數全為 0）、`resume-pii-one.html`（只移除一類：地址）、`resume.html#del`（刪除確認，截圖檔名 `resume-del-*`）、`resume-deleted.html`（刪除完成）。設定列長檔名見 `settings-resume-long.html`；還沒上傳見 `settings-resume-empty.html`。截圖：`shots/{resume-empty,resume-generating,resume,resume-long-name,resume-pii-zero,resume-pii-one,resume-del,resume-deleted,settings-resume-long,settings-resume-empty}-*`。
 依據：PRD AC-11（上傳英文履歷 PDF 或 DOCX，60 秒內產生 ≥ 15 題，自我介紹／行為題／技術題各 ≥ 3，每題標示引用的履歷經歷；新上傳的取代舊的）、AC-12（點「刪除履歷」→ 原檔與解析文字從雲端刪除，之後產生的題目不再引用，並顯示刪除完成）、AC-13（有履歷題只出履歷題，沒有時從題庫出題）、NFR-04（只供本人練習；送 AI 前移除電話、Email、地址；可刪除）；ARCHITECTURE §3 `resume`／`question` 表、§4.9 第 4 點（刪除＝先 retire 履歷題、再刪 `resume`、再刪 Storage）、§5.1 `POST /resume`（≤ 60 s）／`DELETE /resume`（≤ 5 s）、§7（瀏覽器端解析＋去個資，原檔放私有 bucket）、§4.21（`file_name` 為清理後的原始檔名 basename、`pii_removed` 為 `{ phone, email, address }`；T-036、ADR-020 決定 5）。
 
 ## 1. 狀態
@@ -19,7 +19,7 @@
 
 
 ## 2. 入口（已決定：Hansheng，隨 #93 合併）
-- 履歷不是底部分頁。兩個入口：①設定頁的「履歷」列（`settings.html#resume`，列出檔名與題數）；②還沒有履歷時，晚上題目卡的引用列改成「內建題庫的題目」＋連結「上傳履歷，改練你自己的題目」（金色底線字，≥48px）→ `resume-empty.html`（原型 `evening-noresume.html`，截圖 `shots/evening-noresume-*`）。有履歷時，晚上題目卡的「引用你的履歷」也可連過來。原型的返回列先回「今天」。
+- 履歷不是底部分頁。兩個入口：①設定頁的「履歷」列（`settings.html#resume`；有履歷時列出檔名與題數，還沒上傳時副標「還沒上傳」）；②還沒有履歷時，晚上題目卡的引用列改成「內建題庫的題目」＋連結「上傳履歷，改練你自己的題目」（金色底線字，≥48px）→ `resume-empty.html`（原型 `evening-noresume.html`，截圖 `shots/evening-noresume-*`）。有履歷時，晚上題目卡的「引用你的履歷」也可連過來。原型的返回列先回「今天」。
 
 ## 3. 清理後的檔名（T-036，ARCH v1.14 §4.21）
 
@@ -31,9 +31,9 @@
 |---|---|---|
 | 履歷頁「目前的履歷」卡（`.filecard` 的 `.fn`） | `{fileName}`；下一行「{月/日} 上傳・{PDF 或 DOCX}」 | `resume.html`（假資料 `Hansheng_Resume_2026.pdf`、`11/20 上傳・PDF`） |
 | 處理中頁同一張檔案卡 | 同一檔名；下一行「剛剛選取・{PDF 或 DOCX}」；此步不列去個資計數 | `resume-generating.html` |
-| 設定頁「履歷」列副標 | `{fileName}・{題數} 題`（既有格式，例「Hansheng_Resume_2026.pdf・16 題」） | `settings.html`；長檔名：`settings-resume-long.html` |
+| 設定頁「履歷」列副標 | 有履歷：`{fileName}・{題數} 題`（例「Hansheng_Resume_2026.pdf・16 題」）。還沒上傳：只寫「還沒上傳」，不放檔名、不放題數（PM 2026-12-02，L） | `settings.html`；長檔名：`settings-resume-long.html`；還沒上傳：`settings-resume-empty.html` |
 
-換新履歷後，檔名與計數一併換成這一次的（§4.21）。還沒上傳或已刪除時，這兩處都不顯示檔名。
+換新履歷後，檔名與計數一併換成這一次的（§4.21）。還沒上傳或已刪除時不顯示檔名；設定列改寫「還沒上傳」（見 `settings.md`）。
 
 **360 寬怎麼截斷**（顯示規則；契約層 200 字元截斷是另一件事，顯示前檔名已清理完）：
 
@@ -66,6 +66,15 @@
 
 這一行只出現在有履歷的「目前的履歷」卡（檔名與「上傳・格式」下面）。處理中、還沒上傳、已刪除都不寫計數。設定列只寫檔名與題數，不寫去個資計數。
 
+
+## 5. 處理中離開頁面（T-036；已決定，PM 2026-12-02）
+
+畫面維持「請留在這一頁；完成後這裡會換成題目清單。」（`resume-generating.html`）。
+
+- `POST /resume` 是一次請求（≤ 60 s，ARCH §5.1）。**不做背景上傳**：離開頁面就中斷這次請求，不會在背景繼續跑完。
+- 若因此中斷：不顯示成功（不出現題目清單、也不出現刪除完成那類成功列）。**不取代**舊履歷與舊題目；回來時仍是離開前的履歷與題目（還沒上傳過則仍是還沒上傳）。
+- 只有請求成功完成，才換成新履歷與新題目（AC-11「新上傳的履歷取代舊的」）。
+
 ## 已決定（PM 2026-11-27，§15.6 對照）
 - 送 AI 前**不**加強制預覽去個資文字的步驟；改在履歷卡顯示移除了幾項（一行，假資料「已移除 2 支電話、1 個 Email」）。
 
@@ -76,11 +85,17 @@
 
 - 題目清單與晚上題目卡**都不顯示**「被問過幾次」（幕僚長 2026-11-27 決定；PM：AC-13 只用次數排序，AC-11／AC-22 不要求顯示，PRD 不改）。晚上題目卡原本的「（被問過 0 次）」已拿掉（`evening.html`、`evening-record.html`）。
 
+## 已決定（PM 2026-12-02，PR #199 對照）
+- **H**：檔名截斷維持現況：主體以「…」截短，副檔名留在右邊（見 §3）。
+- **I**：去個資類別用「地址」，不用「住址」。這是 PRD NFR-04 的用字。
+- **J**：維持「請留在這一頁」。離開頁面而中斷上傳時，不顯示成功、不取代舊履歷與舊題目；不做背景上傳。見 §5。
+- **K**：練習紀錄保留該次的題目、逐字稿與分數（AC-22）；不再顯示「引用你的履歷：…」列（AC-12）；不加新標籤。見 `growth.md`。換新或刪除履歷後，舊次練習的題目正文仍在紀錄裡。
+
 ## 不確定
 1. ~~入口~~ 已決定，見 §2。
-2. 處理中能不能離開頁面：`POST /resume` 是一次請求（≤ 60 s），離開可能中斷；原型寫「請留在這一頁」→ TechLead（T-036）。
-3. 舊履歷題在換新履歷後是否還出現在練習紀錄（紀錄保留，題目標 retired）→ 設計假設：紀錄照常顯示舊題目 → TechLead 確認。
+2. ~~處理中能不能離開頁面~~ 已決定，見 §5 與「已決定（PM 2026-12-02）」J。
+3. ~~舊履歷題在換新後是否還出現在練習紀錄~~ 已決定，見「已決定（PM 2026-12-02）」K 與 `growth.md`：該次題目、逐字稿與分數保留，不再顯示引用履歷列。
 4. ~~題目清單要不要顯示「被問過幾次」~~ 已決定：不顯示（見「已決定」）。
-5. ~~是否顯示原始檔名、是否只列計數 > 0 的類別~~ 已決定，見 §3、§4（本單採用 Architect 建議）。
-6. 截斷時是否必須露出副檔名：ARCH §4.21 的「盡量保留副檔名」寫的是契約層 200 字元截斷，不是 360 寬的顯示。本版顯示規則讓 `.pdf`／`.docx` 留在右邊；若只要末端省略（副檔名可能被吃掉）→ PM。
-7. 「地址」用字：NFR-04 與 ARCH 都寫「地址」，本版不改成「住址」或其他詞。ARCH 曾說若 Designer 要調整「地址」用字可另定 → 若要改詞交 PM。
+5. ~~是否顯示原始檔名、是否只列計數 > 0 的類別~~ 已決定，見 §3、§4。
+6. ~~截斷時是否必須露出副檔名~~ 已決定，見「已決定（PM 2026-12-02）」H：主體「…」、副檔名留在右邊。
+7. ~~「地址」用字~~ 已決定，見「已決定（PM 2026-12-02）」I：用「地址」，不用「住址」（NFR-04）。
