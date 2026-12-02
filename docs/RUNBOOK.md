@@ -193,6 +193,22 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 - 改 `SUPABASE_INTERNAL_IMAGE_REGISTRY`：設了之後只剩單一候選，反而失去 GHCR 與 Docker Hub 的自動備援。
 - 升級 CLI：3.3.0、3.4.0 的 release notes 看不出與本問題有關，3.4.0 還改了預設啟動方式，風險另案評估。
 
+**更正（O-038，2026-12-02）：占用者是 runner 自己，同一 job 內重試救不回**
+
+- 事實（PR #187 的 PR run 46677906196，第 1 次嘗試，`taskcheck` job 142754451214，台北時間 12/01 23:26～23:27）：預留埠已生效（`supabase-start: reserved ports now: 54320-54329`），3 次嘗試都是 `failed to bind host port 0.0.0.0:54322/tcp: address already in use`，總結行 `supabase-start: FAILED: after 3 attempt(s), kind=port-bind: attempts exhausted`。三次診斷都是同一條連線（runner 私有 IP 以 `<runner IP>` 代替）：`ESTAB 0 725 [::ffff:<runner IP>]:54322 [::ffff:140.82.112.21]:443 users:(("Runner.Worker",pid=1924,fd=135))`；沒有容器、沒有 LISTEN。
+- 判斷：GitHub runner 程式 `Runner.Worker` 連到 GitHub（`:443`）的長連線，來源埠恰好是 54322，在預留埠生效前就建立（預留只影響之後分配的來源埠），並持續整段重試。「清理後仍有非 Docker 行程」只看 LISTEN，所以 ESTAB 占用不會提早停止。O-031 合併後到 12/02 的 PR run 中，120 個啟動 job 靠重試救回 0 個。
+- 處理：不清掉 54322（關掉 runner 自己的連線可能中斷日誌上傳與 job 心跳）；改由 `ci-autorerun.yml` 換新 runner 重跑一次（下一段）。根本解是把本機埠移出 ephemeral 範圍，要改 `supabase/`，另走 Architect 與 Hansheng。
+
+**自動重跑（O-038，`ci-autorerun.yml`）**
+
+- 觸發：`ci` 完成（`workflow_run`）。job 只在同 repo、`pull_request`、結論 `failure`、`run_attempt == 1` 時執行，所以最多自動重跑 1 次；第 2 次嘗試再紅就照「CI 試錯上限」人工處理。不是必過檢查，不影響 `ci-ok`。
+- 判斷只在 `tooling/ci-autorerun.mjs`：至少一個 job 在三個啟動步驟之一失敗且日誌有 `supabase-start: FAILED: … kind=port-bind` 總結行；其他沒成功的 job 只能是 `ci-ok`（或 `e2e` 已標記時的 `taskcheck`）；每個沒成功的 job 日誌都讀得到。腳本 `.github/scripts/ci-autorerun.sh` 只讀 API、組輸入、照結果呼叫一次 `rerun-failed-jobs`，日誌不印出。
+- 權限：頂層 `permissions: {}`；job 只有 `contents: read`（checkout main）、`actions: write`（讀 jobs 與日誌、重跑）；不 checkout PR、`persist-credentials: false`、不用 secret。`ci-workflow-check` 凍結這些條件。
+- 證據行（job 日誌與 job summary）：`ci-autorerun: run <id> attempt 1: rerun (taskcheck)` 或 `ci-autorerun: run <id> attempt <n>: skip (<原因>)`。API 或判斷失敗時 job 紅燈（`ci-autorerun: FAILED: …`），不會重跑。
+- **人工重跑**：在 run 頁面按 **Re-run failed jobs**（或 Re-run all jobs）。**不要只重跑 `ci-ok`**：只重跑 `ci-ok` 時，失敗的 `taskcheck` 沿用舊結果，`ci-ok` 仍紅（run 46677906196 第 2 次嘗試）。
+- **未驗證**：`GITHUB_TOKEN` 以上述權限呼叫 `rerun-failed-jobs` 能否建立第 2 次嘗試。workflow 只在 main 上才會被觸發，只能在合併後第一次真實綁埠失敗時確認（run 出現第 2 次嘗試、觸發者為 `github-actions[bot]`）。被拒時腳本非 0（job 紅燈可見），改為人工 Re-run failed jobs，不另找權杖，回報幕僚長。
+- 統計：搜尋 `ci-autorerun:` 證據行的 rerun／skip 次數與原因，和上面「靠重試救回」一起回報。
+
 **接線 PR run 驗證項**：`sudo -n sysctl` 在 GitHub 託管 runner 是否成功（看讀回值那行或 `::warning`）；`sudo -n ss` 能否顯示行程名稱；`db` job 的 `node` 可用。三項都在接線 PR 的 CI 日誌確認，失敗時的處理已寫在上面（警告繼續／無行程名稱視為非 Docker／加 `setup-node`）。
 
 

@@ -126,6 +126,7 @@ jobs:
           bash .github/scripts/ci-guard-mode-test.sh
           bash .github/scripts/pr-body-check-test.sh
           bash .github/scripts/ci-supersede-test.sh
+          bash .github/scripts/ci-autorerun-test.sh
           bash .github/scripts/supabase-start-test.sh
           node .github/scripts/claude-permission-check.mjs .
           node .github/scripts/fail-open-lint.mjs .
