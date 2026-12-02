@@ -65,12 +65,12 @@
 .nt-mix b{color:var(--color-ink)}
 .notice .muted{color:var(--color-ink-2)}
 @media (min-width:900px){
-  .short{grid-template-rows:auto auto 1fr}
-  .short .notice{grid-column:1;grid-row:1}
+  .short{grid-template-rows:auto auto auto 1fr}
   .short .simp-note{grid-column:1;grid-row:1}
-  .short .qcard{grid-row:2}
-  .short .rail{grid-row:1/span 3}
-  .short .actionbar{grid-column:1;grid-row:3}
+  .short .notice{grid-column:1;grid-row:2}
+  .short .qcard{grid-row:3}
+  .short .rail{grid-row:1/span 4}
+  .short .actionbar{grid-column:1;grid-row:4}
 }
 </style>
 </head>
@@ -81,7 +81,7 @@
   <div class="side-r"><a class="avatar" href="#account" aria-label="帳號與外觀"><span>H</span></a></div>
 </div></header>
 <main class="page flow review recall short">
-  <p class="note-soft simp-note" role="status">今天題目是簡化版：今天題目的語言模型沒有回應。</p>
+  <p class="note-soft simp-note" role="status">今天題目是簡化版：語言模型沒有回應。</p>
   <section class="panel notice" role="status" aria-labelledby="sh-h">
     <span class="nt-i"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/></svg></span>
     <div><h2 id="sh-h" class="nt-t">今天只有 12 張</h2>

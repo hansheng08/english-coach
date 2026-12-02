@@ -60,13 +60,13 @@
 
 | `noonFallbackReason` | 畫面一句 |
 |---|---|
-| `settings_read_failed` | 今天題目是簡化版：今天讀不到你的設定。 |
-| `usage_read_failed` | 今天題目是簡化版：今天無法確認本月用量。 |
-| `no_consent` | 今天題目是簡化版：付費供應商要先在設定頁同意並設定每月上限。 |
+| `settings_read_failed` | 今天題目是簡化版：讀不到你的設定。 |
+| `usage_read_failed` | 今天題目是簡化版：無法確認本月用量。 |
+| `no_consent` | 今天題目是簡化版：還沒同意使用付費供應商。 |
 | `monthly_cap_reached` | 今天題目是簡化版：本月付費上限已用完。 |
-| `resolve_failed` | 今天題目是簡化版：今天沒有可用的語言模型。 |
-| `llm_batch_failed` | 今天題目是簡化版：今天題目的語言模型沒有回應。 |
-| 解析層的 `'unknown'`（契約規定伺服器不得寫入或輸出此值；遇到無法辨識或空字串時前端／解析層落到這個值） | 今天題目是簡化版：今天題目改用基本題型。 |
+| `resolve_failed` | 今天題目是簡化版：沒有可用的語言模型。 |
+| `llm_batch_failed` | 今天題目是簡化版：語言模型沒有回應。 |
+| 解析層的 `'unknown'`（契約規定伺服器不得寫入或輸出此值；遇到無法辨識或空字串時前端／解析層落到這個值） | 今天題目是簡化版：改用基本題型。 |
 | `null` 或缺這個鍵 | 不顯示這句（完整題，或尚無法區分）。 |
 
 管線短路、先發生的原因勝出（#206 優先順序，不是不確定）：`settings_read_failed` ＞ `usage_read_failed` ＞ `no_consent` ＞ `monthly_cap_reached` ＞ `resolve_failed` ＞ `llm_batch_failed`。一次只會帶到一個值。T-061a 階段後端一律寫 `null`，不要顯示簡化版這句（等到 T-025b v1.4 才會填值）。部分 LLM 失敗或只是 enrich 失敗時契約也寫 `null`，同樣不顯示。

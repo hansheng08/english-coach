@@ -19,13 +19,13 @@
 
 | `noonFallbackReason` | 畫面一句 |
 |---|---|
-| `settings_read_failed` | 今天題目是簡化版：今天讀不到你的設定。 |
-| `usage_read_failed` | 今天題目是簡化版：今天無法確認本月用量。 |
-| `no_consent` | 今天題目是簡化版：付費供應商要先在設定頁同意並設定每月上限。 |
+| `settings_read_failed` | 今天題目是簡化版：讀不到你的設定。 |
+| `usage_read_failed` | 今天題目是簡化版：無法確認本月用量。 |
+| `no_consent` | 今天題目是簡化版：還沒同意使用付費供應商。 |
 | `monthly_cap_reached` | 今天題目是簡化版：本月付費上限已用完。 |
-| `resolve_failed` | 今天題目是簡化版：今天沒有可用的語言模型。 |
-| `llm_batch_failed` | 今天題目是簡化版：今天題目的語言模型沒有回應。 |
-| 解析層 `'unknown'`（伺服器不得寫入或輸出） | 今天題目是簡化版：今天題目改用基本題型。 |
+| `resolve_failed` | 今天題目是簡化版：沒有可用的語言模型。 |
+| `llm_batch_failed` | 今天題目是簡化版：語言模型沒有回應。 |
+| 解析層 `'unknown'`（伺服器不得寫入或輸出） | 今天題目是簡化版：改用基本題型。 |
 | `null` 或缺鍵 | 不顯示這句。 |
 
 優先順序（#206，管線短路、先發生的勝出）：`settings_read_failed` ＞ `usage_read_failed` ＞ `no_consent` ＞ `monthly_cap_reached` ＞ `resolve_failed` ＞ `llm_batch_failed`。T-061a 階段一律 `null`，不顯示簡化版。不寫「改用免費」，不暗示當天還能升級成完整題。
