@@ -13,8 +13,8 @@
 | [errors.md](errors.md) | `error-quota.html`、`error-paid-cap.html` | 錯誤卡；免費額度用完、付費上限用完 |
 | [dashboard.md](dashboard.md) | `records.html` | 紀錄：儀表板＋打卡日曆 |
 | [growth.md](growth.md) | `growth.html`；`log.html` → `log-detail.html` | 紀錄：成長曲線；練習紀錄 |
-| [resume.md](resume.md) | `resume-empty.html` → `resume-generating.html` → `resume.html`（`#del` 刪除確認）→ `resume-deleted.html` | 履歷上傳、題目、刪除 |
-| [settings.md](settings.md) | `settings.html`；錯誤狀態 `settings-error.html` | 設定：外觀、時段、複習間隔、供應商、付費、履歷、帳號 |
+| [resume.md](resume.md) | `resume-empty.html` → `resume-generating.html` → `resume.html`（短檔名、混合計數；`#del` 刪除確認）→ `resume-deleted.html`；`resume-long-name.html`、`resume-pii-zero.html`、`resume-pii-one.html`；設定長檔名 `settings-resume-long.html`、還沒上傳 `settings-resume-empty.html` | 履歷上傳、題目、刪除；檔名與去個資計數（T-036） |
+| [settings.md](settings.md) | `settings.html`；錯誤狀態 `settings-error.html`；履歷列還沒上傳 `settings-resume-empty.html`、長檔名 `settings-resume-long.html` | 設定：外觀、時段、複習間隔、供應商、付費、履歷、帳號 |
 | [theme.md](theme.md) | 任一頁 `#account`、`system.html` | 主題三段切換 |
 
 - 元件展示：`../prototype/screens/system.html`。D2b 佔位：`later.html`（字卡清單與搜尋）。所有頁的底部分頁／頂部導覽：今天 `index.html`；中午 0 張完成態 `index-noon-zero.html`、字卡 `later.html?s=cards`、紀錄 `records.html`、設定 `settings.html`（D2b 第 2 批統一）。
