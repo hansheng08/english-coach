@@ -484,3 +484,4 @@ gh version 2.103.0 (2026-10-21)
 - 目前沒有自動發佈 workflow。已決定（Hansheng 2026-11-30 21:58）：接線前由 Hansheng 用 Supabase CLI 手動發佈，前端在 G4 後用 Deploy Hook 發佈、正式網址不加 Cloudflare Access；憲章 §9 的「G4 合併後 CI 自動發佈」另開 O 單接線（編號待開），在那之前不設任何發佈用 GitHub secret。
 - ADR-009 (2) 依同一決定在第 1 階段最後提早驗證（`docs/DEPLOY_SPEC.md` H-E：只部署 `api` 並打 health，不套用 migration）。
 - 正式環境出問題時：先照 `docs/DEPLOY_SPEC.md` §7 回滾，再回報幕僚長；資料庫沒有自動倒退，改走修正 migration 單。
+- T-061a／T-061b 發版順序（ARCHITECTURE v1.23 §4.14.6，依據 PR #206，尚未合併；細節與確認方法在 `docs/DEPLOY_SPEC.md` §6.1）：T-061b 的第二支 migration 要等 T-061a 已合併、已部署、且新版已確認在線之後才能套用（也才能合併到 main）。條件 ② 讀 `supabase functions list`（或 Dashboard）上 `api` 與 `daily-prep` 的更新時間。順序錯了會讓當天計畫無法變成 `ready`（錯誤 `23514`）；恢復先立刻部署 T-061a 的函式，不行再由 TechLead 開單用向前 migration 只拿掉 check ③。
