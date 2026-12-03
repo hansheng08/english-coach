@@ -1,5 +1,5 @@
 // QA probes for the T-025a PlanStore (QA-5) and listProfileUserIds (QA-6): exact write payloads, filters and row mapping.
-import { ArticleIdSchema, CardIdSchema, PlanDateSchema, QuestionIdSchema, UserIdSchema, type PlanFailure } from '@english-coach/contracts';
+import { ArticleIdSchema, PlanDateSchema, QuestionIdSchema, UserIdSchema, type PlanFailure } from '@english-coach/contracts';
 import { expectErr, expectOk } from '@english-coach/contracts/testing';
 import { describe, expect, it } from 'vitest';
 import type { DbResponse, PlanDbClient, PlanQuery } from './client.ts';
@@ -62,20 +62,7 @@ const COMPLETE: CompleteInput = {
   articleId: ArticleIdSchema.parse('33333333-3333-4333-8333-333333333333'),
   isFallbackArticle: false,
   shadowItems: [{ source: 'news', text: 'One sentence.', tts_path: null }],
-  noonItems: [
-    {
-      card_id: CardIdSchema.parse('11111111-1111-4111-8111-111111111111'),
-      plain_en: null,
-      cloze_en: 'A ____.',
-      distractors: null,
-      context_zh: null,
-      blocks: null,
-      shuffled_order: null,
-    },
-  ],
-  cardIds: [CardIdSchema.parse('11111111-1111-4111-8111-111111111111')],
   tonightQuestionId: QuestionIdSchema.parse(QUESTION),
-  seedRemaining: 7,
 };
 
 const oneRow = (): DbResponse<unknown> => ({ data: [{ plan_date: '2026-11-28' }], error: null });
@@ -90,20 +77,23 @@ describe('PlanStore writes (QA-5)', () => {
   it('(QA-5) complete writes every column, clears failure and error', async () => {
     const { client, calls } = recording(oneRow);
     expect(expectOk(await planStoreFrom(client, USER).complete(COMPLETE))).toBe(true);
-    expect(argsOf(calls[0], 'update')?.[0]).toEqual({
+    const call = calls[0];
+    expect(argsOf(call, 'update')?.[0]).toEqual({
       status: 'ready',
       actual_category: 'software',
       category_skipped: ['ai'],
       article_id: COMPLETE.articleId,
       is_fallback_article: false,
       shadow_items: COMPLETE.shadowItems,
-      noon_items: COMPLETE.noonItems,
-      card_ids: COMPLETE.cardIds,
       tonight_question_id: QUESTION,
-      seed_remaining: 7,
       error: null,
       failure: null,
     });
+    expect(has(call, 'not', 'noon_prepared_at', 'is', null)).toBe(true);
+    expect(has(call, 'eq', 'user_id', USER)).toBe(true);
+    expect(has(call, 'eq', 'plan_date', PLAN_DATE)).toBe(true);
+    expect(has(call, 'eq', 'status', 'pending')).toBe(true);
+    expect(has(call, 'eq', 'claimed_at', CLAIMED_AT)).toBe(true);
   });
 
   it('(QA-5) fail writes error = failure.error.kind and keeps the pending + claimed_at conditions', async () => {
@@ -156,10 +146,21 @@ describe('PlanStore reads (QA-5)', () => {
 
   it('(QA-5) a pending row keeps its claimed_at', async () => {
     const { client } = recording(() => ({ data: { status: 'pending', claimed_at: CLAIMED_AT, plan_date: '2026-11-28' }, error: null }));
-    expect(expectOk(await planStoreFrom(client, USER).readPlan(PLAN_DATE))).toEqual({
-      plan: { status: 'pending', planDate: PLAN_DATE },
-      claimedAt: CLAIMED_AT,
-    });
+    const stored = expectOk(await planStoreFrom(client, USER).readPlan(PLAN_DATE));
+    expect(stored?.plan).toEqual({ status: 'pending', planDate: PLAN_DATE });
+    expect(stored?.claimedAt).toBe(CLAIMED_AT);
+    // T-061a (AC-T61-6): a row without noon columns reads as not frozen, no lease, no failure.
+    expect(stored).toMatchObject({ noon: { preparedAt: null, claimedAt: null, failure: null } });
+  });
+
+  it('(QA-5) (AC-T61-6) a pending row returns the noon lease and failure columns as stored, without Date conversion', async () => {
+    const lease = '2026-11-28T05:00:00.123456+00:00';
+    const { client } = recording(() => ({
+      data: { status: 'pending', claimed_at: CLAIMED_AT, plan_date: '2026-11-28', noon_claimed_at: lease, noon_failure: FAILURE },
+      error: null,
+    }));
+    const stored = expectOk(await planStoreFrom(client, USER).readPlan(PLAN_DATE));
+    expect(stored).toMatchObject({ claimedAt: CLAIMED_AT, noon: { preparedAt: null, claimedAt: lease, failure: FAILURE } });
   });
 
   it('(QA-5) a ready row maps seed_remaining', async () => {

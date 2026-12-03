@@ -196,13 +196,28 @@ describe('claim and runPrepare outcomes (QA-3)', () => {
   });
 });
 
+function readyCardIds(plan: { status: string; cardIds?: readonly string[] }): readonly string[] | undefined {
+  return plan.status === 'ready' ? plan.cardIds : undefined;
+}
+
+// T-061a (AC-T61-6, AC-T61-8): the list is written by freezeNoon before complete(), and complete() no longer carries it.
+function completeOmitsCardIds(completed: readonly object[]): boolean {
+  return completed[0] !== undefined && !('cardIds' in completed[0]);
+}
+
+function frozenCardIds(freezes: readonly { readonly cardIds: readonly string[] }[]): readonly string[] | undefined {
+  return freezes[0]?.cardIds;
+}
+
 describe('card order and refill (QA-4)', () => {
   const fallback = ok(defaultFallback('semiconductor'));
 
   it('(QA-4) card_ids list the due old cards before the new cards', async () => {
     const s = setup({ fallback, cards: [newCard(1), dueCard(2, '2026-11-20')] });
-    expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
-    expect(s.state.completed[0]?.cardIds).toEqual([cardId(2), cardId(1)]);
+    const plan = expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
+    expect(readyCardIds(plan)).toEqual([cardId(2), cardId(1)]);
+    expect(frozenCardIds(s.state.noonFreezes)).toEqual([cardId(2), cardId(1)]);
+    expect(completeOmitsCardIds(s.state.completed)).toBe(true);
   });
 
   it('(QA-4) a refill never takes a card outside the first selection that has no example and no meaning', async () => {
@@ -212,11 +227,13 @@ describe('card order and refill (QA-4)', () => {
       newCard(26, { exampleEn: null, meaningZh: null }),
     ];
     const s = setup({ fallback, cards });
-    expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
-    const ids = s.state.completed[0]?.cardIds;
+    const plan = expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
+    const ids = readyCardIds(plan);
     expect(ids).toHaveLength(24);
     expect(ids).not.toContain(cardId(1));
     expect(ids).not.toContain(cardId(26));
+    expect(frozenCardIds(s.state.noonFreezes)).toEqual(ids);
+    expect(completeOmitsCardIds(s.state.completed)).toBe(true);
   });
 
   it('(QA-4) whitespace-only example and meaning count as missing for the refill', async () => {
@@ -226,10 +243,12 @@ describe('card order and refill (QA-4)', () => {
       newCard(26, { exampleEn: '   ', meaningZh: ' ' }),
     ];
     const s = setup({ fallback, cards });
-    expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
-    const ids = s.state.completed[0]?.cardIds;
+    const plan = expectOk(await preparePlan(s.deps, USER, PLAN_DATE));
+    const ids = readyCardIds(plan);
     expect(ids).toHaveLength(24);
     expect(ids).not.toContain(cardId(26));
+    expect(frozenCardIds(s.state.noonFreezes)).toEqual(ids);
+    expect(completeOmitsCardIds(s.state.completed)).toBe(true);
   });
 });
 

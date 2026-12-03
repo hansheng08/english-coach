@@ -1,4 +1,4 @@
-import { NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
+import { DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
 import { selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
@@ -119,6 +119,13 @@ describe('mock api: noon', () => {
       expect(plan.meta).toBeNull();
       expect(plan.fallbackReason).toBeNull();
     }
+  });
+
+  it('(AC-T61-18) (TC-27) the default ready noon plan carries noonFallbackReason null and parses as DailyPlan', async () => {
+    const { plan } = await readyPlan('');
+    expect(Object.keys(plan)).toContain('noonFallbackReason');
+    expect(plan.noonFallbackReason).toBeNull();
+    expect(DailyPlanSchema.safeParse(plan).success).toBe(true);
   });
 
   it('(AC-T33-6) review applies applyReview once per card and a second review is a conflict', async () => {

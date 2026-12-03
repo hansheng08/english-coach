@@ -56,6 +56,32 @@ export const PlanMetaSchema = z.object({
 });
 export type PlanMeta = z.infer<typeof PlanMetaSchema>;
 
+/** 中午名單走了「沒有 LLM」路徑的原因（§4.14.6 v1.23）。寫入與 DB check ④只用這些值。 */
+export const NOON_FALLBACK_REASONS = [
+  'settings_read_failed',
+  'usage_read_failed',
+  'no_consent',
+  'monthly_cap_reached',
+  'resolve_failed',
+  'llm_batch_failed',
+] as const;
+export const NoonFallbackReasonSchema = z.enum(NOON_FALLBACK_REASONS);
+export type NoonFallbackReason = (typeof NOON_FALLBACK_REASONS)[number];
+
+/**
+ * 回應 parse：缺鍵或 null 得 null；已知值原樣；其他字串（含空字串）收成 'unknown'。
+ * 'unknown' 只存在於 parse 結果，伺服器不得寫入或輸出（§4.14.6）。
+ */
+export const NoonFallbackReasonFieldSchema = z.preprocess(
+  (v) => (v === undefined ? null : v),
+  z.union([
+    z.null(),
+    NoonFallbackReasonSchema,
+    z.string().transform(() => 'unknown' as const),
+  ]),
+);
+export type NoonFallbackReasonParsed = NoonFallbackReason | 'unknown' | null;
+
 /** POST /plan/today 的回應（跨網路）。最外層 camelCase；裡面重用既有的 jsonb 形狀。 */
 export const DailyPlanSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('pending'), planDate: PlanDateSchema }),
@@ -90,9 +116,29 @@ export const DailyPlanSchema = z.discriminatedUnion('status', [
     seedRemaining: z.number().int().min(0).nullable(),
     meta: PlanMetaSchema.nullable().default(null),
     fallbackReason: PlanFailureSchema.nullable().default(null),
+    noonFallbackReason: NoonFallbackReasonFieldSchema,
   }),
 ]);
 export type DailyPlan = z.infer<typeof DailyPlanSchema>;
+
+/** POST /noon/today 的請求本體；`{}` 等於 `retry: false`。 */
+export const NoonTodayRequestSchema = z.strictObject({ retry: z.boolean().default(false) });
+export type NoonTodayRequest = z.infer<typeof NoonTodayRequestSchema>;
+
+/** POST /noon/today 的回應（跨網路；z.object，多的鍵丟掉）。 */
+export const NoonTodaySchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending'), planDate: PlanDateSchema }),
+  z.object({
+    status: z.literal('ready'),
+    planDate: PlanDateSchema,
+    cardIds: z.array(CardIdSchema).max(25),
+    noonItems: NoonItemsSchema,
+    seedRemaining: z.number().int().min(0).nullable(),
+    noonFallbackReason: NoonFallbackReasonFieldSchema,
+  }),
+  z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanFailureSchema }),
+]);
+export type NoonToday = z.infer<typeof NoonTodaySchema>;
 
 /** evening_answer.failure（jsonb）。status = 'failed' 若且唯若有值（既有 check）。 */
 export const ANSWER_FAILURE_STEPS = ['upload', 'stt', 'diagnose', 'chunks'] as const;

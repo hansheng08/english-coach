@@ -84,11 +84,20 @@ const everyMethod = (store: PlanStore): readonly (() => Promise<unknown>)[] => [
       articleId: ArticleIdSchema.parse('33333333-3333-4333-8333-333333333333'),
       isFallbackArticle: false,
       shadowItems: [],
-      noonItems: [],
-      cardIds: [CardIdSchema.parse('11111111-1111-4111-8111-111111111111')],
       tonightQuestionId: null,
-      seedRemaining: null,
     }),
+  () => store.claimNoonLease({ planDate: PLAN_DATE, noonClaimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }),
+  () =>
+    store.freezeNoon({
+      planDate: PLAN_DATE,
+      lease: CLAIMED_AT,
+      preparedAt: CLAIMED_AT,
+      cardIds: [CardIdSchema.parse('11111111-1111-4111-8111-111111111111')],
+      noonItems: [],
+      seedRemaining: null,
+      reason: null,
+    }),
+  () => store.failNoon({ planDate: PLAN_DATE, lease: CLAIMED_AT, failure: FAILURE }),
   () => store.fail({ planDate: PLAN_DATE, claimedAt: CLAIMED_AT, failure: FAILURE }),
   () => store.readNewsSettings(),
   () => store.readProviderSettings(),
@@ -405,6 +414,148 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
   });
 });
 
+describe('noon lease, freeze and fail (§4.14.6)', () => {
+  const LEASE = '2026-11-28T05:00:00.123456+00:00';
+  const updateOf = (call: Call | undefined): unknown => call?.ops.find((o) => o.method === 'update')?.args[0];
+
+  it('(AC-T61-6) (TC-9) claimNoonLease: unfrozen and (no lease or stale) only, returns the RETURNING string as is', async () => {
+    const { client, calls } = recording(() => ({ data: [{ noon_claimed_at: LEASE }], error: null }));
+    const lease = expectOk(await planStoreFrom(client, USER).claimNoonLease({ planDate: PLAN_DATE, noonClaimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }));
+    expect(lease).toBe(LEASE);
+    const call = calls[0];
+    expect(call?.table).toBe('daily_plan');
+    expect(updateOf(call)).toEqual({ noon_claimed_at: CLAIMED_AT });
+    expect(call && has(call, 'eq', 'user_id', USER) && has(call, 'eq', 'plan_date', PLAN_DATE)).toBe(true);
+    expect(call && has(call, 'is', 'noon_prepared_at', null)).toBe(true);
+    expect(call && has(call, 'or', `noon_claimed_at.is.null,noon_claimed_at.lt.${STALE_BEFORE}`)).toBe(true);
+    expect(call && has(call, 'select', 'noon_claimed_at')).toBe(true);
+
+    const none = recording(() => ({ data: [], error: null }));
+    expect(expectOk(await planStoreFrom(none.client, USER).claimNoonLease({ planDate: PLAN_DATE, noonClaimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }))).toBeNull();
+  });
+
+  it('(AC-T61-6) (TC-9) freezeNoon writes the list, the reason and the clears in one update, matching the lease string untouched', async () => {
+    const { client, calls } = recording(() => ({ data: [{ plan_date: '2026-11-28' }], error: null }));
+    const cardIds = [CardIdSchema.parse('11111111-1111-4111-8111-111111111111')];
+    const frozen = await planStoreFrom(client, USER).freezeNoon({
+      planDate: PLAN_DATE,
+      lease: LEASE,
+      preparedAt: CLAIMED_AT,
+      cardIds,
+      noonItems: [],
+      seedRemaining: null,
+      reason: 'no_consent',
+    });
+    expect(expectOk(frozen)).toBe(true);
+    const call = calls[0];
+    expect(updateOf(call)).toEqual({
+      card_ids: cardIds,
+      noon_items: [],
+      seed_remaining: null,
+      noon_prepared_at: CLAIMED_AT,
+      noon_failure: null,
+      noon_fallback_reason: 'no_consent',
+      noon_claimed_at: null,
+    });
+    expect(call && has(call, 'eq', 'user_id', USER) && has(call, 'eq', 'plan_date', PLAN_DATE)).toBe(true);
+    expect(call && has(call, 'is', 'noon_prepared_at', null)).toBe(true);
+    expect(call && has(call, 'eq', 'noon_claimed_at', LEASE)).toBe(true);
+
+    const lost = recording(() => ({ data: [], error: null }));
+    const none = await planStoreFrom(lost.client, USER).freezeNoon({ planDate: PLAN_DATE, lease: LEASE, preparedAt: CLAIMED_AT, cardIds: [], noonItems: [], seedRemaining: null, reason: null });
+    expect(expectOk(none)).toBe(false);
+  });
+
+  it('(AC-T61-6) (TC-9) failNoon writes noon_failure and releases the lease only for the holder', async () => {
+    const { client, calls } = recording(() => ({ data: [{ plan_date: '2026-11-28' }], error: null }));
+    expect(expectOk(await planStoreFrom(client, USER).failNoon({ planDate: PLAN_DATE, lease: LEASE, failure: FAILURE }))).toBe(true);
+    const call = calls[0];
+    expect(updateOf(call)).toEqual({ noon_failure: FAILURE, noon_claimed_at: null });
+    expect(call && has(call, 'eq', 'user_id', USER) && has(call, 'eq', 'plan_date', PLAN_DATE)).toBe(true);
+    expect(call && has(call, 'is', 'noon_prepared_at', null)).toBe(true);
+    expect(call && has(call, 'eq', 'noon_claimed_at', LEASE)).toBe(true);
+  });
+
+  it('(AC-T61-6) (TC-9) complete() writes none of the four noon columns and requires noon_prepared_at is not null; reclaim never touches noon_*', async () => {
+    const done = recording(() => ({ data: [], error: null }));
+    expectOk(await planStoreFrom(done.client, USER).complete(everyArgsComplete()));
+    const written = Object.keys(updateOf(done.calls[0]) as Record<string, unknown>);
+    for (const column of ['card_ids', 'noon_items', 'seed_remaining', 'noon_fallback_reason', 'noon_prepared_at', 'noon_claimed_at', 'noon_failure']) {
+      expect(written).not.toContain(column);
+    }
+    expect(done.calls[0] && has(done.calls[0], 'not', 'noon_prepared_at', 'is', null)).toBe(true);
+    expect(done.calls[0] && has(done.calls[0], 'eq', 'user_id', USER)).toBe(true);
+
+    const re = recording(() => ({ data: [], error: null }));
+    expectOk(await planStoreFrom(re.client, USER).reclaim({ planDate: PLAN_DATE, claimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }));
+    expect(Object.keys(updateOf(re.calls[0]) as Record<string, unknown>).some((k) => k.startsWith('noon_'))).toBe(false);
+  });
+
+  const readRow = async (columns: Readonly<Record<string, unknown>>, status: 'failed' | 'pending' = 'failed') => {
+    const respond = (): DbResponse<unknown> => ({
+      data: { status, claimed_at: CLAIMED_AT, failure: FAILURE, plan_date: '2026-11-28', ...columns },
+      error: null,
+    });
+    return planStoreFrom(recording(respond).client, USER).readPlan(PLAN_DATE);
+  };
+
+  it('(AC-T61-6) readPlan returns the four noon columns as stored, and the frozen list only when frozen', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const frozen = expectOk(
+      await readRow({
+        noon_prepared_at: LEASE,
+        noon_claimed_at: null,
+        noon_failure: null,
+        noon_fallback_reason: 'resolve_failed',
+        card_ids: [id],
+        noon_items: [],
+        seed_remaining: 3,
+      }),
+    );
+    expect(frozen?.noon).toEqual({ preparedAt: LEASE, claimedAt: null, failure: null, fallbackReason: 'resolve_failed' });
+    expect(frozen?.frozen).toEqual({ cardIds: [id], noonItems: [], seedRemaining: 3 });
+
+    const open = expectOk(await readRow({ noon_prepared_at: null, noon_claimed_at: LEASE, noon_failure: FAILURE }));
+    expect(open?.noon).toEqual({ preparedAt: null, claimedAt: LEASE, failure: FAILURE, fallbackReason: null });
+    expect(open?.frozen).toBeNull();
+  });
+
+  it('(AC-T61-6) (TC-10) noon_fallback_reason: null and a legal value are returned; bogus and the empty string are db_failed', async () => {
+    const ready = {
+      status: 'ready',
+      article_id: '33333333-3333-4333-8333-333333333333',
+      is_fallback_article: false,
+      planned_category: 'ai',
+      actual_category: 'ai',
+      category_skipped: [],
+      shadow_items: [],
+      noon_items: [],
+      card_ids: [],
+      tonight_question_id: null,
+      seed_remaining: null,
+      noon_prepared_at: LEASE,
+    };
+    const respondFor = (reason: unknown) => (call: Call): DbResponse<unknown> => {
+      if (call.table === 'daily_plan') return { data: { claimed_at: CLAIMED_AT, plan_date: '2026-11-28', ...ready, noon_fallback_reason: reason }, error: null };
+      if (call.table === 'news_article') {
+        return { data: { id: ready.article_id, source_id: 'src', title: 'T', original_url: 'https://example.invalid/a', rewritten_text: 'x', sentences: ['x'], chunks: [] }, error: null };
+      }
+      return { data: { id: 'src', name: 'Source' }, error: null };
+    };
+    const read = (reason: unknown) => planStoreFrom(recording(respondFor(reason)).client, USER).readPlan(PLAN_DATE);
+    const asReason = (r: Awaited<ReturnType<typeof read>>) => {
+      const stored = expectOk(r);
+      return stored?.plan.status === 'ready' ? stored.plan.noonFallbackReason : 'not ready';
+    };
+    expect(asReason(await read(null))).toBeNull();
+    expect(asReason(await read('no_consent'))).toBe('no_consent');
+    for (const bad of ['bogus', '']) {
+      const r = await read(bad);
+      expect(r.ok ? null : r.error.kind).toBe('db_failed');
+    }
+  });
+});
+
 function everyArgsComplete(): Parameters<PlanStore['complete']>[0] {
   return {
     planDate: PLAN_DATE,
@@ -414,9 +565,6 @@ function everyArgsComplete(): Parameters<PlanStore['complete']>[0] {
     articleId: ArticleIdSchema.parse('33333333-3333-4333-8333-333333333333'),
     isFallbackArticle: false,
     shadowItems: [],
-    noonItems: [],
-    cardIds: [],
     tonightQuestionId: null,
-    seedRemaining: null,
   };
 }
