@@ -9,14 +9,12 @@ import {
   UpgradeChunkSchema,
   type AppError,
   type ArticleId,
-  type CardId,
   type DailyPlan,
   type LlmProvider,
   type LlmRequest,
   type NewsCategory,
   type NewsChunk,
   type NewsSettings,
-  type NoonItem,
   type PlanDate,
   type PlanFailure,
   type PlanMeta,
@@ -27,21 +25,18 @@ import {
   type UserId,
 } from '@english-coach/contracts';
 import {
-  buildNoonItem,
   categoryTryOrder,
   plannedCategory,
-  selectDailyCards,
-  selectNoonMode,
   selectShadowSentences,
   selectTonightQuestion,
-  type DailyCardSelection,
   type ShadowSentenceCandidate,
 } from '@english-coach/domain';
-import type { CompleteInput, PlanCard, PlanStore } from '../db/plan-store.ts';
+import type { CompleteInput, NoonList, PlanStore } from '../db/plan-store.ts';
 import type { ProviderCallRecord } from '../db/provider-call.ts';
 import type { FetchLike } from '../news/http.ts';
 import { findArticle, type IngestDeps, type NewsEvent } from '../news/ingest.ts';
 import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle, type RewriteDeps } from '../news/rewrite.ts';
+import { failing, leaseAndFreeze, noonNotReady, type Failing } from './prepare-noon.ts';
 
 export type PlanDeps = {
   readonly store: PlanStore;
@@ -131,15 +126,6 @@ export async function claimPlan(deps: PlanDeps, _userId: UserId, planDate: PlanD
   if (!settings.ok) return err(settings.error);
   return claimWith(deps, planDate, plannedCategory(planDate, settings.value));
 }
-
-/** 備料中某一步的失敗：寫進 `failure` 的資料（§5.9.2）。 */
-type Failing = { readonly step: PlanFailure['step']; readonly error: AppError; readonly timeoutSec: number | null };
-
-const failing = (step: PlanFailure['step'], error: AppError, timeoutMs: number | null = null): Failing => ({
-  step,
-  error,
-  timeoutSec: error.kind === 'timeout' && timeoutMs !== null ? timeoutMs / 1000 : null,
-});
 
 type NewsPlanSettings = Pick<NewsSettings, 'rotation_order' | 'lookback_hours'>;
 
@@ -281,55 +267,29 @@ async function shadowItemsFor(deps: PlanDeps, planDate: PlanDate, choice: Articl
   return picked.map((s): ShadowItem => ({ source: s.source, text: s.text, tts_path: null }));
 }
 
-const hasText = (s: string | null): boolean => s !== null && s.trim().length > 0;
+/** 追蹤這次備料有沒有處理過中午名單（daily-prep 失敗前補算只在「還沒處理」時做；§4.14.6）。 */
+type NoonTracker = { handled: boolean };
 
-type CardPlan = { readonly cardIds: readonly CardId[]; readonly noonItems: readonly NoonItem[] };
-
-/** §4.14.5 第 1～6 步（T-025a：沒有種子、沒有 LLM；不改任何卡片）。 */
-function selectCards(cards: readonly PlanCard[], planDate: PlanDate): CardPlan {
-  const byId = new Map<CardId, PlanCard>(cards.map((c) => [c.candidate.cardId, c]));
-  const idsOf = (sel: DailyCardSelection): readonly CardId[] => [...sel.oldCardIds, ...sel.newCardIds, ...sel.extraOldCardIds];
-  const noonOf = (card: PlanCard): NoonItem =>
-    buildNoonItem(
-      {
-        cardId: card.candidate.cardId,
-        chunk: card.chunk,
-        state: card.candidate.schedule.state,
-        exampleEn: card.exampleEn,
-        meaningZh: card.meaningZh,
-      },
-      undefined,
-      planDate,
-    );
-  const select = (pool: readonly PlanCard[]): readonly CardId[] =>
-    idsOf(selectDailyCards({ cards: pool.map((c) => c.candidate), seeds: [], usedSeedChunkIds: new Set<string>() }, planDate));
-  const postpones = (card: PlanCard): boolean =>
-    selectNoonMode({ state: card.candidate.schedule.state, exampleEn: card.exampleEn, meaningZh: card.meaningZh }, noonOf(card)) ===
-    'postpone';
-
-  const first = select(cards);
-  const postponed = new Set<CardId>(first.filter((id) => {
-    const card = byId.get(id);
-    return card !== undefined && postpones(card);
-  }));
-  const chosen =
-    postponed.size === 0
-      ? first
-      : select(
-          cards.filter((c) => {
-            const id = c.candidate.cardId;
-            return !postponed.has(id) && (first.includes(id) || hasText(c.exampleEn) || hasText(c.meaningZh));
-          }),
-        );
-  const items: NoonItem[] = [];
-  const ids: CardId[] = [];
-  for (const id of chosen) {
-    const card = byId.get(id);
-    if (card === undefined) continue;
-    ids.push(id);
-    items.push(noonOf(card));
+/** 計畫要寫 `ready` 前的中午名單：已凍結用凍結的；否則搶租約→算→凍結（§4.14.6 路徑 2）。 */
+async function noonForPlan(deps: PlanDeps, planDate: PlanDate, tracker: NoonTracker): Promise<Result<NoonList, Failing>> {
+  tracker.handled = true;
+  const stored = await deps.store.readPlan(planDate);
+  if (!stored.ok) return err(failing('cards', stored.error));
+  const frozen = stored.value?.frozen ?? null;
+  if (frozen !== null) return ok(frozen);
+  const attempt = await leaseAndFreeze(deps, planDate);
+  switch (attempt.kind) {
+    case 'frozen':
+      return ok(attempt.list);
+    case 'busy':
+      return err(noonNotReady());
+    case 'failed':
+      return err(attempt.failing);
+    default: {
+      const unreachable: never = attempt;
+      return unreachable;
+    }
   }
-  return { cardIds: ids, noonItems: items };
 }
 
 /** 搶到認領後的第 1～6 步，回要寫入的欄位；任何一步失敗回 Failing。 */
@@ -339,15 +299,15 @@ async function build(
   planned: NewsCategory,
   settings: NewsPlanSettings,
   claimedAt: string,
+  tracker: NoonTracker,
 ): Promise<Result<Omit<CompleteInput, 'meta'>, Failing>> {
   const choice = await chooseArticle(deps, planned, settings);
   if (!choice.ok) return err(choice.error);
 
   const shadowItems = await shadowItemsFor(deps, planDate, choice.value);
 
-  const cards = await deps.store.listCardCandidates();
-  if (!cards.ok) return err(failing('cards', cards.error));
-  const plan = selectCards(cards.value, planDate);
+  const noon = await noonForPlan(deps, planDate, tracker);
+  if (!noon.ok) return err(noon.error);
 
   const questions = await deps.store.listQuestionCandidates();
   if (!questions.ok) return err(failing('internal', questions.error));
@@ -360,10 +320,7 @@ async function build(
     articleId: choice.value.articleId,
     isFallbackArticle: choice.value.isFallback,
     shadowItems,
-    noonItems: plan.noonItems,
-    cardIds: plan.cardIds,
     tonightQuestionId: selectTonightQuestion(questions.value),
-    seedRemaining: null,
     fallbackReason: choice.value.fallbackReason,
   });
 }
@@ -420,7 +377,12 @@ async function writeFailure(deps: PlanDeps, planDate: PlanDate, claimedAt: strin
 }
 
 /** 先 claimPlan；existing 就直接回；搶到就備料並用一次 update 完成（§4.13.2）。 */
-export async function runPrepare(deps: PlanDeps, _userId: UserId, planDate: PlanDate): Promise<Result<PrepareOutcome, AppError>> {
+export async function runPrepare(
+  deps: PlanDeps,
+  _userId: UserId,
+  planDate: PlanDate,
+  options: { readonly noonBeforeFail?: boolean } = {},
+): Promise<Result<PrepareOutcome, AppError>> {
   const settings = await deps.store.readNewsSettings();
   if (!settings.ok) return err(settings.error);
   const planned = plannedCategory(planDate, settings.value);
@@ -431,8 +393,11 @@ export async function runPrepare(deps: PlanDeps, _userId: UserId, planDate: Plan
   const { claimedAt } = claim.value;
 
   const recording = recordLlm(deps);
-  const built = await build({ ...deps, llm: recording.llm }, planDate, planned, settings.value, claimedAt);
+  const tracker: NoonTracker = { handled: false };
+  const built = await build({ ...deps, llm: recording.llm }, planDate, planned, settings.value, claimedAt, tracker);
   if (!built.ok) {
+    // §4.14.6 路徑 3：daily-prep 在寫計畫 failed 之前先算中午名單；結果不改變計畫的 failure。
+    if (options.noonBeforeFail === true && !tracker.handled) await leaseAndFreeze(deps, planDate);
     const failed = await writeFailure(deps, planDate, claimedAt, built.error);
     return failed.ok ? ok({ plan: failed.value, existing: false }) : err(failed.error);
   }

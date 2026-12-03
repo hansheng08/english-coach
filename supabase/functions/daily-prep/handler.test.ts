@@ -49,6 +49,7 @@ const readyPlan = (planDate: PlanDate): DailyPlan => ({
   seedRemaining: null,
   meta: null,
   fallbackReason: null,
+  noonFallbackReason: null,
 });
 
 function setup(

@@ -60,6 +60,7 @@ export function makePlan(items: readonly NoonItem[], over: Partial<ReadyPlan> = 
     ...over,
     meta: over.meta ?? null,
     fallbackReason: over.fallbackReason ?? null,
+    noonFallbackReason: over.noonFallbackReason ?? null,
   };
 }
 
