@@ -168,7 +168,10 @@ const QuestionRowSchema = z.object({
   retired: z.boolean(),
 });
 
-const AnswerRowSchema = z.object({ question_id: z.string(), created_at: z.string() });
+/** readPlan 的今晚題目附加欄位：缺鍵或型別不對一律 shapeError，不補預設值。 */
+const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nullable(), retired: z.boolean() });
+
+const AnswerRowSchema =z.object({ question_id: z.string(), created_at: z.string() });
 
 const PLAN_COLUMNS =
   'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining, provider_meta, fallback_reason';
@@ -212,10 +215,13 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       typeof questionId === 'string'
         ? await selectOne(
             'select question',
-            mine('question').select('id, text, category').eq('id', questionId).or(orOwnOrShared).maybeSingle(),
+            mine('question').select('id, text, category, cited_experience, retired').eq('id', questionId).or(orOwnOrShared).maybeSingle(),
           )
         : ok(null);
     if (!question.ok) return err(question.error);
+    const extra = question.value === null ? null : TonightQuestionExtraSchema.safeParse(question.value);
+    if (extra !== null && !extra.success) return err(shapeError('select question'));
+    const citedExperience = extra === null || extra.data.retired ? null : extra.data.cited_experience;
     const rawMeta = row['provider_meta'] ?? null;
     const metaRow = rawMeta === null ? null : ProviderMetaRowSchema.safeParse(rawMeta);
     if (metaRow !== null && !metaRow.success) return err(shapeError('select daily_plan'));
@@ -250,7 +256,7 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       tonightQuestion:
         question.value === null
           ? null
-          : { id: question.value['id'], text: question.value['text'], category: question.value['category'] },
+          : { id: question.value['id'], text: question.value['text'], category: question.value['category'], citedExperience },
       seedRemaining: row['seed_remaining'] ?? null,
       meta,
       fallbackReason: row['fallback_reason'] ?? null,

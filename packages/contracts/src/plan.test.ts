@@ -56,7 +56,7 @@ const ready = (over: Record<string, unknown> = {}): Record<string, unknown> => (
   shadowItems: [{ source: 'news', text: 'A sentence.', tts_path: null }],
   noonItems: [noonItem()],
   cardIds: [UUID_A],
-  tonightQuestion: { id: UUID_C, text: 'Tell me about yourself.', category: 'intro' },
+  tonightQuestion: { id: UUID_C, text: 'Tell me about yourself.', category: 'intro', citedExperience: null },
   seedRemaining: null,
   meta: null,
   fallbackReason: null,
@@ -89,6 +89,32 @@ describe('daily_plan.error check list', () => {
 });
 
 describe('plan contracts', () => {
+  it('(AC-T60-1) (TC-1) tonightQuestion accepts citedExperience string, null, and tonightQuestion null', () => {
+    const q = (citedExperience: string | null) => ({ id: UUID_C, text: 'Q', category: 'intro', citedExperience });
+    expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: q('Led a team') })).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: q(null) })).success).toBe(true);
+    expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: null })).success).toBe(true);
+  });
+
+  it('(AC-T60-1) (TC-2) tonightQuestion without citedExperience or with a number is rejected', () => {
+    expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: { id: UUID_C, text: 'Q', category: 'intro' } })).success).toBe(false);
+    expect(DailyPlanSchema.safeParse(ready({ tonightQuestion: { id: UUID_C, text: 'Q', category: 'intro', citedExperience: 5 } })).success).toBe(false);
+  });
+
+  it('(AC-T60-6) (TC-10) (AC-T60-7) (TC-11) the default ready fixture already carries citedExperience and parses', () => {
+    const fixture = ready();
+    expect(fixture['tonightQuestion']).not.toBeNull();
+    expect(fixture['tonightQuestion']).toHaveProperty('citedExperience', null);
+    const parsed = DailyPlanSchema.safeParse(fixture);
+    expect(parsed.success).toBe(true);
+    if (parsed.success && parsed.data.status === 'ready') {
+      expect(parsed.data.tonightQuestion).not.toBeNull();
+      expect(parsed.data.tonightQuestion).toHaveProperty('citedExperience', null);
+    } else {
+      expect.fail('fixture should parse as a ready plan');
+    }
+  });
+
   it('(AC-T25-1) (TC-1) DailyPlanSchema accepts pending, ready and failed (with failure)', () => {
     expect(DailyPlanSchema.safeParse({ status: 'pending', planDate: '2026-11-28' }).success).toBe(true);
     expect(DailyPlanSchema.safeParse(ready()).success).toBe(true);
