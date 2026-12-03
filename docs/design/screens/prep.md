@@ -17,7 +17,8 @@
   | `news_unavailable` | — | 「AI、軟體工程、半導體產業三類都沒有新文章，也沒有還沒讀過的舊文章。」（ARCH 例句省略三類名稱；Designer 保留類別名，較具體） |
   | `timeout` | `error.provider`（顯示名稱 §5.9.4）、`timeout_sec` | 「Gemini 超過 60 秒沒有回應。」（秒數來自 `timeout_sec`，不寫死） |
   | 其他供應商錯誤（`quota_exhausted`、`rate_limited`、`unavailable`、`not_configured`…） | `error.kind`、`error.provider`、`error.retryAfterSec` | 照 `errors.md` §2 的範本；沒有 `retryAfterSec` 時照 `errors.md` §3 |
-  | `db_failed`、`internal` 等 | `error.kind` | 「發生未預期的錯誤。」 |
+  | `db_failed` | `error.kind` | 「伺服器暫時存不了資料。」（與 ARCH §5.0.4、§5.9.2 及 `noon.md` §0b 一致；TechLead 決定 T-062 `planFailureMessage` 用 ARCH 文字） |
+  | `internal` 等其他 | `error.kind` | 「發生未預期的錯誤。」 |
   - `failure.step`（news、rewrite、cards、save、internal）不顯示給使用者，只用在紀錄與除錯。
 - 晚上的「今晚題目」在 `daily_plan` 裡，所以素材沒備好時晚上第一步也在等待。計畫 failed 時回傳沒有 `tonightQuestion`（Architect 回覆 2026-12-02）；焦點卡用同一張「沒備好」卡，小標改為「今晚 · {evening 開始時間}」。
 - 計畫失敗時，**若中午名單已凍結**，複習仍可做（PM 2026-12-02 補充；資料來源已由 ARCH v1.22 §4.14.6 定為 `POST /noon/today` 的 `ready`＋`cardIds`／`noonItems`）。依 AC-07 先排到期舊卡、再從種子庫補新卡；N 可能小於 25，文案用「今天只有 N 張」；0 張依 AC-26（0 張也要凍結）。計畫沒備好卡上的「中午仍可做」那句只在名單已凍結時保留。05:00 連名單都沒建成時，見 §2。
