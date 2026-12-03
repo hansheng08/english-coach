@@ -32,6 +32,8 @@
 //      allowed-tools; the SKILL tells the model to run it until `db-test: OK`;
 //      claude-run-task.yml installs a SHA-pinned supabase/setup-cli and runs
 //      `supabase start` before the Claude step, with no continue-on-error.
+//  10b. (O-040) `pnpm check:ac` (the O-041 pre-push ac-coverage self-check) is allowed
+//      by settings.json and the workflow and listed in --allowedTools.
 //  11. (O-012, O-013) QA-owned files (**/*.qa.test.ts,
 //      supabase/tests/qa_*.sql, docs/qa/mutants/*.json)
 //      are denied for Write and Edit in settings.json while ordinary tests
@@ -120,6 +122,10 @@ export const EXPECTED_MAX_TURNS = 200;
 
 // O-010: pgTAP runner the model may call on Actions.
 export const DB_TEST_COMMANDS = ['pnpm db:test', 'pnpm db:test --tap-dir .tmp/pgtap'];
+
+// O-040: pre-push ac-coverage self-check (O-041 adds the script). The workflow
+// lists it explicitly; settings.json already covers it through `Bash(pnpm check*)`.
+export const CHECK_AC_COMMANDS = ['pnpm check:ac', 'pnpm check:ac --results x.json'];
 
 // O-012: QA-owned files Claude must not Write/Edit, and look-alikes it may.
 export const QA_OWNED_PATHS = [
@@ -615,6 +621,18 @@ export function checkPermissions(inputs) {
     if (actions.decision !== 'allow') errors.push(`claude-run-task.yml + settings do not allow "${cmd}" (got ${actions.decision})`);
     if (!listed.length) errors.push(`claude-run-task.yml --allowedTools does not list "${cmd}"`);
     if (!skill.length) errors.push(`run-task SKILL allowed-tools does not list "${cmd}"`);
+  }
+
+  // O-040: pnpm check:ac allowed by settings and the workflow, listed in --allowedTools
+  // (the SKILL entry comes with O-041, so it is not required here).
+  for (const cmd of CHECK_AC_COMMANDS) {
+    const local = decide(perms, 'Bash', cmd);
+    const actions = decide(perms, 'Bash', cmd, workflowTools);
+    const listed = matchesAny(workflowTools, 'Bash', cmd);
+    report.push(`Bash "${cmd}": settings=${local.decision} actions=${actions.decision} workflow=${listed.length ? 'listed' : 'not listed'}`);
+    if (local.decision !== 'allow') errors.push(`settings.json does not allow "${cmd}" (got ${local.decision}) (O-040)`);
+    if (actions.decision !== 'allow') errors.push(`claude-run-task.yml + settings do not allow "${cmd}" (got ${actions.decision}) (O-040)`);
+    if (!listed.length) errors.push(`claude-run-task.yml --allowedTools does not list "${cmd}" (O-040)`);
   }
 
   // O-012: QA-owned files denied for Write/Edit; look-alikes stay writable.
