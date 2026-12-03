@@ -5,6 +5,7 @@ import {
   NtdSchema,
   ok,
   PlanDateSchema,
+  QuestionIdSchema,
   type AppError,
   type LlmProvider,
   type LlmRequest,
@@ -136,6 +137,22 @@ describe('POST /plan/today (ARCHITECTURE §5.1, §11.2 v1.12)', () => {
     expect(second).toBe(first);
     expect(s.fetchCalls.length).toBe(callsAfterFirst);
     expect(s.state.completed).toHaveLength(1);
+  });
+
+  it('(AC-T60-5) (TC-9) a ready plan returns tonightQuestion.citedExperience as the store has it (resume string, bank null)', async () => {
+    const s = setup({ fallback: ok(defaultFallback('semiconductor')) });
+    const base = DailyPlanSchema.parse(await (await s.handle(post())).json());
+    expect(base.status).toBe('ready');
+    const claimedAt = s.state.row?.claimedAt ?? '';
+    const qid = QuestionIdSchema.parse('00000000-0000-4000-8000-0000000000c1');
+    for (const cited of ['Led the Acme migration', null]) {
+      s.state.row = {
+        plan: DailyPlanSchema.parse({ ...base, tonightQuestion: { id: qid, text: 'Tell me.', category: 'behavioral', citedExperience: cited } }),
+        claimedAt,
+      };
+      const body = DailyPlanSchema.parse(await (await s.handle(post())).json());
+      expect(body.status === 'ready' ? body.tonightQuestion?.citedExperience : undefined).toBe(cited);
+    }
   });
 
   it('(AC-T25-12) a store error before any plan row exists is the error status (db_failed 500)', async () => {
