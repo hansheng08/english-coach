@@ -1,5 +1,5 @@
 import { CardIdSchema, PlanDateSchema, ArticleIdSchema } from '@english-coach/contracts';
-import type { Card, CardId, CardSchedule, NoonItem } from '@english-coach/contracts';
+import type { Card, CardId, CardSchedule, DailyPlan, NoonItem, NoonToday, PlanFailure } from '@english-coach/contracts';
 import type { ReadyPlan } from '../session';
 
 export const TODAY = PlanDateSchema.parse('2026-11-29');
@@ -61,6 +61,38 @@ export function makePlan(items: readonly NoonItem[], over: Partial<ReadyPlan> = 
     meta: over.meta ?? null,
     fallbackReason: over.fallbackReason ?? null,
     noonFallbackReason: over.noonFallbackReason ?? null,
+  };
+}
+
+export function makeFailure(over: Partial<PlanFailure> = {}): PlanFailure {
+  return {
+    step: 'noon',
+    error: { kind: 'plan_not_ready', message: 'x', retryable: true },
+    timeout_sec: null,
+    failed_at: '2026-11-29T04:30:00+08:00',
+    ...over,
+  };
+}
+
+/** 計畫沒備好（`failed`）；名單端點另外回答。 */
+export function failedPlan(): Extract<DailyPlan, { readonly status: 'failed' }> {
+  return { status: 'failed', planDate: TODAY, failure: makeFailure() };
+}
+
+/** `POST /noon/today` 回 `failed`。 */
+export function noonFailedList(over: Partial<PlanFailure> = {}): Extract<NoonToday, { readonly status: 'failed' }> {
+  return { status: 'failed', planDate: TODAY, failure: makeFailure(over) };
+}
+
+/** 把已備好的計畫變成 `POST /noon/today` 的 `ready` 回應。 */
+export function noonReadyFrom(plan: ReadyPlan): NoonToday {
+  return {
+    status: 'ready',
+    planDate: plan.planDate,
+    cardIds: plan.cardIds,
+    noonItems: plan.noonItems,
+    seedRemaining: plan.seedRemaining,
+    noonFallbackReason: plan.noonFallbackReason,
   };
 }
 

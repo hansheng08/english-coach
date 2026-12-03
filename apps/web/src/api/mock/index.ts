@@ -10,7 +10,7 @@ import {
   SrsSettingsSchema,
   StoragePathSchema,
 } from '@english-coach/contracts';
-import type { AppError, Card, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
+import type { AppError, Card, DailyPlan, NoonToday, PlanDate, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
 import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
@@ -62,10 +62,48 @@ const issuesOf = (e: { readonly issues: readonly { readonly path: readonly Prope
   issues: e.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
 });
 
-/** 中午複習的張數：`empty` 是 0 張；`?noon=short` 是 18 張（沒有對應的情境名稱，名稱清單由 QA 固定）；其餘 25 張。 */
-function noonSizeOf(scenario: MockScenario, search: string): NoonFixtureSize {
+/** `?noon=` 的值（沒有對應的情境名稱，`MOCK_SCENARIOS` 的清單由 QA 固定）；不認得的值當成沒帶。 */
+type NoonVariant = 'short' | 'simplified' | 'simplified-short' | 'list-failed' | 'list-pending';
+const NOON_VARIANTS: readonly NoonVariant[] = ['short', 'simplified', 'simplified-short', 'list-failed', 'list-pending'];
+
+function noonVariantOf(search: string): NoonVariant | null {
+  const raw = new URLSearchParams(search).get('noon');
+  return NOON_VARIANTS.find((v) => v === raw) ?? null;
+}
+
+/** 中午複習的張數：`empty` 是 0 張；`?noon=short` 是 18 張；`simplified-short` 是 12 張；其餘 25 張。 */
+function noonSizeOf(scenario: MockScenario, variant: NoonVariant | null): NoonFixtureSize {
   if (scenario === 'empty') return 0;
-  return new URLSearchParams(search).get('noon') === 'short' ? 18 : 25;
+  if (variant === 'short') return 18;
+  return variant === 'simplified-short' ? 12 : 25;
+}
+
+type ReadyNoon = Extract<NoonToday, { readonly status: 'ready' }>;
+
+function noonReadyOf(plan: DailyPlan): NoonToday {
+  if (plan.status !== 'ready') return { status: 'pending', planDate: plan.planDate };
+  const ready: ReadyNoon = {
+    status: 'ready',
+    planDate: plan.planDate,
+    cardIds: plan.cardIds,
+    noonItems: plan.noonItems,
+    seedRemaining: plan.seedRemaining,
+    noonFallbackReason: plan.noonFallbackReason,
+  };
+  return ready;
+}
+
+function noonFailure(planDate: PlanDate): Extract<NoonToday, { readonly status: 'failed' }> {
+  return {
+    status: 'failed',
+    planDate,
+    failure: {
+      step: 'noon',
+      error: { kind: 'plan_not_ready', message: 'mock: the noon list is not ready', retryable: true },
+      timeout_sec: null,
+      failed_at: new Date().toISOString(),
+    },
+  };
 }
 
 /** 已評過的卡存在這個分頁的 sessionStorage（重新整理後接著做；關掉分頁就沒了）。讀寫失敗就只留在記憶體。 */
@@ -95,8 +133,13 @@ export function createMockApi(search: string): ApiRuntime {
   const snapshot = (): SettingsResponse => ({ settings, slotStart, paidUsageThisMonthNtd: MOCK_PAID_USAGE_NTD });
   const todayResult = toTaipeiPlanDate(new Date());
   const today = todayResult.ok ? todayResult.value : PlanDateSchema.parse('2026-11-29');
-  const size = noonSizeOf(scenario, search);
-  const fixture = noonFixture(size, today);
+  const variant = noonVariantOf(search);
+  const size = noonSizeOf(scenario, variant);
+  const simplified = variant === 'simplified' || variant === 'simplified-short';
+  const fixture = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const listFailed = variant === 'list-failed' || variant === 'list-pending';
+  let listFrozen = false; // list-failed：第一次「重試」之後名單就凍結了
+  const planFailed: DailyPlan = noonFailure(today);
   const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
   const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
   const reviewed = loadReviewed(reviewKey);
@@ -118,7 +161,18 @@ export function createMockApi(search: string): ApiRuntime {
       slotStart = patch.data.slot_start ?? slotStart;
       return Promise.resolve(ok(snapshot()));
     },
-    planToday: () => Promise.resolve(ok(scenario === 'prep-pending' ? { status: 'pending' as const, planDate: today } : fixture.plan)),
+    planToday: () => {
+      if (scenario === 'prep-pending') return Promise.resolve(ok<DailyPlan>({ status: 'pending', planDate: today }));
+      return Promise.resolve(ok<DailyPlan>(listFailed && !listFrozen ? planFailed : fixture.plan));
+    },
+    noonToday: (retry) => {
+      if (variant === 'list-pending') return Promise.resolve(ok<NoonToday>({ status: 'pending', planDate: today }));
+      if (variant === 'list-failed' && !listFrozen) {
+        if (!retry) return Promise.resolve(ok<NoonToday>(noonFailure(today)));
+        listFrozen = true;
+      }
+      return Promise.resolve(ok(noonReadyOf(fixture.plan)));
+    },
     listCards: (ids) => Promise.resolve(ok(ids.flatMap((id) => cards.get(id) ?? []))),
     listReviewedCardIds: () => Promise.resolve(ok(fixture.cards.map((card) => card.id).filter((id) => reviewed.has(id)))),
     getSrsSettings: () => Promise.resolve(ok(SrsSettingsSchema.parse({}))),

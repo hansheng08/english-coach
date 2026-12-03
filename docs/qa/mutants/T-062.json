@@ -1,0 +1,500 @@
+{
+  "task": "T-062",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "export const NOON_POLL_MS = 3_000;",
+      "after": "export const NOON_POLL_MS = 5_000;",
+      "expectFail": [
+        "(QA-T62-4)",
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "export const POLL_MAX_MS = 180_000;",
+      "after": "export const POLL_MAX_MS = 183_000;",
+      "expectFail": [
+        "(QA-T62-1)",
+        "(QA-T62-4)",
+        "(QA-T62-34)",
+        "(TC-7)",
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "export const RETRY_TIMEOUT_MS = 170_000;",
+      "after": "export const RETRY_TIMEOUT_MS = 180_000;",
+      "expectFail": [
+        "(QA-T62-7)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "export const PLAN_POLL_MS = 5_000;",
+      "after": "export const PLAN_POLL_MS = 3_000;",
+      "expectFail": [
+        "(QA-T62-1)",
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "if (result.ok && result.value.status === 'pending') continue;",
+      "after": "if (result.ok && result.value.status !== 'ready') continue;",
+      "expectFail": [
+        "(QA-T62-5)",
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "const result = await client.noonToday(false);",
+      "after": "const result = await client.noonToday(true);",
+      "expectFail": [
+        "(QA-T62-4)",
+        "(QA-T62-8)",
+        "(QA-T62-34)",
+        "(TC-7)",
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "if (current.kind !== 'failed') return;",
+      "after": "if (current.kind === 'retrying') return;",
+      "expectFail": [
+        "(QA-T62-6)",
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "      ctl.abort();\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T62-7)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "      controller?.abort();\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T62-10)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "if (plan.value.status === 'failed' || waited >= POLL_MAX_MS) break;",
+      "after": "if (plan.value.status === 'failed' || waited > POLL_MAX_MS) break;",
+      "expectFail": [
+        "(QA-T62-1)",
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "    timeout_sec: null,\n    failed_at: new Date().toISOString(),",
+      "after": "    timeout_sec: 170,\n    failed_at: new Date().toISOString(),",
+      "expectFail": [
+        "(QA-T62-4)",
+        "(QA-T62-7)",
+        "(TC-7)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "    step: 'noon',\n    error: { kind: 'plan_not_ready', message: 'the noon list",
+      "after": "    step: 'cards',\n    error: { kind: 'plan_not_ready', message: 'the noon list",
+      "expectFail": [
+        "(QA-T62-4)",
+        "(QA-T62-7)",
+        "(QA-T62-34)",
+        "(TC-7)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "    noonFallbackReason: source.noonFallbackReason,",
+      "after": "    noonFallbackReason: null,",
+      "expectFail": [
+        "(QA-T62-3)",
+        "(QA-T62-8)",
+        "(QA-T62-29)",
+        "(QA-T62-30)",
+        "(TC-3)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "client.noonToday(true, ctl.signal)",
+      "after": "client.noonToday(true)",
+      "expectFail": [
+        "(QA-T62-7)",
+        "(QA-T62-10)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "apps/web/src/ui/noon-list/flow.ts",
+      "before": "    if (outcome === 'timeout') {",
+      "after": "    if (outcome === 'timeout' && false) {",
+      "expectFail": [
+        "(QA-T62-7)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "apps/web/src/ui/noon-list/useNoonList.ts",
+      "before": "if (kind === 'error') setAttempt((n) => n + 1);",
+      "after": "if (kind === 'failed') setAttempt((n) => n + 1);",
+      "expectFail": [
+        "(QA-T62-28)",
+        "(QA-T62-32)",
+        "(TC-8)",
+        "(AC-T33-7)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "apps/web/src/ui/noon-list/useNoonList.ts",
+      "before": "if (!enabled) return undefined;",
+      "after": "if (!enabled && Number.NaN === 0) return undefined;",
+      "expectFail": [
+        "(QA-T62-38)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "return failure.step === 'noon' ? '中午的字卡名單還沒備好。' : '今天的素材沒備好。';",
+      "after": "return '中午的字卡名單還沒備好。';",
+      "expectFail": [
+        "(QA-T62-11)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "return sec < 60 ?",
+      "after": "return sec <= 60 ?",
+      "expectFail": [
+        "(QA-T62-13)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "zone === 'PDT' ? '15:00' : '16:00'",
+      "after": "zone === 'PST' ? '15:00' : '16:00'",
+      "expectFail": [
+        "(QA-T62-14)",
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "} else if (provider === 'gemini') {",
+      "after": "} else if (provider === 'gemini-paid') {",
+      "expectFail": [
+        "(QA-T62-14)",
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "when = '下個月再試';",
+      "after": "when = '明天再試';",
+      "expectFail": [
+        "(QA-T62-14)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "if (error.retryAfterSec !== undefined) {",
+      "after": "if (error.retryAfterSec !== undefined && provider !== 'gemini') {",
+      "expectFail": [
+        "(QA-T62-13)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "    case 'paid_not_allowed':\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T62-15)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "`${label}超過 ${String(failure.timeout_sec)} 秒沒有回應。`",
+      "after": "`${label}超過 60 秒沒有回應。`",
+      "expectFail": [
+        "(QA-T62-12)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "const label = error.provider === undefined ? '服務' : PROVIDER_LABELS[error.provider];",
+      "after": "const label = 'Gemini';",
+      "expectFail": [
+        "(QA-T62-12)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "apps/web/src/ui/noon-list/sentences.ts",
+      "before": "monthly_cap_reached: '本月付費上限已用完',",
+      "after": "monthly_cap_reached: '本月付費上限已用完，改用免費',",
+      "expectFail": [
+        "(QA-T62-16)",
+        "(TC-13)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "apps/web/src/ui/noon-list/sentences.ts",
+      "before": "if (reason === undefined || reason === null) return null;",
+      "after": "if (reason === null) return null;",
+      "expectFail": [
+        "(QA-T62-16)",
+        "(QA-T62-37)",
+        "(TC-13)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "apps/web/src/ui/noon-list/sentences.ts",
+      "before": "evening: '今晚'",
+      "after": "evening: '晚上'",
+      "expectFail": [
+        "(QA-T62-18)",
+        "(QA-T62-33)",
+        "(TC-17)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "packages/domain/src/slots.ts",
+      "before": "if (minuteOfDay < toMinutes(start.evening)) return 'noon';",
+      "after": "if (minuteOfDay <= toMinutes(start.evening)) return 'noon';",
+      "expectFail": [
+        "(QA-T62-19)",
+        "(QA-T62-20)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "packages/domain/src/slots.ts",
+      "before": "const intoDay = (((t + TAIPEI_OFFSET_MS) % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY;",
+      "after": "const intoDay = (t + TAIPEI_OFFSET_MS) % MS_PER_DAY;",
+      "expectFail": [
+        "(QA-T62-21)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "packages/domain/src/slots.ts",
+      "before": "return { fromMinute: evening, toMinute: MINUTES_PER_DAY };",
+      "after": "return { fromMinute: evening, toMinute: MINUTES_PER_DAY - 1 };",
+      "expectFail": [
+        "(QA-T62-20)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "packages/domain/src/slots.ts",
+      "before": "Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));",
+      "after": "Number(t.slice(0, 2)) * 60;",
+      "expectFail": [
+        "(QA-T62-19)",
+        "(QA-T62-20)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "apps/web/src/ui/noon-list/NoonListCard.tsx",
+      "before": "<button type=\"button\" className={styles['retry']} disabled aria-busy=\"true\">",
+      "after": "<button type=\"button\" className={styles['retry']} aria-busy=\"true\">",
+      "expectFail": [
+        "(QA-T62-35)",
+        "(TC-10)",
+        "(TC-11)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "apps/web/src/ui/noon-list/NoonListCard.tsx",
+      "before": "setStart(result.ok ? result.value.slotStart : SlotStartSchema.parse({}));",
+      "after": "setStart(SlotStartSchema.parse({}));",
+      "expectFail": [
+        "(QA-T62-33)",
+        "(TC-17)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "apps/web/src/ui/noon-list/NoonListCard.tsx",
+      "before": "slotEyebrow(slotAt(taipeiMinuteOfDay(new Date()), start), start)",
+      "after": "slotEyebrow('noon', start)",
+      "expectFail": [
+        "(QA-T62-33)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "apps/web/src/ui/noon-list/NoonListCard.tsx",
+      "before": "<p className={styles['reason']} role=\"alert\">",
+      "after": "<p className={styles['reason']}>",
+      "expectFail": [
+        "(QA-T62-34)",
+        "(QA-T62-36)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "apps/web/src/ui/noon-list/SimplifiedNote.tsx",
+      "before": "<p className={styles['note']} role=\"status\">",
+      "after": "<p className={styles['note']}>",
+      "expectFail": [
+        "(QA-T62-29)",
+        "(QA-T62-37)",
+        "(TC-13)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "        {note}\n        {notice}\n        <section className={styles['doneCard']}",
+      "after": "        {notice}\n        {note}\n        <section className={styles['doneCard']}",
+      "expectFail": [
+        "(QA-T62-30)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "      {note}\n      {notice}\n      <Question",
+      "after": "      {notice}\n      {note}\n      <Question",
+      "expectFail": [
+        "(QA-T62-29)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "action=\"重新載入\" onRetry={reload}",
+      "after": "action=\"重試\" onRetry={reload}",
+      "expectFail": [
+        "(QA-T62-31)",
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "apps/web/src/features/noon/NoonPage.tsx",
+      "before": "  }, [client, list, attempt]);",
+      "after": "  }, [client, list]);",
+      "expectFail": [
+        "(QA-T62-31)",
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "if (!retry) return Promise.resolve(ok<NoonToday>(noonFailure(today)));",
+      "after": "if (retry) return Promise.resolve(ok<NoonToday>(noonFailure(today)));",
+      "expectFail": [
+        "(QA-T62-22)",
+        "(TC-20)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "const listFailed = variant === 'list-failed' || variant === 'list-pending';",
+      "after": "const listFailed = variant === 'list-failed';",
+      "expectFail": [
+        "(QA-T62-23)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "return variant === 'simplified-short' ? 12 : 25;",
+      "after": "return variant === 'simplified-short' ? 18 : 25;",
+      "expectFail": [
+        "(QA-T62-23)",
+        "(TC-20)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "          ...(init.signal === undefined ? {} : { signal: init.signal }),\n",
+      "after": "",
+      "expectFail": [
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "body: { retry }, signal }, '/noon/today');",
+      "after": "body: retry ? { retry } : {}, signal }, '/noon/today');",
+      "expectFail": [
+        "(QA-T62-25)",
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const parsed = NoonTodaySchema.safeParse(json.value);",
+      "after": "const parsed = { success: true as const, data: json.value as NoonToday };",
+      "expectFail": [
+        "(QA-T62-27)",
+        "(TC-1)"
+      ]
+    }
+  ]
+}
