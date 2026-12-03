@@ -16,7 +16,7 @@
 問候語只寫時段稱呼，**不加名字、不用 Email**。
 
 - **資料**：`AuthSession` 只有 `userId` 與 `email`（T-018），沒有顯示名稱欄位。因此問候不加名字（TechLead 提案，本單採用）。不得把 `email` 拆成名字。
-- **依目前時段，不依鐘點切 6／12／18 點。** 目前時段用 ARCH v1.20 §4.15.3 的 `slotAt(minuteOfDay, slotStart)`（`packages/domain/src/slots.ts`，T-047 建；T-044 也用）：
+- **依目前時段，不依鐘點切 6／12／18 點。** 目前時段用 ARCH v1.24 §4.15.3 的 `slotAt(minuteOfDay, slotStart)`（`packages/domain/src/slots.ts`，T-026 建；T-047 重用；T-044 也用）：
   - `morning = [0, noon 開始)`：從當天 00:00 到中午開始前（Q-38、AC-26：早時段自 00:00 起，不是從設定的早上開始時間起）。設定的 `morning`（預設 07:30，Q-36）只用在時段列與焦點卡小標，不用來判定目前時段。
   - `noon = [noon 開始, evening 開始)`
   - `evening = [evening 開始, 1440)`：到當天 23:59（AC-26）
