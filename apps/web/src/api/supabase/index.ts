@@ -5,6 +5,7 @@ import {
   CardSchema,
   DailyPlanSchema,
   err,
+  NoonTodaySchema,
   ok,
   SettingsResponseSchema,
   SrsSettingsSchema,
@@ -19,6 +20,7 @@ import type {
   CardId,
   CheckinEvent,
   DailyPlan,
+  NoonToday,
   PlanDate,
   Result,
   ReviewRequest,
@@ -141,7 +143,11 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   const restUrl = config.restUrl ?? LOCAL_REST_URL;
 
   /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
-  async function send(url: string, init: { readonly method: 'GET' | 'POST'; readonly body?: unknown }, label: string): Promise<Result<unknown, AppError>> {
+  async function send(
+    url: string,
+    init: { readonly method: 'GET' | 'POST'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
+    label: string,
+  ): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
     if (!token.ok) return token;
     if (token.value === null) return err(unauthenticated());
@@ -156,6 +162,7 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
             ...(config.publishableKey === undefined ? {} : { apikey: config.publishableKey }),
           },
           ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+          ...(init.signal === undefined ? {} : { signal: init.signal }),
         }),
       () => internal(`${label} request failed`),
     );
@@ -202,6 +209,12 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = DailyPlanSchema.safeParse(json.value);
       return parsed.success ? ok<DailyPlan>(parsed.data) : err(internal('plan response has an unexpected shape'));
+    },
+    async noonToday(retry: boolean, signal?: AbortSignal) {
+      const json = await send(`${functionsUrl}/noon/today`, { method: 'POST', body: { retry }, signal }, '/noon/today');
+      if (!json.ok) return json;
+      const parsed = NoonTodaySchema.safeParse(json.value);
+      return parsed.success ? ok<NoonToday>(parsed.data) : err(internal('noon response has an unexpected shape'));
     },
     async listCards(ids: readonly CardId[]) {
       if (ids.length === 0) return ok<readonly Card[]>([]);

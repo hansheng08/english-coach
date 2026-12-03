@@ -207,6 +207,39 @@ describe('supabase api client: noon methods', () => {
     expect(r && !r.ok && r.error.kind).toBe('internal');
   });
 
+  it('(AC-T62-1) (TC-1) noonToday posts { retry } with the injected fetch, token and signal; the global fetch is never used', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = noonClient(() => json(200, { status: 'pending', planDate: TODAY }));
+    const controller = new AbortController();
+    expect(await client.noonToday(false)).toEqual({ ok: true, value: { status: 'pending', planDate: TODAY } });
+    await client.noonToday(true, controller.signal);
+    const [first, second] = fetchFake.mock.calls;
+    expect(first?.[0]).toBe(`${FUNCTIONS}/noon/today`);
+    expect(first?.[1]?.method).toBe('POST');
+    expect(first?.[1]?.headers).toMatchObject({ Authorization: 'Bearer fake-token' });
+    expect(JSON.parse(typeof first?.[1]?.body === 'string' ? first[1].body : '')).toEqual({ retry: false });
+    expect(JSON.parse(typeof second?.[1]?.body === 'string' ? second[1].body : '')).toEqual({ retry: true });
+    expect(second?.[1]?.signal).toBe(controller.signal);
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T62-1) (TC-1) noonToday without a token is unauthenticated and sends nothing; a wrong shape is internal', async () => {
+    const none = noonClient(() => json(200, {}), null);
+    const r = await none.client.noonToday(false);
+    expect(!r.ok && r.error.kind).toBe('unauthenticated');
+    expect(none.fetchFake).not.toHaveBeenCalled();
+    const bad = noonClient(() => json(200, { status: 'ready', planDate: TODAY }));
+    const b = await bad.client.noonToday(false);
+    expect(!b.ok && b.error.kind).toBe('internal');
+  });
+
+  it('(AC-T62-1) (TC-2) the test factory default for noonToday is internal "not stubbed: noonToday"', async () => {
+    const r = await makeTestApiClient().noonToday(false);
+    expect(!r.ok && r.error.kind).toBe('internal');
+    expect(!r.ok && r.error.message).toContain('not stubbed: noonToday');
+  });
+
   it('(AC-T33-1) listCards reads the card table with the ids and maps the row to a Card; no ids means no request', async () => {
     const { client, fetchFake } = noonClient(() => json(200, [cardRow]));
     const r = await client.listCards?.([CardIdSchema.parse(CARD_ID)]);
