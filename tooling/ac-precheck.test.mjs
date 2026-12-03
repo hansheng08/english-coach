@@ -327,6 +327,9 @@ function scenCi(bin) {
         VITEST_JSON_CMD: copyJson(res),
         DB_TEST_CMD: writeTaps(),
         FAKE_ARGV_OUT: ciOut,
+        // 本情境是 push + e2e skipped；不可繼承外層 CI 的 E2E_RESULT／PLAYWRIGHT_JSON。
+        E2E_RESULT: 'skipped',
+        PLAYWRIGHT_JSON: '',
       },
     });
     ok(ci.status === 0, `taskcheck.sh exit ${String(ci.status)}: ${ci.stderr}`);
