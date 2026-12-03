@@ -201,7 +201,7 @@ jobs:
           prompt: |
             /pstack:poteto-mode 執行任務單 docs/tasks/${{ github.event.client_payload.task }}.md（任務編號 ${{ github.event.client_payload.task }}）。你在 GitHub Actions 上無人值守地執行，沒有人能回答問題，不要停下來等回覆。完整遵守 .claude/skills/run-task/SKILL.md 的步驟與限制：依任務單的分支規則工作、驗證方式以任務單為準、結果寫到 docs/reports/<任務編號>.md、commit 並推送分支、不開 PR、不合併、不動 main。
             ${{ steps.merge_main.outputs.claude_hint }}
-          claude_args: '--max-turns 200 --allowedTools "Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --frozen-lockfile*), Bash(pnpm install --no-frozen-lockfile), Bash(pnpm check *), Bash(pnpm typecheck *), Bash(pnpm lint *), Bash(pnpm arch *), Bash(pnpm test *), Bash(pnpm e2e *), Bash(pnpm db:test*), Agent, TodoWrite"'
+          claude_args: '--max-turns 200 --allowedTools "Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --frozen-lockfile*), Bash(pnpm install --no-frozen-lockfile), Bash(pnpm check *), Bash(pnpm check:ac*), Bash(pnpm typecheck *), Bash(pnpm lint *), Bash(pnpm arch *), Bash(pnpm test *), Bash(pnpm e2e *), Bash(pnpm db:test*), Agent, TodoWrite"'
 
       - name: Summarize permission denials
         if: always()
@@ -282,7 +282,8 @@ jobs:
       # skip them): report-lint on docs/reports/$TASK.md and the automatic
       # verification summary (Vitest JSON + changed files + permission
       # denials) that the next step adds to the run-task comment; O-012 adds
-      # scope-check --all-non-qa on PRE_HEAD..HEAD. Runs only
+      # scope-check --all-non-qa on PRE_HEAD..HEAD; O-040 adds ac-coverage with
+      # the inputs taskcheck.sh uses in push mode. Runs only
       # when Claude succeeded; fails -> Notify outcome=post_check_failed.
       - name: Report lint and automatic verification summary
         id: post_check
