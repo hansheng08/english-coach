@@ -1,6 +1,6 @@
 # DEPLOY_SPEC：正式環境部署規格與 Hansheng 操作步驟
 
-- 擁有者：SRE｜版本：v1.3（2026-12-02；本版依 ARCHITECTURE v1.23 §4.14.6 修訂 §6.1：條件 ② 改讀 `supabase functions list`、補上 T-061b 提前套用的恢復步驟、凍結欄位改為四欄。依據是 PR #206，尚未合併）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§4.14.6、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
+- 擁有者：SRE｜版本：v1.4（2026-12-03；本版更正：PR #206 已於 2026-12-02 20:45（Asia/Taipei）合併。§6.1 內容與 v1.3 相同：依 ARCHITECTURE v1.23 §4.14.6，條件 ② 改讀 `supabase functions list`、補上 T-061b 提前套用的恢復步驟、凍結欄位改為四欄）｜任務單：`docs/tasks/O-037.md`｜依據：ARCHITECTURE §7.1、§4.12.3、§4.14.6、§9.1.1、§13；ADR-010 決定 1；ADR-009 修訂 2；憲章 v7 §0.1、§9（G4）、§15.5
 - **前置條件（硬性）**：本文件可以先合併，但第 2 階段（真正部署）要等 MVP 產品任務單全部完成（預計 12/5～12/8），而且 `[G4]` PR 由 Hansheng 合併之後才執行。第 1 階段（開帳號、拿金鑰、提早驗證 ADR-009 (2)）Hansheng 已於 2026-11-30 21:12、21:58 核准。
 - **已決定（決定者 Hansheng，2026-11-30 21:58，幕僚長轉達）**：①Pages 正式前端關閉自動正式部署，G4 後用 Deploy Hook 發佈 ②正式網址不加 Cloudflare Access ③目前由 Hansheng 用 Supabase CLI 手動發佈，自動發佈另開 O 單（編號：待開），§8 的三個 GitHub secret 名稱現在不設 ④帳號建好後先部署 `api` 一次並打 health，提早驗證 ADR-009 (2)（H-E）。
 - **金鑰規則**：金鑰只由 Hansheng 本人取得、保存、貼上。本文件只寫「名稱」和「用途」，沒有任何值。任何 Bot 都不得索取、碰觸、轉貼或寫進文件。不要把金鑰貼進任何聊天室、Issue、PR 或 commit。
@@ -170,7 +170,7 @@ Authentication → URL Configuration：Site URL 填 H-11 的正式網址；Redir
 4. 發佈執行：目前**沒有**自動發佈 workflow（§8），所以由 Hansheng 在自己電腦照 H-6～H-14 執行（第一版）；之後的版本用 H-8（只有變更的部分）＋觸發 Deploy Hook 重建前端：在終端機輸入 `curl -X POST "<從密碼管理器貼上 Deploy Hook 網址>"`。
 5. 發佈清單（每版都勾）：□ G4 已合併 □ `db push --dry-run` 清單符合變更紀錄 □ 若本次會套用 T-061a 或 T-061b，已照 §6.1 檢查順序（T-061b 未確認上線前不得出現在 dry-run 清單裡） □ `db push` 成功 □ `functions deploy` 成功 □ health 回 `unauthenticated` □ 前端部署成功 □ 手機與電腦登入成功 □ 設定頁沒有「未設定」 □ 隔天排程成功。
 
-### 6.1 T-061a／T-061b 發版順序（ARCHITECTURE v1.23 §4.14.6；依據 PR #206，尚未合併）
+### 6.1 T-061a／T-061b 發版順序（ARCHITECTURE v1.23 §4.14.6；依據 PR #206，已合併）
 T-061b 的第二支 migration（check ③）一定要等 T-061a 已合併、已部署、且新版已確認在線之後才能套用。這條同時約束「合併到 main」和「`db push`」：`db push` 會套用 main 上所有尚未套用的 migration，所以第二支不得與第一支同時存在於 main。
 
 **為什麼：** 新的 Edge Function 會寫這四欄（`noon_prepared_at`、`noon_claimed_at`、`noon_failure`、`noon_fallback_reason`；v1.23 把第四欄併進同一支 T-061a migration，`daily_plan` 19→23），所以第一支（建欄與 check ①②④⑤）必須先於函式部署。舊的 Edge Function 寫 `ready` 時不帶 `noon_prepared_at`；若 check ③ 先於新函式存在，`complete()` 會回資料庫錯誤 `23514`，當天計畫都無法變成 `ready`。
