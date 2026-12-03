@@ -1,6 +1,6 @@
 # 首頁今日任務（`index.html` 與下列狀態頁）｜AC-01、AC-21（streak、Mastered）、AC-26（跳過、streak 條件、時段範圍）、AC-10／AC-13（隨時可用）
 
-原型：`index.html`（晚上尚未開始，有履歷引用）、`index-evening-nocite.html`（晚上尚未開始，`citedExperience` 為 null）、`index-evening-progress.html`（晚上進行中，第 2 步）、`index-evening-done.html`（晚上完成，三段未都完成）、`index-evening-alldone.html`（三段都完成）、`index-evening-noquestion.html`（計畫已就緒但 `tonightQuestion` 整筆為 null）、`index-noon.html`（中午 25 張示範）、`index-noon-short.html`（中午 N＝12，「今天只有 12 張」）、`index-noon-zero.html`（中午 0 張已打開＝完成，焦點仍是晚上）；早上／中午焦點卡見 §2；準備中／沒備好見 `prep.md`（`home-prep-pending.html`、`home-prep-failed.html`、`home-prep-failed-evening.html`）。截圖：`shots/index-*`、`shots/index-morning-*`、`shots/index-noon-*`、`shots/index-evening-*`、`shots/home-prep-*`。
+原型：`index.html`（晚上尚未開始，有履歷引用）、`index-evening-nocite.html`（晚上尚未開始，`citedExperience` 為 null）、`index-evening-progress.html`（晚上進行中，第 2 步）、`index-evening-done.html`（晚上完成，三段未都完成）、`index-evening-alldone.html`（三段都完成）、`index-evening-noquestion.html`（計畫已就緒但 `tonightQuestion` 整筆為 null）、`index-noon.html`（中午 25 張示範）、`index-noon-short.html`（中午 N＝12，「今天只有 12 張」）、`index-noon-zero.html`（中午 0 張已打開＝完成，焦點仍是晚上）；早上／中午焦點卡見 §2；準備中／沒備好見 `prep.md`（`home-prep-pending.html`、`home-prep-failed.html`、`home-prep-failed-evening.html`、`home-prep-failed-noon-missing.html`、`home-prep-failed-evening-noon-missing.html`）。中午名單沒凍結見 §2.3（`index-noon-list-failed.html`、`index-noon-list-retrying.html`、`index-noon-list-pending.html`）；沒有 LLM 的簡化版見 `index-noon-simplified.html`、`review-simplified.html`；N＜25 見既有 `review-short.html`（已凍結、無「重試」見 `review-frozen-short.html`）；0 張見既有 `review-zero.html`（已凍結、無「重試」見 `review-frozen-zero.html`）；簡化版＋N＜25 見 `index-noon-simplified-short.html`、`review-simplified-short.html`。截圖：`shots/index-*`、`shots/index-morning-*`、`shots/index-noon-*`、`shots/index-evening-*`、`shots/home-prep-*`。（本段為 #197 合併後的增補；截圖見 `shots/`。）
 
 - 頂部：日期＋問候語（見 §1）；右上頭像（主題切換入口）。帳號 sheet 仍可顯示顯示名稱或 Email（設定／帳號列），**問候語不加名字**（見 §1）。
 - 鼓勵：streak 23 天＋7 天長條（今天＝外框，進行中）；Mastered 48 個＋M2 刻度（量尺 0～60：15＝第 4 週已達成、刻線金色；60＝第 12 週）。（T-026 不含 streak／Mastered 實作，那些是 T-044；本頁版面仍展示。）
@@ -50,7 +50,7 @@
 | 完成（晚上 3／3，但今天三段未都完成） | 今晚 · 21:00 | 晚上完成了 | 時段列已完成的三步：錄音回答今晚題目、看診斷、勾選升級語塊、跟讀改寫版，再無稿重答。 | 三段都完成；時段列「3／3 完成」 | 不放主按鈕，也不預告其他時段（時段列已顯示時間） | `index-evening-done.html`（假資料：早上已完成、中午未進入）；已決定（PM 2026-12-02 B） |
 | 三段都完成 | 小標仍跟目前 `slotAt`（晚上時為「今晚 · 21:00」） | 今天三段都完成了 | 沿用晚上結果頁那一句：「早上 2／2 步、中午 N／N 張、晚上 3／3 步。」（N 是當天實際張數，不寫死 25；本頁假資料用 25 只是 AC-07 預設示範） | 晚上三段都完成 | 不放主按鈕 | `index-evening-alldone.html`；結果頁見 `evening.md`。問候語仍依 `slotAt`，不另改句。已決定（PM 2026-12-02 B） |
 | 計畫已就緒，但 `tonightQuestion` 整筆為 null | 今晚 · 21:00（小標跟 `slotAt`） | 今晚還沒有題目 | 只這一句，不假造題目，也不寫「內建題庫的題目」。另放「上傳履歷」連結（≥48px）→ `resume.html`。不放主按鈕、進度段、鼓勵句。 | 無 | 無主按鈕；履歷連結見內容 | `index-evening-noquestion.html`。只在 T-039 之前的過渡期出現（ARCH §4.20）。已決定（PM 2026-12-02 M）。隨時可用的「預覽今晚題目」此時不顯示（沒有可預覽的題目）。 |
-| 準備中／沒備好（任何時段，含晚上、中午） | 小標跟目前 `slotAt`：早上 · {morning 開始}／中午 · {noon 開始}／今晚 · {evening 開始}（預設 07:30／12:30／21:00）。**不寫死「早上 · 07:30」**。 | 同一張卡：準備中「今天的素材還在準備」；沒備好「今天的素材沒備好」 | 沒備好：原因框放 `planFailureMessage(failure)`（§5.9.2）＋「中午的字卡複習不需要今天的素材，照常可以做。」（中午仍可從時段列進入）。改用舊文章的原因只在閱讀頁（`news-fallback.html`），不放首頁。 | 無步驟段 | 沒備好：「重試」；準備中無主按鈕（自動輪詢） | 早上示範：`home-prep-pending.html`、`home-prep-failed.html`；晚上沒備好示範：`home-prep-failed-evening.html`（小標「今晚 · 21:00」）。已決定（PM 2026-12-02 C）。回傳資料見下方 Architect 回覆。 |
+| 準備中／沒備好（任何時段，含晚上、中午） | 小標跟目前 `slotAt`：早上 · {morning 開始}／中午 · {noon 開始}／今晚 · {evening 開始}（預設 07:30／12:30／21:00）。**不寫死「早上 · 07:30」**。 | 同一張卡：準備中「今天的素材還在準備」；沒備好「今天的素材沒備好」 | 沒備好：原因框放 `planFailureMessage(failure)`（§5.9.2）。「中午的字卡複習不需要今天的素材，照常可以做。」只在中午名單已凍結時才顯示，見 §2.3。改用舊文章的原因只在閱讀頁（`news-fallback.html`），不放首頁。 | 無步驟段 | 沒備好：「重試」；準備中無主按鈕（自動輪詢） | 早上示範：`home-prep-pending.html`、`home-prep-failed.html`；晚上沒備好示範：`home-prep-failed-evening.html`（小標「今晚 · 21:00」）。已決定（PM 2026-12-02 C）。回傳資料見下方 Architect 回覆。 |
 
 鼓勵句（尚未開始）：「23:59 前打開晚上第一步，這段就算進入，連續會變成 24 天」（只要打開第一步畫面就算，不必按下錄音）。來源：Hansheng 19:48、AC-26、DESIGN §8。
 
@@ -67,8 +67,9 @@
 
 | 狀態 | 小標 | 標題 | 內容 | 進度 | 主按鈕 | 原型 |
 |---|---|---|---|---|---|---|
-| 準備中 | 小標跟目前 `slotAt`（早上時為「早上 · 07:30」）；右側呼吸點「準備中」 | 今天的素材還在準備 | 「每天 05:00 自動備料。今天的新聞、跟讀句和今晚題目還沒好，好了這裡會換成第一步。」「中午的字卡複習不需要今天的素材。」狀態列：會自動再檢查（每 5 秒一次，最多等 3 分鐘）… | 無步驟段（還沒換成第一步） | 無主按鈕（自動輪詢，ARCH §5.9.1） | `home-prep-pending.html`、`prep.md`。規則見 §2.1 準備中／沒備好列。 |
-| 沒備好 | 小標跟目前 `slotAt`（早上時為「早上 · 07:30」）；右側「已自動重試 1 次」 | 今天的素材沒備好 | 「原因」框（`planFailureMessage`）＋「中午的字卡複習不需要今天的素材，照常可以做。」 | 無 | 「重試」 | `home-prep-failed.html`、`prep.md`。任何時段（含中午、晚上）都用這張卡，見 §2.1 與 C。 |
+| 準備中 | 小標跟目前 `slotAt`（早上時為「早上 · 07:30」）；右側呼吸點「準備中」 | 今天的素材還在準備 | 「每天 05:00 自動備料。今天的新聞、跟讀句和今晚題目還沒好，好了這裡會換成第一步。」「中午仍可做」那句**只在中午名單已凍結時才顯示**（見 §2.3 組合表）；名單還沒凍結時不要寫。狀態列：會自動再檢查（每 5 秒一次，最多等 3 分鐘）… | 無步驟段（還沒換成第一步） | 無主按鈕（自動輪詢，ARCH §5.9.1） | `home-prep-pending.html`（示範名單已凍結，有那句）、`prep.md`。 |
+| 沒備好（計畫失敗，中午名單已凍結） | 小標跟目前 `slotAt`（早上時為「早上 · 07:30」）；右側「已自動重試 1 次」 | 今天的素材沒備好 | 「原因」框（`planFailureMessage(failure)`，§5.9.2；這是**計畫**的 `failure`，不是中午名單的）＋「中午的字卡複習不需要今天的素材，照常可以做。」 | 無 | 「重試」（只重試計畫：`POST /plan/today`）。這顆按鈕不是中午名單的「重試」。 | `home-prep-failed.html`、`prep.md`。`slotAt` 為早上或晚上時用這張卡。 |
+| 沒備好（計畫失敗，中午名單也沒凍結） | 同上，小標跟 `slotAt` | 今天的素材沒備好 | 「原因」框同上。**不要**寫「中午仍可做」或「照常可以做」。 | 無 | 「重試」（仍只重試計畫） | `home-prep-failed-noon-missing.html`。時段列中午一步可點，連到「中午的字卡沒備好」卡（`index-noon-list-failed.html`），不能是點了沒反應。 |
 | 尚未開始（素材已就緒） | 早上 · 07:30；右側「約 30 分鐘」 | 第 1 步：讀新聞並跟唸 5 句 | 只顯示今天類別（例：半導體產業；AC-02），不加文章標題。跳類別說明寫在閱讀頁（`morning.md`），不放焦點卡。不加鼓勵句。 | 兩段：讀新聞／跟讀闖關，第 1 段為目前 | 「開始閱讀」→ `news.html`（設計用詞，已決定 F） | `index-morning.html` |
 | 進行中（仍在第 1 步） | 同上 | 第 1 步：讀新聞並跟唸 5 句 | 同上；跟唸進度若已有，可寫「跟唸 3／5 句」（`morning.md` 閱讀頁已有此格式）。不加鼓勵句。 | 第 1 段為目前 | **「繼續閱讀」**→ `news.html`（第 1 步進行中的按鈕用字；已決定 F。本版不另做頁，與尚未開始同一張卡，只改按鈕） | 規格已寫；原型比照 `index-morning.html`，按鈕改「繼續閱讀」 |
 | 進行中（第 1 步已完成，第 2 步進行中） | 同上 | 第 2 步：跟讀闖關 5 句 | 「共 5 句」（AC-05）；進行中可寫「第 3 句／共 5 句」（`shadow.html`）。不加鼓勵句。 | 第 1 段完成、第 2 段為目前 | 「繼續跟讀」→ `shadow.html`（已決定 F） | `index-morning-progress.html` |
@@ -78,7 +79,24 @@
 
 ### 2.3 中午
 
-步驟：`SLOT_STEPS.noon = ['cards']`（ARCH §4.15.4、Q-41）。打開複習畫面＝進入；排入的卡全部答完＝完成。預設 25 張（AC-01、AC-07）；不足時「今天只有 N 張」（AC-07）。0 張：打開即同時進入與完成，畫面顯示「今天只有 0 張」（PRD v1.6 AC-26／Q-42）。中午不需要今天的新聞素材，準備中／沒備好時中午複習仍可做（`prep.md`、ARCH §5.0.4）。**若計畫仍是準備中或沒備好，焦點卡用同一張準備／沒備好卡**（小標改為「中午 · {noon 開始時間}」），不用本節的複習卡；沒備好卡上仍保留「中午的字卡複習不需要今天的素材，照常可以做。」中午仍可從時段列進入。已決定（PM 2026-12-02 C）。計畫 failed 時，卡單依 AC-07 補滿（先到期舊卡，再從種子庫補新卡）；張數可能不足 25，文案用當天 N，並顯示「今天只有 N 張」；0 張依 AC-26。**資料來源由 Architect／TechLead 定；若技術做不到 PM 會重新裁定。** 已決定（PM 2026-12-02 補充）。
+步驟：`SLOT_STEPS.noon = ['cards']`（ARCH §4.15.4、Q-41）。打開複習畫面＝進入；排入的卡全部答完＝完成。預設 25 張（AC-01、AC-07）；不足時「今天只有 N 張」（AC-07）。0 張：打開即同時進入與完成，畫面顯示「今天只有 0 張」（PRD v1.6 AC-26／Q-42）。
+
+中午名單（`card_ids`／`noon_items`／`seed_remaining`）由 05:00 的 `daily-prep` 先跑 `prepareNoon` 並凍結（`noon_prepared_at` 不是 null，ARCH v1.22 §4.14.6）。名單**獨立於當天新聞**：計畫 `failed` 時，只要名單已凍結，中午仍可做。前端先 `POST /plan/today`；回 `ready` 就用計畫裡的 `cardIds`／`noonItems`（`ready` 必已凍結）；回 `failed` 再 `POST /noon/today`（`retry: false`，檢查，請求本體 `{}` 即可，§5.1.1）。**開啟中午頁或按時段列不會自動重算**；只有使用者在「中午的字卡沒備好」卡上按「重試」才送 `retry: true`。
+
+首頁要先問中午名單的狀態，才能決定「中午仍可做」那句、時段列中午一步連到哪、以及 `slotAt` 為中午時要出哪張焦點卡。組合見下表（「已凍結」＝`POST /noon/today` 檢查回 `ready`；「沒凍結」＝回 `failed`；「計算中」＝回 `pending`）。**中午那一列在任何 `slotAt` 都不能是點了沒反應**（已決定，PM 2026-12-02 19:42）。
+
+| 計畫 | 中午名單 | 計畫的準備中／沒備好卡上「中午仍可做」那句 | 時段列中午一步（任何 `slotAt`） | `slotAt` 為中午時的焦點卡 |
+|---|---|---|---|---|
+| `pending` | 沒凍結或計算中 | 不顯示 | 可點；等待點、meta「中午的字卡還在準備」；連到 `index-noon-list-pending.html`（不要在輪詢中放「重試」） | 「中午的字卡還在準備」（每 3 秒檢查、最多 180 秒，§4.14.6） |
+| `pending` | 已凍結 | 顯示「中午的字卡複習不需要今天的素材。」 | 可點，進入複習 | 本節的複習卡（尚未開始／進行中／完成） |
+| `failed` | 已凍結 | 顯示「中午的字卡複習不需要今天的素材，照常可以做。」 | 可點，進入複習 | 本節的複習卡。若走了沒有 LLM 的路徑，另加簡化版一句（見下），不放「重試」 |
+| `failed` | 計算中 | 不顯示 | 可點；連到 `index-noon-list-pending.html`（同上） | 「中午的字卡還在準備」，輪詢同上 |
+| `failed` | 沒凍結 | 不顯示 | 可點；等待點、meta「中午的字卡還沒備好」；連到「中午的字卡沒備好」卡（原因＋「重試」，`index-noon-list-failed.html`） | 「中午的字卡沒備好」卡＋原因＋「重試」 |
+| `ready` | 已凍結（必定） | 不適用（此時不是準備中／沒備好卡） | 可點，進入複習 | 本節的複習卡；簡化版一句規則同上 |
+
+`slotAt` 為早上或晚上、且名單沒凍結時：焦點卡仍是計畫的準備中／沒備好卡（不寫「中午仍可做」），但中午那一列同樣連到上表的目的頁，不能是點了沒反應。`slotAt` 為中午、且名單沒凍結時：焦點卡本身就是「中午的字卡沒備好」（或準備中），中午那一列連到同一頁。示範（早上焦點＋中午列連到沒備好卡）：`home-prep-failed-noon-missing.html`。晚上同一規則，示範：`home-prep-failed-evening-noon-missing.html`。
+
+這是收窄後的 C（已決定，PM 2026-12-02 19:42）：計畫失敗時，**不再**一律用同一張「今天的素材沒備好」卡當中午焦點。只有名單已凍結、且目前時段是早上或晚上時，才繼續用那張計畫沒備好卡（並寫「中午仍可做」）。名單沒凍結、且目前時段是中午時，改用下面的中午專用卡。N、AC-07、AC-26 的規則只作用在**已凍結**的名單上；這三種與簡化版都不放「重試」。
 
 | 狀態 | 小標 | 標題 | 內容 | 進度 | 主按鈕 | 原型 |
 |---|---|---|---|---|---|---|
@@ -88,6 +106,11 @@
 | 尚未開始（N＜25，例 N＝12） | 中午 · 12:30；右側「約 20 分鐘」 | 複習 12 張字卡 | 「今天只有 12 張」（AC-07） | 「0／12 張」；段為目前 | 「開始複習」→ `review.html`（已決定 F） | `index-noon-short.html`。進行中／完成同結構，數字改成 12，不另做頁。不加鼓勵句（D）。 |
 | 尚未開始（N＝0） | 中午 · 12:30；右側「約 20 分鐘」 | 複習 0 張字卡 | 「今天只有 0 張」（AC-07／AC-26／Q-42 規定的那一句） | 「0／0 張」；段為目前 | 「開始複習」→ `review-zero.html`（打開即進入並完成） | `index-noon-zero-open.html` |
 | 完成（N＝0，已打開） | 中午 · 12:30 | 中午完成了 | 「0／0 張・今天只有 0 張」 | 一段完成；時段列「1／1 完成」 | 不放主按鈕 | 中午時段內的完成態與 `index-noon-done.html` 同結構，內容改 0 張。晚上之後再打開首頁時，焦點改為晚上（既有 `index-noon-zero.html`） |
+| 名單沒凍結（沒備好） | 小標跟目前 `slotAt`（中午時為「中午 · 12:30」），不寫死時間 | 中午的字卡沒備好 | 「原因」框（`role="alert"`）放 `planFailureMessage(failure)`，`failure` 來自 `POST /noon/today` 的 `failed`（這是中午名單為什麼沒備好，**不是**計畫上新聞／改寫的 `failure`，§4.14.6）。`plan_not_ready` ＋ `step = 'noon'` 用中午專用句「中午的字卡名單還沒備好。」（§5.9.2 允許在 `noon.md` 定專用句子；其他 kind 沿用 `prep.md` 同一張分支表）。不放「中午仍可做」。 | 無 | 「重試」（≥48px）→ `POST /noon/today` 且 `retry: true`。**只有這張卡放這顆按鈕**；名單一凍結就不要再放（已決定，本單）。 | `index-noon-list-failed.html`。開頁不自動重算。假資料：合成的 `plan_not_ready`（05:00 沒跑到／算到一半程序死掉／租約過期，§4.14.6 判斷順序第 5 列）。 |
+| 剛按「重試」，請求還沒回來 | 中午 · 12:30；右側呼吸點「準備中」 | 中午的字卡還在準備 | 狀態列（`role="status"`）：「正在重算中午的字卡名單，好了會自動開始。最多等 170 秒；逾時會再顯示原因和『重試』。」（170 秒是前端中止時間，§4.14.6；伺服器最長約 150 秒，ARCH 標未驗證。） | 無 | 「重試中…」，disabled、`aria-busy="true"`。不要另放可按的「重試」。 | `index-noon-list-retrying.html`。回 `ready`→進作答；回 `failed`→回到上一列，原因換成這次新的 `failure`，「重試」仍可按（沒有次數上限）；回 `pending`→下一列。 |
+| 計算中（檢查或重試回 `pending`） | 同上；右側呼吸點「準備中」 | 中午的字卡還在準備 | 狀態列：「會自動再檢查（每 3 秒一次，最多等 3 分鐘）；還沒好就顯示原因和『重試』。」輪詢一律 `retry: false`，最多到第一次進入等待後 180 秒（＝租約時間）。超過仍 `pending`→回到沒備好卡，原因用合成的 `plan_not_ready`。 | 無 | 無主按鈕（自動輪詢；不要放「重試」，等變沒備好才出現）。區塊 `aria-busy="true"`。 | `index-noon-list-pending.html`。第一次檢查就回 `pending` 也走這條。 |
+| 已凍結，且走了沒有 LLM 的路徑（N＝25） | 中午 · 12:30；右側「約 20 分鐘」 | 複習 25 張字卡 | 組成與尚未開始相同。另加一句「今天題目是簡化版：{原因}」（假資料用「語言模型沒有回應。」）。不寫「今天只有 25 張」。**不放「重試」**。 | 「0／25 張」 | 「開始複習」→ `review-simplified.html` | `index-noon-simplified.html`。原因句讀 `noonFallbackReason`（ARCH v1.23／PR #206，已合併；見 `noon.md` §0b）。 |
+| 已凍結，簡化版且 N＜25（例 N＝12） | 同上 | 複習 12 張字卡 | **兩句都顯示，簡化版在上**：「今天題目是簡化版：…」，下一行「今天只有 12 張」（AC-07）。不併成一句。**不放「重試」**。 | 「0／12 張」 | 「開始複習」→ `review-simplified-short.html` | `index-noon-simplified-short.html`。0 張時同樣先簡化版、再「今天只有 0 張」與 AC-26 完成說明，見 `noon.md`。 |
 
 N 不是 25 也不是 0 時（AC-07「今天只有 N 張」，含計畫失敗後依 AC-07 補不滿 25 張）：標題「複習 N 張字卡」，內容「今天只有 N 張」，進度「0／N 張」（進行中則為已答／N）。例：N＝12 時為「複習 12 張字卡」「今天只有 12 張」「0／12 張」（`index-noon-short.html`）。不必為每個 N 各做一頁。0 張依 AC-26，見上表。
 
@@ -103,7 +126,7 @@ A. **早上／中午完成態不放主按鈕、也不預告下一時段。** 時
 
 B. **晚上進行中／完成／三段都完成的焦點卡。** 進行中比照早上／中午：標題「第 N 步：…」、同一題、繼續按鈕（第 2 步「看診斷」、第 3 步「開始跟讀」）。晚上完成顯示「晚上完成了」，不放主按鈕。三段都完成沿用結果頁「今天三段都完成了」（內容「早上 2／2 步、中午 N／N 張、晚上 3／3 步。」）。問候語照樣依 `slotAt`。原型：`index-evening-progress.html`、`index-evening-done.html`、`index-evening-alldone.html`。第 3 步進行中不另做頁，與第 2 步同一張卡，只改標題、進度與按鈕。
 
-C. **計畫失敗時，任何時段（含晚上、中午）都顯示同一張「今天的素材沒備好」卡**，要有原因和「重試」。小標跟 `slotAt` 走（例如晚上「今晚 · 21:00」），不要寫死「早上 · 07:30」。準備中的小標同樣跟 `slotAt`。改用舊文章的原因只在閱讀頁註明（`news-fallback.html`）。早上示範 `home-prep-failed.html`；晚上示範 `home-prep-failed-evening.html`。沒備好卡上保留「中午仍可做」那句。中午複習怎麼補卡見下方補充決定。
+C. **計畫失敗時，早上與晚上的焦點卡仍是同一張「今天的素材沒備好」卡**（原因＋只重試計畫的「重試」）。小標跟 `slotAt` 走，不要寫死「早上 · 07:30」。準備中的小標同樣跟 `slotAt`。改用舊文章的原因只在閱讀頁註明（`news-fallback.html`）。早上示範 `home-prep-failed.html`；晚上示範 `home-prep-failed-evening.html`。收窄後的規則（已決定，PM 2026-12-02 19:42）：**「中午仍可做」只在名單已凍結時才寫**；`slotAt` 為中午且名單沒凍結時，顯示「中午的字卡沒備好」卡；名單一凍結就不放中午的「重試」。名單沒凍結時，早上／晚上卡上的中午時段列仍要可點，連到那張沒備好卡（`home-prep-failed-noon-missing.html`）。
 
 D. **早上和中午焦點卡都不加鼓勵語。** 晚上尚未開始仍用「23:59 前打開晚上第一步…」。
 
@@ -113,7 +136,7 @@ F. **主按鈕用字「開始閱讀／繼續閱讀／繼續跟讀／開始複習
 
 G. **`citedExperience` 為 null 時，不加說明，只拿掉引用列。** 不留空白佔位，不寫「內建題庫的題目」，也不隱藏焦點卡。題庫題與剛退役的履歷題用同一種處理，不另寫文案；不需要來源旗標（origin flag）。已決定（PM 2026-12-02 與當日補充）。
 
-補充（計畫失敗時的中午複習，PM 2026-12-02）。**中午複習仍可做。** 卡單依 AC-07 補滿：先到期舊卡，再從種子庫補新卡。張數可能不足 25，文案用當天 N，並顯示「今天只有 N 張」；0 張依 AC-26。沒備好卡上保留「中午的字卡複習不需要今天的素材，照常可以做。」資料來源由 Architect／TechLead 定；若技術做不到 PM 會重新裁定。N＜25 的示範見 `index-noon-short.html`。
+補充（計畫失敗時的中午複習，PM 2026-12-02；資料來源已由 ARCH v1.22 §4.14.6 補上）。**中午名單已凍結時，複習仍可做。** 卡單依 AC-07 補滿：先到期舊卡，再從種子庫補新卡。張數可能不足 25，文案用當天 N，並顯示「今天只有 N 張」；0 張依 AC-26（0 張也要凍結，§4.14.6）。計畫沒備好卡上的「中午仍可做」那句，只在名單已凍結時保留。N＜25 的示範見 `index-noon-short.html`。若 05:00 連名單都沒凍結，開中午不自動重算，改顯示「中午的字卡沒備好」。
 
 ### 資料事實（Architect 回覆 2026-12-02；ARCH 正文未改）
 
@@ -122,10 +145,25 @@ G. **`citedExperience` 為 null 時，不加說明，只拿掉引用列。** 不
 - 收到 `failed` 後，前端自動再呼叫 1 次，仍失敗才顯示「沒備好」，原因句用 `planFailureMessage(failure)`（§5.9.2），並放「重試」。
 - `fallbackReason` 只在計畫已就緒、且改用舊文章時出現；不會出現在 failed 回傳裡。
 - `tonightQuestion` 整筆為 null（還沒有今晚題目）與 `citedExperience` 為 null（有題目、只是沒有引用文字）是兩種狀態。
+- 增補（ARCH v1.22，#201，merge `0fb6919`）：中午名單以 `noon_prepared_at` 是否為 null 分成「已凍結／沒凍結」；API 是 `POST /noon/today` 的 `ready`／`pending`／`failed`。前端進入中午先 `/plan/today`，`failed` 才問 `/noon/today`（檢查不重算）。詳見 `prep.md`、`noon.md`。
 
 M. **計畫已就緒但 `tonightQuestion` 整筆為 null 時的晚上焦點卡。** 這不是 `citedExperience` 為 null（G），也不是 failed／pending（那時用準備中／沒備好卡，C）。此時焦點卡只寫一句「今晚還沒有題目」，另放「上傳履歷」連結（≥48px，→ `resume.html`）。不假造題目，不寫「內建題庫的題目」。此狀態只在 T-039 之前的過渡期出現（ARCH §4.20）。原型：`index-evening-noquestion.html`。已決定（PM 2026-12-02 18:43）。
 
-本單沒有未決事項。
+本單（#197）原先寫「沒有未決事項」。ARCH v1.22 之後的中午名單規則見下方增補。簡化版原因句依已合併的 ARCH v1.23（PR #206，merge `5d42c3e`）的 `noonFallbackReason`，見 `noon.md` §0b。
+
+### 已決定（PM 2026-12-02 19:42；不改 PRD）
+
+0. **收窄 #197 的 C（三點皆已核准）。** `slotAt` 為中午且名單沒凍結時，顯示「中午的字卡沒備好」卡（開頁不自動重算；原因用 `planFailureMessage`，小標跟 `slotAt`，版面比照早上沒備好卡）。「中午仍可做」只在名單已凍結時顯示。名單一凍結就不放中午的「重試」。重試等待仍照 ARCH v1.22 §4.14.6（170 秒中止；`pending` 時每 3 秒檢查、最多 180 秒）。
+1. **早上／晚上卡上的中午時段列不能是點了沒反應。** 名單還沒凍結時，點中午那一列也進到「中午的字卡沒備好」卡（原因＋「重試」）。此規則對每個 `slotAt` 都成立（見 §2.3 表）。示範：`home-prep-failed-noon-missing.html` 的中午列連到 `index-noon-list-failed.html`。若名單是計算中／重試中，同一列改連到對應的準備中頁，仍要可點，且不要在輪詢中放「重試」。
+2. **名單已凍結後的中午頁。** 簡化版加一句「今天題目是簡化版：{原因}」；N＜25 顯示「今天只有 N 張」（AC-07）；0 張依 AC-26。這三種都不放「重試」。簡化版與 N＜25 可同時出現：兩句都顯示，簡化版在上、「今天只有 N 張」在下，不併成一句（0 張同樣先簡化版、再 AC-26 文案）。N＝25 時只顯示簡化版，不寫「今天只有 25 張」。原因句讀 `noonFallbackReason`（見 `noon.md` §0b；ARCH v1.23／#206 已合併）。
+
+### 不確定（本單）
+
+本單沒有未決的產品規則。
+
+### 依賴（已結束）
+
+1. **簡化版一句讀 `noonFallbackReason`。** 欄位、enum 與優先順序見已合併的 ARCH v1.23（PR #206，merge `5d42c3e`）：只出現在 `NoonToday.ready` 與 `DailyPlan.ready`；`null` 或缺鍵不顯示這句；解析層的 `'unknown'` 用通用句「今天題目是簡化版：改用基本題型。」；多個原因依管線短路、先發生的勝出。對表見 `noon.md` §0b。T-061a 階段後端一律寫 `null`，不要顯示簡化版。開分支時 #206 尚未進 main，提交前已合併，對表與合併後正文一致。原型用假資料示範。
 
 ### 先前已決定（本單，2026-12-02）
 
