@@ -477,6 +477,27 @@ gh version 2.103.0 (2026-10-21)
 - **與 O-038 的關係**：O-038 在 `kind=port-bind` 重跑失敗的 job，第 1 次嘗試的 `ci-ok` 先送 `failure`，之後第 2 次嘗試再送一次；用 `run_attempt` 區分。兩者互不讀取、互不依賴。
 - **未驗證**：`continue-on-error` 的步驟失敗時 job 真的維持綠燈（依 GitHub 文件語意；測試只覆蓋腳本與靜態規則）；`secrets.GROK_CHIEF_WEBHOOK_URL`／`KEY` 在 `pull_request` run 是否可用（第一次 PR run 看 `sent (HTTP 2xx)` 或 `webhook URL secret is not set`）；整個 run 被取消時 `always()` 的步驟是否照跑（16 個被取消的 run 的 `Decide` 有跑，步驟層沒有直接實測）；webhook 對 `ci-finished` 的回應碼與 routine 的處理（幕僚長）。
 
+### 6.10 O-040：post-check 的 ac-coverage 檢查（與 CI 的 push 模式同一組輸入）
+
+**為什麼有這一節**：同型失敗至少 4 次，都是 push CI 的 `taskcheck` 報 `CV-MISSING`（AC／TC 編號沒有出現在任何通過的測試名稱）。
+- T-018-fix3（push run 45866298797）：AC-T18-16～19 只由 e2e 覆蓋，push 不跑 e2e，當時沒有「延到 PR」的判法（O-027 才補）；TC-24 沒有名稱同時帶兩個編號的測試。
+- T-032（push run 46105189589，TASKS v1.118「標記陷阱」）：AC／TC 寫成「不退步」「只補欄位」，沒有任何測試名稱帶編號。
+- O-034（QA-35）：測試是 shell CASE 與 `node:test`，ac-coverage 只認 Vitest、TAP、Playwright 的名稱，19 個編號缺號。
+- T-060（push run 46871668344）：AC-T60-6／TC-10 要求「既有測試名稱不改」，沒有人寫名稱帶 `(AC-T60-6) (TC-10)` 的測試。
+
+**post-check 做什麼、不做什麼**：`run-task-post-check.sh` 在 Vitest JSON 確認非空之後、`verify-summary` 之前，用同一份 `$RESULTS` 跑 `ac-coverage.mjs`，不重跑 Vitest。它擋不住那次推送：`claude-run-task.yml` 的順序是 Claude 步驟（SKILL 步驟 6，Claude 自己 `git push`）、`Verify push triggered CI`、post-check，所以 post-check 在推送之後才跑；它的作用是在同一個 run 裡用和 CI 相同的輸入判一次，紅燈走既有的 `post_check_failed` 通知與留言。真正「推送前擋下」是 O-041 的 `pnpm check:ac`（Claude 自查）。
+
+**輸入一致規則**：post-check、`taskcheck.sh`（push 模式、e2e 略過）與 O-041 的自查傳給 ac-coverage 的旗標與順序逐字相同：`--branch <分支> --results <Vitest JSON> --tasks-dir <main 的 docs/tasks>`，有 `supabase/config.toml` 時每個 pgTAP 檔一個 `--tap`（依檔名排序；先 `pnpm db:test --tap-dir`，測試用 `DB_TEST_CMD` 取代），最後 `--e2e-skipped --event push`，永遠不傳 `--playwright`。任務單取自 `BASE_REF`（post-check 重抓的 main）的 `docs/tasks`，不是分支樹。檢查方式：`run-task-post-check-test.sh` 對同一個 fixture 跑 `taskcheck.sh` 與 post-check，記錄 ac-coverage 的 argv，去掉暫存路徑後必須相同（有／無 TAP 各一組），並對 post-check 做 9 個突變；`claude-permission-check` 確認 `pnpm check:ac` 被 settings 與 workflow 允許。
+
+**失敗名稱怎麼看**（`run-task-post-check: FAILED:` 那一行）：
+- `ac-coverage`：ac-coverage 本身回非 0；它的 `CV-MISSING`／`CV-FAILED` 原文在同一個 step 的日誌裡，修法是補一個名稱同時帶 `(AC-…)` 與 `(TC-…)`、且真的檢查該條件的測試。
+- `ac-coverage-input`：輸入不可用，沒有跑 ac-coverage（`BRANCH` 不是 `task/<id>`／`fix/Q-<nnn>`、`BASE_REF` 沒有任務單、有 `supabase/config.toml` 卻沒有 `.tap`）；不會被略過。
+- `db-test`：`pnpm db:test --tap-dir` 失敗；若仍有 `.tap`，ac-coverage 照跑，兩個名稱都會列出。
+
+**成本（private repo）**：新增耗時都在 `claude-run-task` 的 `run-task` job 的 post-check 步驟。ac-coverage 只讀一個 JSON 與任務單，預估約 1 秒；有 `supabase/config.toml` 時多跑 `db:test`，預估 10～30 秒（不確定，taskcheck 該步驟共約 157 秒、含 Vitest，無法分開量）。進位後約 0～55 分鐘／月（2026-11-02 起 30 天有 109 次，job 318～901 秒）。job 數不變，`ci-budget.json` 不改。實測值待接線 PR 的第一次真實 run 回填。
+
+**未驗證**：實際多出的秒數；post-check 用 fresh main、CI push 用 origin/main，只有 main 的任務單在同一個 run 期間被改動時才會不同，沒有實測；Actions 上的真實 run-task 還沒跑過這個步驟。
+
 ## 7. 正式部署與回滾（O-037）
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
 - 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
