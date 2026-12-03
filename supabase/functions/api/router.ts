@@ -9,6 +9,7 @@ import type { UserDb } from '../_shared/db/user-db.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
 import type { Registry } from '../_shared/providers/registry.ts';
 import { postCheckins } from './checkins.ts';
+import { postNoonToday } from './noon.ts';
 import { postPlanToday } from './plan.ts';
 import { postReviews } from './reviews.ts';
 import { getSettings, postSettings } from './settings.ts';
@@ -35,6 +36,7 @@ export type RouteKey =
   | 'POST /checkins'
   | 'POST /reviews'
   | 'POST /plan/today'
+  | 'POST /noon/today'
   | 'POST /tts'
   | 'GET /settings'
   | 'POST /settings';
@@ -60,6 +62,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /checkins': postCheckins,
   'POST /reviews': postReviews,
   'POST /plan/today': postPlanToday,
+  'POST /noon/today': postNoonToday,
   'POST /tts': postTts,
   'GET /settings': getSettings,
   'POST /settings': postSettings,

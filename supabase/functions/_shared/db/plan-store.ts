@@ -5,11 +5,14 @@ import {
   ArticleIdSchema,
   CardIdSchema,
   CardScheduleSchema,
+  CardSourceTypeSchema,
   DailyPlanSchema,
   err,
   NewsCategorySchema,
   NewsChunkSchema,
   NewsSettingsSchema,
+  NoonFallbackReasonSchema,
+  NoonItemsSchema,
   ok,
   PlanDateSchema,
   PlanFailureSchema,
@@ -19,11 +22,14 @@ import {
   VoiceIdSchema,
   type AppError,
   type ArticleId,
+  type CardId,
+  type CardSourceType,
   type DailyPlan,
   type NewsArticleContent,
   type NewsCategory,
   type NewsChunk,
   type NewsSettings,
+  type NoonFallbackReason,
   type NoonItem,
   type PlanDate,
   type PlanFailure,
@@ -40,7 +46,28 @@ import type { NewsSource } from '../news/types.ts';
 import type { AuthContext } from './auth.ts';
 import { createUserClient, runDb, type PlanDbClient } from './client.ts';
 
-export type StoredPlan = { readonly plan: DailyPlan; readonly claimedAt: string };
+/** `daily_plan` 的中午欄位原值（時間字串不經 `Date` 轉換；憑證＝`claimedAt` 原字串，§4.14.6）。 */
+export type StoredNoon = {
+  readonly preparedAt: string | null;
+  readonly claimedAt: string | null;
+  readonly failure: PlanFailure | null;
+  readonly fallbackReason: NoonFallbackReason | null;
+};
+
+/** 中午名單三欄（凍結後才有意義）。 */
+export type NoonList = {
+  readonly cardIds: readonly CardId[];
+  readonly noonItems: readonly NoonItem[];
+  readonly seedRemaining: number | null;
+};
+
+/** `frozen` 只在 `noon.preparedAt` 不是 null 時有值（不論 `status`）。 */
+export type StoredPlan = {
+  readonly plan: DailyPlan;
+  readonly claimedAt: string;
+  readonly noon: StoredNoon;
+  readonly frozen: NoonList | null;
+};
 
 export type ArticleInsert = {
   readonly sourceId: string;
@@ -60,11 +87,7 @@ export type CompleteInput = {
   readonly articleId: ArticleId;
   readonly isFallbackArticle: boolean;
   readonly shadowItems: readonly ShadowItem[];
-  readonly noonItems: readonly NoonItem[];
-  readonly cardIds: readonly string[];
   readonly tonightQuestionId: QuestionId | null;
-  /** T-025a 一律 null；T-025b 才計算（§4.13.1）。 */
-  readonly seedRemaining: number | null;
   /** 實際送出請求用到的名稱；沒送出就是 null（§4.13.4）。和「完成」同一個 update。 */
   readonly meta?: PlanMeta;
   /** 供應商錯誤讓計畫退回舊文章的原因；其他情況 null（§4.13.4）。 */
@@ -85,6 +108,7 @@ export type PlanCard = {
   readonly chunk: string;
   readonly exampleEn: string | null;
   readonly meaningZh: string | null;
+  readonly sourceType: CardSourceType;
 };
 
 /** 前一晚首答的診斷；形狀由呼叫端用 contracts 的 evening schema 解析（§4.6）。 */
@@ -100,6 +124,23 @@ export type PlanStore = {
   readonly reclaim: (input: { readonly planDate: PlanDate; readonly claimedAt: string; readonly staleBefore: string }) => Res<boolean>;
   /** 條件 `status = 'pending' and claimed_at = claimedAt`；false＝被別人接手。 */
   readonly complete: (input: CompleteInput) => Res<boolean>;
+  /**
+   * 搶中午租約（§4.14.6）：回 `RETURNING` 的 `noon_claimed_at` 原字串（＝憑證）；null＝已凍結或別人持有未過期的租約。
+   * 呼叫端以 `deps.now()` 算 `noonClaimedAt`、`staleBefore`。
+   */
+  readonly claimNoonLease: (input: { readonly planDate: PlanDate; readonly noonClaimedAt: string; readonly staleBefore: string }) => Res<string | null>;
+  /** 凍結名單：憑證原樣比對；false＝租約已被接手或已凍結（自己的結果丟掉）。 */
+  readonly freezeNoon: (input: {
+    readonly planDate: PlanDate;
+    readonly lease: string;
+    readonly preparedAt: string;
+    readonly cardIds: readonly CardId[];
+    readonly noonItems: readonly NoonItem[];
+    readonly seedRemaining: number | null;
+    readonly reason: NoonFallbackReason | null;
+  }) => Res<boolean>;
+  /** 記錄中午失敗並放租約：憑證原樣比對；false＝沒持有租約，不寫。 */
+  readonly failNoon: (input: { readonly planDate: PlanDate; readonly lease: string; readonly failure: PlanFailure }) => Res<boolean>;
   readonly fail: (input: { readonly planDate: PlanDate; readonly claimedAt: string; readonly failure: PlanFailure }) => Res<boolean>;
   readonly readNewsSettings: () => Res<NewsSettings>;
   /** `profile.settings` 原值（只 select `settings`、帶 `user_id`）；沒有列或沒有 settings → `{}`；解析由呼叫端（`parseProviderPick`）做。 */
@@ -159,6 +200,7 @@ const CardRowSchema = z.object({
   due_date: z.string().nullable(),
   priority_new: z.boolean(),
   created_at: z.string(),
+  source_type: CardSourceTypeSchema,
 });
 
 const QuestionRowSchema = z.object({
@@ -174,7 +216,7 @@ const TonightQuestionExtraSchema = z.object({ cited_experience: z.string().nulla
 const AnswerRowSchema =z.object({ question_id: z.string(), created_at: z.string() });
 
 const PLAN_COLUMNS =
-  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining, provider_meta, fallback_reason';
+  'plan_date, planned_category, actual_category, category_skipped, article_id, is_fallback_article, shadow_items, noon_items, card_ids, tonight_question_id, status, failure, claimed_at, seed_remaining, provider_meta, fallback_reason, noon_prepared_at, noon_claimed_at, noon_failure, noon_fallback_reason';
 
 /** daily_plan.provider_meta（jsonb，snake_case）。 */
 const ProviderMetaRowSchema = z.object({
@@ -198,6 +240,9 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
   const orOwnOrShared = `user_id.eq.${userId},user_id.is.null`;
 
   const readReadyParts = async (row: Readonly<Record<string, unknown>>): Res<DailyPlan> => {
+    // 不走 NoonFallbackReasonFieldSchema：庫裡的非法值要回 db_failed，不能被收成 'unknown' 再輸出（§4.14.6）。
+    const reason = NoonFallbackReasonSchema.nullable().safeParse(row['noon_fallback_reason'] ?? null);
+    if (!reason.success) return err(shapeError('select daily_plan'));
     const articleId = row['article_id'];
     if (typeof articleId !== 'string') return err(shapeError('select daily_plan'));
     const article = await selectOne(
@@ -260,8 +305,49 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       seedRemaining: row['seed_remaining'] ?? null,
       meta,
       fallbackReason: row['fallback_reason'] ?? null,
+      noonFallbackReason: reason.data,
     });
     return parsed.success ? ok(parsed.data) : err(shapeError('select daily_plan'));
+  };
+
+  const NoonColumnsSchema = z.object({
+    noon_prepared_at: z.string().nullable(),
+    noon_claimed_at: z.string().nullable(),
+    noon_failure: PlanFailureSchema.nullable(),
+    noon_fallback_reason: NoonFallbackReasonSchema.nullable(),
+  });
+  const FrozenColumnsSchema = z.object({
+    card_ids: z.array(CardIdSchema).max(25),
+    noon_items: NoonItemsSchema,
+    seed_remaining: z.number().int().min(0).nullable(),
+  });
+
+  /** 四個中午欄（缺列或 SQL null 當 null）與凍結的名單；不合形狀一律 db_failed。 */
+  const readNoonParts = (row: Readonly<Record<string, unknown>>): Result<{ noon: StoredNoon; frozen: NoonList | null }, AppError> => {
+    const cols = NoonColumnsSchema.safeParse({
+      noon_prepared_at: row['noon_prepared_at'] ?? null,
+      noon_claimed_at: row['noon_claimed_at'] ?? null,
+      noon_failure: row['noon_failure'] ?? null,
+      noon_fallback_reason: row['noon_fallback_reason'] ?? null,
+    });
+    if (!cols.success) return err(shapeError('select daily_plan'));
+    const noon: StoredNoon = {
+      preparedAt: cols.data.noon_prepared_at,
+      claimedAt: cols.data.noon_claimed_at,
+      failure: cols.data.noon_failure,
+      fallbackReason: cols.data.noon_fallback_reason,
+    };
+    if (noon.preparedAt === null) return ok({ noon, frozen: null });
+    const list = FrozenColumnsSchema.safeParse({
+      card_ids: row['card_ids'],
+      noon_items: row['noon_items'],
+      seed_remaining: row['seed_remaining'] ?? null,
+    });
+    if (!list.success) return err(shapeError('select daily_plan'));
+    return ok({
+      noon,
+      frozen: { cardIds: list.data.card_ids, noonItems: list.data.noon_items, seedRemaining: list.data.seed_remaining },
+    });
   };
 
   const readPlan: PlanStore['readPlan'] = async (planDate) => {
@@ -273,17 +359,20 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
     if (row.value === null) return ok(null);
     const claimedAt = row.value['claimed_at'];
     if (typeof claimedAt !== 'string') return err(shapeError('select daily_plan'));
+    const parts = readNoonParts(row.value);
+    if (!parts.ok) return err(parts.error);
+    const { noon, frozen } = parts.value;
     const status = row.value['status'];
-    if (status === 'pending') return ok({ plan: { status: 'pending', planDate }, claimedAt });
+    if (status === 'pending') return ok({ plan: { status: 'pending', planDate }, claimedAt, noon, frozen });
     if (status === 'failed') {
       const failure = PlanFailureSchema.safeParse(row.value['failure']);
       if (!failure.success) return err(shapeError('select daily_plan'));
-      return ok({ plan: { status: 'failed', planDate, failure: failure.data }, claimedAt });
+      return ok({ plan: { status: 'failed', planDate, failure: failure.data }, claimedAt, noon, frozen });
     }
     if (status !== 'ready') return err(shapeError('select daily_plan'));
     const plan = await readReadyParts(row.value);
     if (!plan.ok) return err(plan.error);
-    return ok({ plan: plan.value, claimedAt });
+    return ok({ plan: plan.value, claimedAt, noon, frozen });
   };
 
   return {
@@ -326,10 +415,7 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
             article_id: input.articleId,
             is_fallback_article: input.isFallbackArticle,
             shadow_items: [...input.shadowItems],
-            noon_items: [...input.noonItems],
-            card_ids: [...input.cardIds],
             tonight_question_id: input.tonightQuestionId,
-            seed_remaining: input.seedRemaining,
             ...(input.meta === undefined
               ? {}
               : {
@@ -348,6 +434,61 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
           .eq('plan_date', input.planDate)
           .eq('status', 'pending')
           .eq('claimed_at', input.claimedAt)
+          .not('noon_prepared_at', 'is', null)
+          .select('plan_date'),
+      );
+      return rows.ok ? ok(rows.value.length > 0) : err(rows.error);
+    },
+
+    claimNoonLease: async ({ planDate, noonClaimedAt, staleBefore }) => {
+      const rows = await selectRows(
+        'update daily_plan',
+        mine('daily_plan')
+          .update({ noon_claimed_at: noonClaimedAt })
+          .eq('user_id', userId)
+          .eq('plan_date', planDate)
+          .is('noon_prepared_at', null)
+          .or(`noon_claimed_at.is.null,noon_claimed_at.lt.${staleBefore}`)
+          .select('noon_claimed_at'),
+      );
+      if (!rows.ok) return err(rows.error);
+      const first = rows.value[0];
+      if (first === undefined) return ok(null);
+      const lease = first['noon_claimed_at'];
+      return typeof lease === 'string' ? ok(lease) : err(shapeError('update daily_plan'));
+    },
+
+    freezeNoon: async ({ planDate, lease, preparedAt, cardIds, noonItems, seedRemaining, reason }) => {
+      const rows = await selectRows(
+        'update daily_plan',
+        mine('daily_plan')
+          .update({
+            card_ids: [...cardIds],
+            noon_items: [...noonItems],
+            seed_remaining: seedRemaining,
+            noon_prepared_at: preparedAt,
+            noon_failure: null,
+            noon_fallback_reason: reason,
+            noon_claimed_at: null,
+          })
+          .eq('user_id', userId)
+          .eq('plan_date', planDate)
+          .is('noon_prepared_at', null)
+          .eq('noon_claimed_at', lease)
+          .select('plan_date'),
+      );
+      return rows.ok ? ok(rows.value.length > 0) : err(rows.error);
+    },
+
+    failNoon: async ({ planDate, lease, failure }) => {
+      const rows = await selectRows(
+        'update daily_plan',
+        mine('daily_plan')
+          .update({ noon_failure: failure, noon_claimed_at: null })
+          .eq('user_id', userId)
+          .eq('plan_date', planDate)
+          .is('noon_prepared_at', null)
+          .eq('noon_claimed_at', lease)
           .select('plan_date'),
       );
       return rows.ok ? ok(rows.value.length > 0) : err(rows.error);
@@ -482,7 +623,7 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       const rows = await selectRows(
         'select card',
         mine('card')
-          .select('id, chunk, example_en, meaning_zh, state, correct_count, interval_step, due_date, priority_new, created_at')
+          .select('id, chunk, example_en, meaning_zh, state, correct_count, interval_step, due_date, priority_new, created_at, source_type')
           .eq('user_id', userId)
           .or('state.eq.collected,state.eq.learning,state.eq.reviewing'),
       );
@@ -505,6 +646,7 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
           chunk: r.chunk,
           exampleEn: r.example_en,
           meaningZh: r.meaning_zh,
+          sourceType: r.source_type,
         });
       }
       return ok(cards);

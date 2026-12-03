@@ -126,6 +126,7 @@ export function noonFixture(size: NoonFixtureSize, today: PlanDate): { readonly 
     seedRemaining: size === 25 ? 512 : 0,
     meta: null,
     fallbackReason: null,
+    noonFallbackReason: null,
   };
   return { plan, cards };
 }

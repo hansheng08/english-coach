@@ -65,6 +65,12 @@ describe('makePlan', () => {
     expect(over.fallbackReason).toBeNull();
     expect(over.seedRemaining).toBe(0);
   });
+
+  it('(AC-T61-18) (TC-27) noonFallbackReason defaults to null and can be overridden', () => {
+    expect(makePlan([]).noonFallbackReason).toBeNull();
+    expect(makePlan([], { noonFallbackReason: 'no_consent' }).noonFallbackReason).toBe('no_consent');
+    expect(makePlan([], { noonFallbackReason: null }).noonFallbackReason).toBeNull();
+  });
 });
 
 describe('randomSeed', () => {

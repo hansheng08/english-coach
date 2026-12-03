@@ -3,13 +3,20 @@ import { APP_ERROR_KINDS } from './errors.ts';
 import {
   AnswerFailureSchema,
   DailyPlanSchema,
+  NOON_FALLBACK_REASONS,
+  NoonFallbackReasonFieldSchema,
+  NoonFallbackReasonSchema,
   NoonItemSchema,
   NoonItemsSchema,
+  NoonTodayRequestSchema,
+  NoonTodaySchema,
   PLAN_FAILURE_STEPS,
   PlanFailureSchema,
   PlanMetaSchema,
   ShadowItemsSchema,
   type DailyPlan,
+  type NoonFallbackReason,
+  type NoonFallbackReasonParsed,
   type PlanFailure,
   type PlanMeta,
 } from './plan.ts';
@@ -60,6 +67,7 @@ const ready = (over: Record<string, unknown> = {}): Record<string, unknown> => (
   seedRemaining: null,
   meta: null,
   fallbackReason: null,
+  noonFallbackReason: null,
   ...over,
 });
 
@@ -211,6 +219,72 @@ describe('plan contracts', () => {
     expectTypeOf<Ready['meta']>().toEqualTypeOf<PlanMeta | null>();
     expectTypeOf<Ready['fallbackReason']>().toEqualTypeOf<PlanFailure | null>();
     expectTypeOf<undefined>().not.toExtend<Ready['meta']>();
+  });
+
+  it('(AC-T61-4) (TC-6) NoonTodayRequestSchema: {} is retry false; unknown keys (including userId) and non-booleans fail', () => {
+    expect(NoonTodayRequestSchema.parse({})).toEqual({ retry: false });
+    expect(NoonTodayRequestSchema.parse({ retry: true })).toEqual({ retry: true });
+    expect(NoonTodayRequestSchema.safeParse({ retry: true, userId: 'x' }).success).toBe(false);
+    expect(NoonTodayRequestSchema.safeParse({ retry: 'yes' }).success).toBe(false);
+  });
+
+  const noonReady = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    status: 'ready',
+    planDate: '2026-11-28',
+    cardIds: [UUID_A],
+    noonItems: [noonItem()],
+    seedRemaining: null,
+    noonFallbackReason: null,
+    ...over,
+  });
+
+  it('(AC-T61-4) (TC-7) NoonTodaySchema accepts pending, ready and failed; 26 card ids fail', () => {
+    expect(NoonTodaySchema.safeParse({ status: 'pending', planDate: '2026-11-28' }).success).toBe(true);
+    expect(NoonTodaySchema.safeParse(noonReady()).success).toBe(true);
+    expect(NoonTodaySchema.safeParse({ status: 'failed', planDate: '2026-11-28', failure: failure() }).success).toBe(true);
+    expect(NoonTodaySchema.safeParse(noonReady({ cardIds: Array.from({ length: 26 }, () => UUID_A) })).success).toBe(false);
+  });
+
+  it('(AC-T61-4) (TC-7) the response strips extra keys, and only ready carries noonFallbackReason', () => {
+    const extra = NoonTodaySchema.safeParse(noonReady({ surprise: 1 }));
+    expect(extra.success && 'surprise' in extra.data).toBe(false);
+    const failed = NoonTodaySchema.safeParse({ status: 'failed', planDate: '2026-11-28', failure: failure(), noonFallbackReason: 'no_consent' });
+    expect(failed.success && 'noonFallbackReason' in failed.data).toBe(false);
+    const pending = NoonTodaySchema.safeParse({ status: 'pending', planDate: '2026-11-28', noonFallbackReason: 'no_consent' });
+    expect(pending.success && 'noonFallbackReason' in pending.data).toBe(false);
+    const planReady = DailyPlanSchema.safeParse(ready({ noonFallbackReason: 'no_consent' }));
+    expect(planReady.success && planReady.data.status === 'ready' ? planReady.data.noonFallbackReason : 'x').toBe('no_consent');
+    const planFailed = DailyPlanSchema.safeParse({ status: 'failed', planDate: '2026-11-28', failure: failure(), noonFallbackReason: 'no_consent' });
+    expect(planFailed.success && 'noonFallbackReason' in planFailed.data).toBe(false);
+    const planPending = DailyPlanSchema.safeParse({ status: 'pending', planDate: '2026-11-28', noonFallbackReason: 'no_consent' });
+    expect(planPending.success && 'noonFallbackReason' in planPending.data).toBe(false);
+  });
+
+  it('(AC-T61-5) (TC-8) NOON_FALLBACK_REASONS lists the six values in order; NoonFallbackReasonSchema accepts only those', () => {
+    expect([...NOON_FALLBACK_REASONS]).toEqual([
+      'settings_read_failed',
+      'usage_read_failed',
+      'no_consent',
+      'monthly_cap_reached',
+      'resolve_failed',
+      'llm_batch_failed',
+    ]);
+    for (const value of NOON_FALLBACK_REASONS) expect(NoonFallbackReasonSchema.safeParse(value).success).toBe(true);
+    for (const bad of ['unknown', 'bogus', '', null]) expect(NoonFallbackReasonSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('(AC-T61-5) (TC-8) NoonFallbackReasonFieldSchema: missing and null are null, known values stay, anything else is unknown', () => {
+    expect(NoonFallbackReasonFieldSchema.parse(undefined)).toBeNull();
+    expect(NoonFallbackReasonFieldSchema.parse(null)).toBeNull();
+    for (const value of NOON_FALLBACK_REASONS) expect(NoonFallbackReasonFieldSchema.parse(value)).toBe(value);
+    expect(NoonFallbackReasonFieldSchema.parse('x')).toBe('unknown');
+    expect(NoonFallbackReasonFieldSchema.parse('')).toBe('unknown');
+    // a missing key on a response still parses (the front end tolerates an older server)
+    const keyless = ready();
+    delete keyless['noonFallbackReason'];
+    const withoutKey = DailyPlanSchema.safeParse(keyless);
+    expect(withoutKey.success && withoutKey.data.status === 'ready' ? withoutKey.data.noonFallbackReason : 'x').toBeNull();
+    expectTypeOf<NoonFallbackReasonParsed>().toEqualTypeOf<NoonFallbackReason | 'unknown' | null>();
   });
 
   it('(AC-T25-1) (TC-1) AnswerFailureSchema accepts a valid failure and rejects attempt 0', () => {

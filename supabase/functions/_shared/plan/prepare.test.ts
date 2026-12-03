@@ -361,7 +361,7 @@ describe('cards and noon items (§4.14.5)', () => {
     ];
     const s = setup({ fallback, cards });
     expectOk(await run(s));
-    const ids = s.state.completed[0]?.cardIds ?? [];
+    const ids = s.state.noonFreezes[0]?.cardIds ?? [];
     expect(ids).not.toContain(cardId(1));
     expect(ids).toContain(cardId(16));
     expect(ids).toHaveLength(25);
@@ -371,7 +371,7 @@ describe('cards and noon items (§4.14.5)', () => {
     const cards = [newCard(1, { exampleEn: null, meaningZh: null }), ...Array.from({ length: 25 }, (_, i) => newCard(i + 2))];
     const s = setup({ fallback, cards });
     expectOk(await run(s));
-    const done = s.state.completed[0];
+    const done = s.state.noonFreezes[0];
     expect(done?.cardIds).toHaveLength(25);
     expect(done?.cardIds).not.toContain(cardId(1));
     expect(done?.cardIds).toContain(cardId(26));
@@ -384,7 +384,7 @@ describe('cards and noon items (§4.14.5)', () => {
     const plan = expectOk(await run(s));
     expect(plan.status).toBe('ready');
     expect(plan.status === 'ready' ? plan.seedRemaining : 'x').toBeNull();
-    const done = s.state.completed[0];
+    const done = s.state.noonFreezes[0];
     expect(done?.cardIds).toEqual([cardId(1), cardId(3)]);
     expect(done?.seedRemaining).toBeNull();
     const writes = Object.keys(s.store).filter((k) => /card/i.test(k) && !/list/i.test(k));
@@ -395,7 +395,7 @@ describe('cards and noon items (§4.14.5)', () => {
     const cards = [newCard(1)];
     const s = setup({ fallback, cards });
     expectOk(await run(s));
-    const item = s.state.completed[0]?.noonItems[0];
+    const item = s.state.noonFreezes[0]?.noonItems[0];
     expect(item).toMatchObject({ card_id: cardId(1), cloze_en: 'Rising costs ____ of chiplets.', plain_en: null, distractors: null });
     expect(s.llm?.judged()).toBe(0);
     expect(s.llm?.rewritten()).toBe(0);
@@ -565,5 +565,143 @@ describe('T-057 accounting, meta and fallback reason (§4.13.4)', () => {
     expect(again.existing).toBe(true);
     expect(again.plan.status).toBe('ready');
     expect(first.state.failed).toEqual([]);
+  });
+});
+
+describe('noon list: lease, freeze, then complete (§4.14.6)', () => {
+  const fallback = ok(defaultFallback('semiconductor'));
+  const failureAt = (plan: Awaited<ReturnType<typeof preparePlan>>) => {
+    const value = expectOk(plan);
+    return value.status === 'failed' ? value.failure : null;
+  };
+  const frozenRow = (n: number) => ({
+    plan: { status: 'failed' as const, planDate: PLAN_DATE, failure: failureSample() },
+    claimedAt: new Date(NOW.getTime() - 5000).toISOString(),
+    noon: { preparedAt: NOW.toISOString(), claimedAt: null, failure: null, fallbackReason: null },
+    frozen: { cardIds: [cardId(n)], noonItems: [], seedRemaining: null },
+  });
+  function failureSample() {
+    return { step: 'news' as const, error: toApiErrorBody({ kind: 'internal', message: 'm' }).error, timeout_sec: null, failed_at: NOW.toISOString() };
+  }
+
+  it('(AC-T61-8) (TC-12) an unfrozen plan claims the lease, freezes, and only then completes', async () => {
+    const s = setup({ fallback, cards: [newCard(1)] });
+    expect(expectOk(await run(s)).status).toBe('ready');
+    expect(s.state.calls).toEqual(['claimNoonLease', 'freezeNoon', 'complete']);
+    expect(s.state.noonFreezes[0]?.lease).toBe(NOW.toISOString());
+    expect(s.state.noonFreezes[0]?.cardIds).toEqual([cardId(1)]);
+    expect(s.state.noonClaims[0]).toEqual({ planDate: PLAN_DATE, noonClaimedAt: NOW.toISOString(), staleBefore: new Date(NOW.getTime() - 180_000).toISOString() });
+  });
+
+  it('(AC-T61-8) (TC-12) a frozen plan uses the frozen list and never claims the lease', async () => {
+    const s = setup({ fallback, cards: [newCard(1)], row: frozenRow(9) });
+    const plan = expectOk(await run(s));
+    expect(plan.status === 'ready' ? plan.cardIds : null).toEqual([cardId(9)]);
+    expect(s.state.calls).toEqual(['complete']);
+    expect(s.state.noonClaims).toEqual([]);
+  });
+
+  it('(AC-T61-8) (TC-13) the lease is held by someone else → failed, step noon, plan_not_ready, retryable; no noon_failure is written', async () => {
+    const s = setup({ fallback, overrides: { claimNoonLease: () => Promise.resolve(ok(null)) } });
+    const failure = failureAt(await run(s));
+    expect(failure?.step).toBe('noon');
+    expect(failure?.error).toMatchObject({ kind: 'plan_not_ready', retryable: true });
+    expect(s.state.noonFails).toEqual([]);
+    expect(s.state.completed).toEqual([]);
+  });
+
+  it('(AC-T61-8) (TC-13) the freeze changes 0 rows and a re-read is still unfrozen → the same noon failure', async () => {
+    const s = setup({ fallback, overrides: { freezeNoon: () => Promise.resolve(ok(false)) } });
+    const failure = failureAt(await run(s));
+    expect(failure?.step).toBe('noon');
+    expect(failure?.error.kind).toBe('plan_not_ready');
+    expect(s.state.noonFails).toEqual([]);
+  });
+
+  it('(AC-T61-8) (TC-13) the freeze changes 0 rows and the re-read is frozen → the plan uses that list', async () => {
+    const holder: { state?: ReturnType<typeof setup>['state'] } = {};
+    const s = setup({
+      fallback,
+      overrides: {
+        freezeNoon: () => {
+          const row = holder.state?.row;
+          if (holder.state !== undefined && row !== null && row !== undefined) {
+            holder.state.row = {
+              plan: row.plan,
+              claimedAt: row.claimedAt,
+              noon: { preparedAt: NOW.toISOString(), claimedAt: null, failure: null, fallbackReason: null },
+              frozen: { cardIds: [cardId(7)], noonItems: [], seedRemaining: null },
+            };
+          }
+          return Promise.resolve(ok(false));
+        },
+      },
+    });
+    holder.state = s.state;
+    const plan = expectOk(await run(s));
+    expect(plan.status === 'ready' ? plan.cardIds : null).toEqual([cardId(7)]);
+  });
+
+  it('(AC-T61-8) (TC-13) reading the candidate cards fails → failed at cards, noon_failure written, lease released', async () => {
+    const s = setup({ fallback, overrides: { listCardCandidates: () => Promise.resolve(err(dbFailed())) } });
+    const failure = failureAt(await run(s));
+    expect(failure?.step).toBe('cards');
+    expect(failure?.error.kind).toBe('db_failed');
+    expect(s.state.noonFails).toHaveLength(1);
+    expect(s.state.noonFails[0]?.lease).toBe(NOW.toISOString());
+    expect(s.state.noonFails[0]?.failure.step).toBe('cards');
+  });
+
+  it('(AC-T61-8) (TC-13) the freeze write fails → failed at save, noon_failure written', async () => {
+    const s = setup({ fallback, overrides: { freezeNoon: () => Promise.resolve(err(dbFailed())) } });
+    const failure = failureAt(await run(s));
+    expect(failure?.step).toBe('save');
+    expect(failure?.error.kind).toBe('db_failed');
+    expect(s.state.noonFails).toHaveLength(1);
+    expect(s.state.noonFails[0]?.failure.step).toBe('save');
+  });
+
+  const newsFails = (s: ReturnType<typeof setup>) => ({ ...s.deps, llm: err<ProviderError>(perr('paid_not_allowed')) });
+
+  it('(AC-T61-9) (TC-14) daily-prep freezes the list before it writes the news failure, and the failure stays the news one', async () => {
+    const s = setup({ web: recordedWeb(), cards: [newCard(1)] });
+    const r = expectOk(await runPrepare(newsFails(s), USER, PLAN_DATE, { noonBeforeFail: true }));
+    expect(r.plan.status === 'failed' ? r.plan.failure.step : null).toBe('rewrite');
+    expect(s.state.calls).toEqual(['claimNoonLease', 'freezeNoon', 'fail']);
+    expect(s.state.noonFreezes[0]?.cardIds).toEqual([cardId(1)]);
+  });
+
+  it('(AC-T61-9) (TC-14) POST /plan/today style (no noonBeforeFail) never claims the noon lease on a failure', async () => {
+    const s = setup({ web: recordedWeb(), cards: [newCard(1)] });
+    const plan = expectOk(await preparePlan(newsFails(s), USER, PLAN_DATE));
+    expect(plan.status).toBe('failed');
+    expect(s.state.noonClaims).toEqual([]);
+    expect(s.state.calls).toEqual(['fail']);
+  });
+
+  it('(AC-T61-9) (TC-15) daily-prep cannot get the lease → the plan failure is unchanged and no noon_failure is written', async () => {
+    const s = setup({ web: recordedWeb(), overrides: { claimNoonLease: () => Promise.resolve(ok(null)) } });
+    const r = expectOk(await runPrepare(newsFails(s), USER, PLAN_DATE, { noonBeforeFail: true }));
+    expect(r.plan.status === 'failed' ? r.plan.failure.step : null).toBe('rewrite');
+    expect(s.state.noonFails).toEqual([]);
+  });
+
+  it('(AC-T61-9) (TC-15) daily-prep gets the lease but the freeze fails → the plan failure is unchanged and noon_failure is written', async () => {
+    const s = setup({ web: recordedWeb(), overrides: { freezeNoon: () => Promise.resolve(err(dbFailed())) } });
+    const r = expectOk(await runPrepare(newsFails(s), USER, PLAN_DATE, { noonBeforeFail: true }));
+    expect(r.plan.status === 'failed' ? r.plan.failure.step : null).toBe('rewrite');
+    expect(s.state.noonFails).toHaveLength(1);
+    expect(s.state.noonFails[0]?.failure.step).toBe('save');
+  });
+
+  it('(AC-T61-12) (TC-20) every freeze on the plan path and the daily-prep path writes a null reason', async () => {
+    const plan = setup({ fallback, cards: [newCard(1)] });
+    expectOk(await run(plan));
+    expect(plan.state.noonFreezes.map((f) => f.reason)).toEqual([null]);
+    const prep = setup({ web: recordedWeb(), cards: [newCard(1)] });
+    expectOk(await runPrepare(newsFails(prep), USER, PLAN_DATE, { noonBeforeFail: true }));
+    expect(prep.state.noonFreezes.map((f) => f.reason)).toEqual([null]);
+    const done = plan.state.row?.plan;
+    expect(done?.status === 'ready' ? done.noonFallbackReason : 'x').toBeNull();
   });
 });

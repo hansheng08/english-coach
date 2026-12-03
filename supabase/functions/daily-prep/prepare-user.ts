@@ -54,5 +54,6 @@ export const makePrepareUser =
       },
       userId,
       planDate,
+      { noonBeforeFail: true },
     );
   };
