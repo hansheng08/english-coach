@@ -299,6 +299,195 @@ for bad_id in T-973A T-973ab T-97a T-973-a T-973a-fix0 T-973a-fix01; do
   run_case "(AC-O32-5) (TC-12) invalid TASK ${bad_id} -> exit 1" 1 no TASK="$bad_id" BRANCH=task/T-973a PRE_HEAD="$SXQA" RUN_MUTANTS_CMD="$MUT_OK"
   grep -q "^run-task-post-check: ERROR: invalid TASK '${bad_id}'$" "$WORK/out" || { echo "CASE FAIL: (AC-O32-5) (TC-12) error message changed for ${bad_id}"; cat "$WORK/out"; FAIL=1; }
 done
+# O-040: ac-coverage in the post-check (AC-O40-1 ~ AC-O40-4, AC-O40-5, AC-O40-8).
+# Only ac-coverage is replaced by a recording stub; every other tool is the
+# real one (symlinked into ACTOOL). The same stub also stands in for taskcheck.sh's
+# ac-coverage so both argv lists can be compared (AC-O40-5).
+ACTOOL="$WORK/actool"; ACTOOL_NOAC="$WORK/actool-noac"; TCSTUBS="$WORK/tcstubs"
+mkdir -p "$ACTOOL" "$ACTOOL_NOAC" "$TCSTUBS"
+# Copies, not symlinks: the CLIs decide "am I the entry point" from their own path.
+for f in "$TOOLING"/*.mjs; do
+  case "$(basename "$f")" in ac-coverage.mjs|*.test.mjs) continue ;; esac
+  cp "$f" "$ACTOOL/"; cp "$f" "$ACTOOL_NOAC/"
+done
+cat > "$ACTOOL/ac-coverage.mjs" <<'STUB'
+import { appendFileSync, existsSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+const a = process.argv.slice(2);
+const i = a.indexOf('--results');
+const r = i >= 0 ? (a[i + 1] ?? '') : '';
+const full = existsSync(r) && statSync(r).size > 0 ? 'nonempty' : 'missing';
+const sum = r === '' ? 'absent' : existsSync(join(dirname(r), 'verify-summary.md')) ? 'present' : 'absent';
+appendFileSync(process.env.AC_CALLS, 'ac-coverage ' + a.join(' ') + '\n');
+appendFileSync(process.env.AC_STATE, `results=${full} summary=${sum}\n`);
+process.exit(Number(process.env.EXIT_ac_coverage ?? '0'));
+STUB
+cp "$ACTOOL/ac-coverage.mjs" "$TCSTUBS/ac-coverage.mjs"
+for tool in task-lint scope-check report-lint verify-summary; do echo "process.exit(0);" > "$TCSTUBS/$tool.mjs"; done
+echo "import { writeFileSync } from 'node:fs'; const a = process.argv.slice(2); writeFileSync(a[a.indexOf('--out') + 1], '{}');" > "$TCSTUBS/run-mutants.mjs"
+
+AREPO="$WORK/arepo"
+git init -q -b main "$AREPO"
+cd "$AREPO"
+git config user.email t@example.invalid
+git config user.name t
+mkdir -p docs/tasks
+echo a > README.md
+printf '# O-908：x\n\n## 分支\n`task/O-908`\n\n## 檔案範圍\n### 要做\n- `tooling/*.mjs`\n' > docs/tasks/O-908.md
+git add README.md docs/tasks/O-908.md && git commit -qm "M0: O-908 task"
+A0="$(git rev-parse HEAD)"
+git update-ref refs/remotes/origin/main HEAD
+git switch -q -c task/O-908
+mkdir -p tooling docs/reports
+echo x > tooling/x.mjs
+printf '# O-908 報告\n\n## 完成摘要\n完成。\n\n## 未完成事項\n無。\n\n## 需要人類決定的問題\n無。\n\n## 權限被拒\n- 次數：0 次\n' > docs/reports/O-908.md
+git add tooling/x.mjs docs/reports/O-908.md
+git -c user.email='41898282+claude[bot]@users.noreply.github.com' commit -qm "[Claude] O-908 work"
+AHEAD="$(git rev-parse HEAD)"
+NOTASKS="$(git commit-tree "$(git hash-object -t tree /dev/null)" -p "$A0" -m "no docs/tasks")"
+
+AC_JSON='{"testResults":[{"assertionResults":[{"fullName":"a (AC-O9-1) ok","status":"passed"}]}]}'
+AC_VITEST="echo run >> \"\$VCOUNT\"; printf '%s' '$AC_JSON' > \"\$1\""
+TAPS_OK='mkdir -p "$1"; echo "TAP version 14" > "$1/b.tap"; echo "TAP version 14" > "$1/a.tap"'
+TAPS_NONE='mkdir -p "$1"'
+TAPS_BAD='mkdir -p "$1"; echo "TAP version 14" > "$1/a.tap"; exit 1'
+AC_BASE="--branch task/O-908 --results RESULTS --tasks-dir TASKS"
+AC_PUSH="--e2e-skipped --event push"
+ACFAIL=0
+acq() { [[ "${QUIET:-0}" == 1 ]] || echo "$@"; }
+acfail() { ACFAIL=1; if [[ "${QUIET:-0}" != 1 ]]; then echo "CASE FAIL: $*"; [[ ! -f "$WORK/out" ]] || cat "$WORK/out"; fi; }
+norm() {
+  sed -E -e 's#[^ ]*/(taskcheck|run-task)-vitest\.json#RESULTS#g' -e 's#[^ ]*/(taskcheck|run-task)-main-tasks/docs/tasks#TASKS#g' -e 's#[^ ]*/(taskcheck|run-task)-pgtap/#TAP/#g' | paste -sd '|' -
+}
+# ac_case <name> <want exit> <want ac-coverage calls (| separated, normalised)> [env...]
+ac_case() {
+  local name="$1" want="$2" want_calls="$3"; shift 3
+  rm -rf "$WORK/rt"; mkdir -p "$WORK/rt"; : > "$WORK/accalls"; : > "$WORK/acstate"; : > "$WORK/vcount"
+  local ec
+  set +e
+  env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$WORK/rt" GITHUB_STEP_SUMMARY="$WORK/rt/step" TOOLING_DIR="$ACTOOL" \
+    AC_CALLS="$WORK/accalls" AC_STATE="$WORK/acstate" VCOUNT="$WORK/vcount" MAIN_URL="$PWD" TASK=O-908 LOG="$WORK/exec.json" \
+    VITEST_JSON_CMD="$AC_VITEST" PRE_HEAD="$A0" BRANCH=task/O-908 "$@" bash "$SCRIPT" > "$WORK/out" 2>&1
+  ec=$?
+  set -e
+  local got; got="$(norm < "$WORK/accalls")"
+  if [[ "$ec" -ne "$want" || "$got" != "$want_calls" ]]; then
+    acfail "${name}: exit=${ec} (want ${want}) calls=[${got}] (want [${want_calls}])"
+  else
+    acq "CASE OK: ${name}: exit=${ec} calls=${got:-none}"
+  fi
+}
+ac_grep() { # <pattern> <file> <message>
+  grep -qE -- "$1" "$2" || acfail "$3"
+}
+ac_nogrep() {
+  ! grep -qE -- "$1" "$2" || acfail "$3"
+}
+ac_suite() {
+  ACFAIL=0
+  ac_case "(AC-O40-1) (AC-O40-2) (TC-1) no supabase/config.toml: one ac-coverage call, push-mode flags, no --tap" 0 "ac-coverage ${AC_BASE} ${AC_PUSH}"
+  ac_grep '^results=nonempty summary=absent$' "$WORK/acstate" "(AC-O40-1) (TC-1) ac-coverage must run after the Vitest JSON exists and before verify-summary"
+  [[ "$(wc -l < "$WORK/vcount")" -eq 1 ]] || acfail "(AC-O40-1) (TC-1) Vitest must run exactly once"
+  [[ -s "$WORK/rt/verify-summary.md" ]] || acfail "(AC-O40-1) (TC-1) verify-summary.md missing"
+  ac_grep '^run-task-post-check: OK ' "$WORK/out" "(AC-O40-1) (TC-1) no OK line"
+  ac_nogrep '--playwright' "$WORK/accalls" "(AC-O40-2) (TC-1) --playwright must never be passed"
+  mkdir -p supabase; : > supabase/config.toml
+  ac_case "(AC-O40-2) (TC-2) supabase/config.toml: --tap per file, sorted, before --e2e-skipped" 0 "ac-coverage ${AC_BASE} --tap TAP/a.tap --tap TAP/b.tap ${AC_PUSH}" DB_TEST_CMD="$TAPS_OK"
+  # (AC-O40-4) (TC-4): inputs that are not usable are red, never skipped.
+  ac_case "(AC-O40-4) (TC-4) config.toml but db-test wrote no .tap -> exit 1, ac-coverage-input, no call" 1 "" DB_TEST_CMD="$TAPS_NONE"
+  ac_grep 'FAILED:.*ac-coverage-input' "$WORK/out" "(AC-O40-4) (TC-4) no .tap: expected ac-coverage-input"
+  ac_nogrep 'run-task-post-check: OK' "$WORK/out" "(AC-O40-4) (TC-4) OK printed with no .tap"
+  ac_case "(AC-O40-4) (TC-4) db-test fails -> exit 1, db-test named, ac-coverage still runs with the .tap" 1 "ac-coverage ${AC_BASE} --tap TAP/a.tap ${AC_PUSH}" DB_TEST_CMD="$TAPS_BAD"
+  ac_grep 'FAILED:.*db-test' "$WORK/out" "(AC-O40-4) (TC-4) expected db-test in FAILED"
+  rm -rf supabase
+  ac_case "(AC-O40-3) (TC-3) ac-coverage exits 1 -> exit 1, ac-coverage and report-lint both named, summary written" 1 "ac-coverage ${AC_BASE} ${AC_PUSH}" EXIT_ac_coverage=1 TASK=O-909
+  # TASK=O-909 has no report: report-missing is the second failure; the summary must still exist.
+  ac_grep 'FAILED:.*ac-coverage' "$WORK/out" "(AC-O40-3) (TC-3) expected ac-coverage in FAILED"
+  ac_grep 'FAILED:.*report-missing' "$WORK/out" "(AC-O40-3) (TC-3) other failures must stay on the list"
+  ac_grep 'run-task-post-check: FAILED' "$WORK/out" "(AC-O40-3) (TC-3) no FAILED line"
+  [[ -s "$WORK/rt/verify-summary.md" ]] || acfail "(AC-O40-3) (TC-3) verify-summary.md must still be written"
+  printf '\n Test Files  3 passed (3)\n' >> docs/reports/O-908.md
+  ac_case "(AC-O40-3) (TC-3) ac-coverage 1 plus report-lint failure -> both on the list" 1 "ac-coverage ${AC_BASE} ${AC_PUSH}" EXIT_ac_coverage=1
+  ac_grep 'FAILED:.*report-lint' "$WORK/out" "(AC-O40-3) (TC-3) expected report-lint in FAILED"
+  ac_grep 'FAILED:.*ac-coverage( |$)' "$WORK/out" "(AC-O40-3) (TC-3) expected ac-coverage in FAILED"
+  git checkout -q -- docs/reports/O-908.md
+  ac_case "(AC-O40-4) (TC-4) BRANCH invalid -> exit 1, ac-coverage-input, no call" 1 "" BRANCH=main
+  ac_grep 'FAILED:.*ac-coverage-input' "$WORK/out" "(AC-O40-4) (TC-4) BRANCH invalid: expected ac-coverage-input"
+  ac_nogrep 'run-task-post-check: OK' "$WORK/out" "(AC-O40-4) (TC-4) OK printed with an invalid BRANCH"
+  ac_case "(AC-O40-4) (TC-4) BASE_REF without docs/tasks -> exit 1, tasks-from-main and ac-coverage-input, no call" 1 "" BASE_REF="$NOTASKS"
+  ac_grep 'FAILED:.*tasks-from-main.*ac-coverage-input' "$WORK/out" "(AC-O40-4) (TC-4) BASE_REF without tasks: expected ac-coverage-input"
+  ac_case "(AC-O40-4) (TC-4) ac-coverage.mjs missing -> exit 1, ac-coverage named" 1 "" TOOLING_DIR="$ACTOOL_NOAC"
+  ac_grep 'FAILED:.*ac-coverage' "$WORK/out" "(AC-O40-4) (TC-4) tool missing: expected ac-coverage in FAILED"
+  ac_nogrep 'run-task-post-check: OK' "$WORK/out" "(AC-O40-4) (TC-4) OK printed with the tool missing"
+}
+# AC-O40-5 (TC-5): the same inputs through taskcheck.sh (push, e2e skipped) and the post-check
+# must hand ac-coverage the same arguments (temp paths normalised).
+parity_case() { # <label> <config yes|no> <db cmd>
+  local label="$1" cfg="$2" db="$3"
+  rm -rf supabase; if [[ "$cfg" == yes ]]; then mkdir -p supabase; : > supabase/config.toml; fi
+  local dbenv=(); [[ "$cfg" == yes ]] && dbenv=(DB_TEST_CMD="$db")
+  ac_case "(AC-O40-5) (TC-5) ${label}: post-check side" 0 "$(if [[ "$cfg" == yes ]]; then echo "ac-coverage ${AC_BASE} --tap TAP/a.tap --tap TAP/b.tap ${AC_PUSH}"; else echo "ac-coverage ${AC_BASE} ${AC_PUSH}"; fi)" "${dbenv[@]}"
+  local pc; pc="$(norm < "$WORK/accalls")"
+  rm -rf "$WORK/rt"; mkdir -p "$WORK/rt"; : > "$WORK/accalls"; : > "$WORK/acstate"
+  local ec
+  set +e
+  env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$WORK/rt" GITHUB_STEP_SUMMARY="$WORK/rt/step" TOOLING_DIR="$TCSTUBS" \
+    AC_CALLS="$WORK/accalls" AC_STATE="$WORK/acstate" EVENT_NAME=push REF_NAME=task/O-908 SHA="$AHEAD" \
+    VITEST_JSON_CMD="printf '%s' '$AC_JSON' > \"\$1\"" "${dbenv[@]}" bash "$HERE/taskcheck.sh" > "$WORK/out" 2>&1
+  ec=$?
+  set -e
+  local tc; tc="$(norm < "$WORK/accalls")"
+  if [[ "$ec" -ne 0 || "$pc" != "$tc" || -z "$pc" ]]; then
+    acfail "(AC-O40-5) (TC-5) ${label}: taskcheck exit=${ec} post-check=[${pc}] taskcheck=[${tc}]"
+  else
+    acq "CASE OK: (AC-O40-5) (TC-5) ${label}: taskcheck.sh and the post-check pass ac-coverage the same arguments"
+  fi
+  rm -rf supabase
+}
+ac_parity() {
+  parity_case "no pgTAP" no ""
+  parity_case "with pgTAP" yes "$TAPS_OK"
+}
+ac_suite
+ac_parity
+[[ "$ACFAIL" -eq 0 ]] || FAIL=1
+
+# (AC-O40-8) (TC-8): every weakening of the post-check must make the suite above fail.
+mutate_ac() { # <id> <description> <python expression body on s>
+  local id="$1" desc="$2" body="$3"
+  local m="$WORK/post-check-ac-$id.sh"
+  MUT_BODY="$body" python3 - "$REAL_AC_SCRIPT" "$m" <<'PY'
+import os, sys
+s = open(sys.argv[1], encoding='utf-8').read()
+ns = {'s': s}
+exec(os.environ['MUT_BODY'], ns)
+open(sys.argv[2], 'w', encoding='utf-8').write(ns['s'])
+PY
+  if cmp -s "$m" "$REAL_AC_SCRIPT"; then echo "CASE FAIL: (AC-O40-8) (TC-8) mutant ${id} did not change the script"; FAIL=1; return; fi
+  SCRIPT="$m"; QUIET=1
+  ac_suite >/dev/null 2>&1; ac_parity >/dev/null 2>&1
+  local killed="$ACFAIL"
+  QUIET=0; SCRIPT="$REAL_AC_SCRIPT"
+  if [[ "$killed" -eq 1 ]]; then echo "MUTANT KILLED: (AC-O40-8) (TC-8) ${id}: ${desc}"; else echo "CASE FAIL: (AC-O40-8) (TC-8) mutant ${id} survived: ${desc}"; FAIL=1; fi
+}
+REAL_AC_SCRIPT="$SCRIPT"
+mutate_ac m1 "ac-coverage call removed" "s = s.replace('node \"\$TOOLING_DIR/ac-coverage.mjs\" \"\${ac_args[@]}\"', 'true')"
+mutate_ac m2 "--e2e-skipped --event push dropped" "s = s.replace('  ac_args+=(--e2e-skipped --event push)\n', '')"
+mutate_ac m3 "--tasks-dir taken from the working tree" "s = s.replace('--tasks-dir \"\$MAIN_TASKS/docs/tasks\")', '--tasks-dir docs/tasks)')"
+mutate_ac m4 "--branch set to another value" "s = s.replace('ac_args=(--branch \"\$BRANCH\"', 'ac_args=(--branch \"\$TASK\"')"
+mutate_ac m5 "ac-coverage failure not added to FAILED" "s = s.replace('if [[ \"\$AC_EC\" -ne 0 ]]; then FAILED+=(ac-coverage); fi', ':')"
+mutate_ac m6 "ac-coverage moved before Vitest" "
+i = s.index('# O-040: ac-coverage with taskcheck.sh')
+j = s.index('SUMMARY=\"\$OUT_DIR/verify-summary.md\"')
+blk = s[i:j]
+s = s[:i] + s[j:]
+k = s.index('rm -f \"\$RESULTS\"')
+s = s[:k] + 'RESULTS=\"\$OUT_DIR/run-task-vitest.json\"\n' + blk + s[k:]
+"
+mutate_ac m7 "--tap not passed when supabase/config.toml exists" "s = s.replace('for t in \"\${taps[@]}\"; do ac_args+=(--tap \"\$t\"); done', ':')"
+mutate_ac m8 "--results points at another file" "s = s.replace('--results \"\$RESULTS\"', '--results \"\$OUT_DIR/other.json\"')"
+mutate_ac m9 "missing input is skipped instead of red" "s = s.replace('FAILED+=(ac-coverage-input)', ':')"
+SCRIPT="$REAL_AC_SCRIPT"
 cd "$REPO"
 
 if [[ "$FAIL" -ne 0 ]]; then echo "run-task-post-check-test: FAILED"; exit 1; fi
