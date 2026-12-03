@@ -86,8 +86,9 @@ export function dispatchProblems({ taskId, tasksMdText, currentRunId, runs }) {
       problems.push(`missing_tasks_row: no row for ${taskId} (nor its parent) in docs/TASKS.md main table`);
     } else {
       const bad = [];
+      const fixParent = /^(.*)-fix[1-9][0-9]*$/.exec(taskId)?.[1];
       for (const dep of dependencyIds(row.deps)) {
-        if (dep === taskId) continue;
+        if (dep === taskId || dep === fixParent) continue;
         const depRow = resolveRow(table.rows, dep);
         if (!depRow) bad.push(`${dep} (no row)`);
         else if (!isMergedStatus(depRow.status)) bad.push(`${dep} (status: ${depRow.status || 'empty'})`);
