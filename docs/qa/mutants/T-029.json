@@ -1,0 +1,339 @@
+{
+  "task": "T-029",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "if (inputRate === TARGET_RATE) return ok(input.slice());",
+      "after": "if (inputRate === TARGET_RATE) return ok(input);",
+      "expectFail": [
+        "(QA-66)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "!Number.isFinite(inputRate) || inputRate < TARGET_RATE",
+      "after": "!Number.isFinite(inputRate) || inputRate <= 0",
+      "expectFail": [
+        "(TC-4)",
+        "(QA-66)",
+        "(TC-11)",
+        "(QA-70)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "const overlap = Math.min(j + 1, end) - Math.max(j, start);",
+      "after": "const overlap = 1;",
+      "expectFail": [
+        "(QA-65)",
+        "(TC-3)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "output[i] = sum / (end - start);",
+      "after": "output[i] = sum / Math.ceil(end - start);",
+      "expectFail": [
+        "(QA-65)",
+        "(TC-2)",
+        "(TC-3)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "clamped < 0 ? clamped * 32_768 : clamped * 32_767",
+      "after": "clamped < 0 ? clamped * 32_767 : clamped * 32_767",
+      "expectFail": [
+        "(TC-7)",
+        "(QA-67)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "view.setUint32(4, 36 + dataBytes, true);",
+      "after": "view.setUint32(4, 44 + dataBytes, true);",
+      "expectFail": [
+        "(TC-6)",
+        "(QA-67)",
+        "(TC-8)",
+        "(QA-68)",
+        "(TC-9)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "view.setUint32(28, TARGET_RATE * 2, true);",
+      "after": "view.setUint32(28, TARGET_RATE, true);",
+      "expectFail": [
+        "(TC-6)",
+        "(QA-67)",
+        "(TC-8)",
+        "(QA-68)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/audio/wav.ts",
+      "before": "const truncated = resampled.value.length > SHADOW_MAX_SAMPLES;",
+      "after": "const truncated = resampled.value.length >= SHADOW_MAX_SAMPLES;",
+      "expectFail": [
+        "(QA-69)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "    case 'SecurityError':\n",
+      "after": "",
+      "expectFail": [
+        "(QA-71)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "    case 'OverconstrainedError':\n",
+      "after": "",
+      "expectFail": [
+        "(QA-71)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "    if (isCancelled(s)) return err(fail('cancelled', 'recording was cancelled'));\n",
+      "after": "",
+      "expectFail": [
+        "(QA-72)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "if (s.total >= limit) {",
+      "after": "if (s.total > limit) {",
+      "expectFail": [
+        "(QA-75)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "    source?.disconnect();\n",
+      "after": "",
+      "expectFail": [
+        "(QA-74)",
+        "(TC-17)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "    node?.disconnect();\n",
+      "after": "",
+      "expectFail": [
+        "(QA-74)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "        if (session === s) {",
+      "after": "        if (session === s || s.cancelled) {",
+      "expectFail": [
+        "(QA-73)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "          if (released) return;\n          released = true;\n",
+      "after": "          released = true;\n",
+      "expectFail": [
+        "(QA-75)",
+        "(QA-77)",
+        "(TC-20)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "deps.getUserMedia({ audio: { channelCount: 1 } })",
+      "after": "deps.getUserMedia({ audio: true })",
+      "expectFail": [
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "s.nextNotify += (s.sampleRate * NOTIFY_EVERY_MS) / 1000;",
+      "after": "s.nextNotify = s.total;",
+      "expectFail": [
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "if (s === null || (state.kind !== 'recording' && state.kind !== 'limit')) {",
+      "after": "if (s === null) {",
+      "expectFail": [
+        "(QA-85)",
+        "(TC-22)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "apps/web/src/audio/recorder.ts",
+      "before": "if (state.kind !== 'idle') return err(fail('failed', 'recorder is already in use'));",
+      "after": "if (state.kind === 'recording') return err(fail('failed', 'recorder is already in use'));",
+      "expectFail": [
+        "(QA-75)",
+        "(TC-22)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "errorName(e) === 'QuotaExceededError'",
+      "after": "errorName(e) === 'QuotaExceeded'",
+      "expectFail": [
+        "(TC-27)",
+        "(QA-79)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "        value = request.result;\n",
+      "after": "        value = request.result;\n        settle(read(value));\n",
+      "expectFail": [
+        "(TC-27)",
+        "(QA-80)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "a.id < b.id ? -1 : a.id > b.id ? 1 : 0",
+      "after": "0",
+      "expectFail": [
+        "(TC-24)",
+        "(QA-78)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "createObjectStore(STORE, { keyPath: 'id' })",
+      "after": "createObjectStore(STORE, { keyPath: 'key' })",
+      "expectFail": [
+        "(QA-81)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "return err({ reason: 'unsupported', message: 'IndexedDB is not available' });",
+      "after": "return err({ reason: 'failed', message: 'IndexedDB is not available' });",
+      "expectFail": [
+        "(TC-26)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "apps/web/src/storage/pending-recordings.ts",
+      "before": "    } catch (e: unknown) {\n      settle(err(toStoreError(e)));\n    }\n",
+      "after": "    } finally {\n      // mutated: no catch\n    }\n",
+      "expectFail": [
+        "(QA-80)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "apps/web/src/pwa/update.ts",
+      "before": "  return holdCount === 0;",
+      "after": "  return true;",
+      "expectFail": [
+        "(TC-28)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "apps/web/src/pwa/update.ts",
+      "before": "if (holdCount === 0) for (const listener",
+      "after": "for (const listener",
+      "expectFail": [
+        "(QA-82)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "apps/web/src/pwa/update.ts",
+      "before": "    if (released) return;\n    released = true;\n    holdCount -= 1;",
+      "after": "    released = true;\n    holdCount -= 1;",
+      "expectFail": [
+        "(TC-28)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "apps/web/src/pwa/update.ts",
+      "before": "    deferred.apply = null;\n",
+      "after": "",
+      "expectFail": [
+        "(QA-83)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "apps/web/src/pwa/update.ts",
+      "before": "      if (shouldShowUpdatePrompt()) {",
+      "after": "      if (true) {",
+      "expectFail": [
+        "(TC-29)",
+        "(QA-82)",
+        "(QA-83)",
+        "(QA-84)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "apps/web/src/audio/pcm-capture.worklet.ts",
+      "before": "this.port.postMessage(channel.slice())",
+      "after": "this.port.postMessage(channel)",
+      "expectFail": [
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "apps/web/src/audio/pcm-capture.worklet.ts",
+      "before": "channel !== undefined && channel.length > 0",
+      "after": "channel !== undefined",
+      "expectFail": [
+        "(TC-13)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "apps/web/src/audio/pcm-capture.worklet.ts",
+      "before": "export const PCM_CAPTURE_NAME = 'pcm-capture';",
+      "after": "export const PCM_CAPTURE_NAME = 'pcm_capture';",
+      "expectFail": [
+        "(TC-12)"
+      ]
+    }
+  ]
+}
