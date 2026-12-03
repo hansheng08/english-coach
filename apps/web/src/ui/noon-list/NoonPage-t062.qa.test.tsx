@@ -10,8 +10,8 @@ import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import type { ApiClient } from '../../api';
 import { makeTestApiRuntime } from '../../api/test/fakes';
-import { NoonPage } from './NoonPage';
-import { failedPlan, makeCard, makeItem, makePlan, noonFailedList, noonReadyFrom } from './test/builders';
+import { NoonPage } from '../../features/noon/NoonPage';
+import { failedPlan, makeCard, makeItem, makePlan, noonFailedList, noonReadyFrom } from '../../features/noon/test/builders';
 
 afterEach(() => {
   cleanup();
