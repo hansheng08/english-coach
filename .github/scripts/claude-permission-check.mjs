@@ -56,6 +56,12 @@
 //      on runs guard scripts / tools only from there (TOOLING_DIR trusted),
 //      and only the snapshot writes the trusted root
 //      (tooling/trusted-scripts.mjs trustedScriptProblems).
+//  14. (O-043) "Run Claude Code" sets CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
+//      and --disallowedTools "Agent(run_in_background:true)" (foreground Agent
+//      stays in --allowedTools); "Salvage unpushed work" runs the trusted
+//      run-task-salvage.sh between Verify and the post-check only when Claude
+//      or Verify failed, and "Upload salvage artifact" keeps it 7 days
+//      (salvageStepProblems).
 //
 // Matching model (an approximation; the live Claude Code matcher is
 // 未驗證 until observed in a real run-task):
@@ -548,6 +554,81 @@ export function runTaskGateProblems(yml) {
   return problems;
 }
 
+// O-043: no background subagents / tasks in the Claude step (foreground Agent
+// stays allowed), and a read-only salvage step + artifact that run only when
+// Claude or Verify already failed. Workflow text only; [] = ok.
+export const SALVAGE_STEP = 'Salvage unpushed work';
+export const SALVAGE_UPLOAD_STEP = 'Upload salvage artifact';
+export const SALVAGE_IF = "if: ${{ always() && (steps.claude.outcome == 'failure' || steps.verify_push.outcome == 'failure') }}";
+export const SALVAGE_UPLOAD_IF = "if: ${{ always() && steps.salvage.outputs.saved == 'true' }}";
+export const BACKGROUND_DENY = '--disallowedTools "Agent(run_in_background:true)"';
+export function salvageStepProblems(yml) {
+  if (typeof yml !== 'string' || yml.trim() === '') return ['claude-run-task.yml: workflow text is empty (O-043)'];
+  const blocks = stepBlocks(yml);
+  if (!blocks) return ['claude-run-task.yml: steps not found (O-043)'];
+  const problems = [];
+  const code = (b) => b.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const named = (n) => blocks.findIndex((b) => b.startsWith(`      - name: ${n}\n`));
+  const ci = named('Run Claude Code');
+  if (ci < 0) problems.push('claude-run-task.yml: "Run Claude Code" step not found (O-043)');
+  else {
+    const c = code(blocks[ci]);
+    if (!/^ {8}env:\n(?: {10}\S.*\n)*? {10}CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\s*$/m.test(c)) {
+      problems.push('claude-run-task.yml: Run Claude Code does not set env CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" (O-043)');
+    }
+    const args = /^ {10}claude_args: '(.*)'\s*$/m.exec(c);
+    if (!args || !args[1].includes(BACKGROUND_DENY)) problems.push(`claude-run-task.yml: claude_args does not include ${BACKGROUND_DENY} (O-043)`);
+    else {
+      let tools = [];
+      try { tools = parseWorkflowAllowedTools(c); } catch { tools = []; }
+      if (!tools.includes('Agent')) problems.push('claude-run-task.yml: foreground Agent is no longer in --allowedTools (O-043)');
+    }
+  }
+  const vi = named('Verify push triggered CI');
+  const pi = named('Report lint and automatic verification summary');
+  const si = named(SALVAGE_STEP);
+  const ui = named(SALVAGE_UPLOAD_STEP);
+  if (si < 0) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" step not found (O-043)`);
+  else {
+    if (vi < 0 || pi < 0 || !(vi < si && si < pi)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must come after Verify and before the post-check (O-043)`);
+    const b = code(blocks[si]);
+    if (!/^ {8}id: salvage\s*$/m.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must have id salvage (O-043)`);
+    const ifs = b.split('\n').filter((l) => /^ {8}if:/.test(l)).map((l) => l.trim());
+    if (ifs.length !== 1 || ifs[0] !== SALVAGE_IF) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must be exactly ${SALVAGE_IF} (O-043)`);
+    if (!/^ {8}run: bash "\$\{RUNNER_TEMP\}\/trusted\/\.github\/scripts\/run-task-salvage\.sh"\s*$/m.test(b)) {
+      problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must run "\${RUNNER_TEMP}/trusted/.github/scripts/run-task-salvage.sh" (O-043)`);
+    }
+    for (const [k, v] of [['TASK', 'github.event.client_payload.task'], ['BRANCH', 'steps.pre_head.outputs.branch'], ['PRE_HEAD', 'steps.pre_head.outputs.pre_head']]) {
+      if (!b.includes(`\n          ${k}: \${{ ${v} }}\n`)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" does not set ${k} from ${v} (O-043)`);
+    }
+    if (!b.includes('\n          SALVAGE_DIR: ${{ runner.temp }}/salvage\n')) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must set SALVAGE_DIR: \${{ runner.temp }}/salvage (O-043)`);
+    if (/continue-on-error/.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must not be continue-on-error (O-043)`);
+    if (/\|\|\s*(true|:|exit 0)/.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must not swallow failures (O-043)`);
+    if (/\bgit\s+(push|fetch)\b/.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must not git push or git fetch (O-043)`);
+    if (/token|secrets\./i.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_STEP}" must not use a token or secret (O-043)`);
+  }
+  if (ui < 0) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" step not found (O-043)`);
+  else {
+    if (si < 0 || pi < 0 || !(si < ui && ui < pi)) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" must come after "${SALVAGE_STEP}" and before the post-check (O-043)`);
+    const b = code(blocks[ui]);
+    const ifs = b.split('\n').filter((l) => /^ {8}if:/.test(l)).map((l) => l.trim());
+    if (ifs.length !== 1 || ifs[0] !== SALVAGE_UPLOAD_IF) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" must be exactly ${SALVAGE_UPLOAD_IF} (O-043)`);
+    const pins = [...yml.matchAll(/uses: actions\/upload-artifact@(\S+)/g)].map((m) => m[1]);
+    const mine = /^ {8}uses: actions\/upload-artifact@([0-9a-f]{40}) /m.exec(b);
+    if (!mine || new Set(pins).size !== 1) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" must use the same SHA-pinned actions/upload-artifact as the other uploads (O-043)`);
+    for (const line of [
+      'name: run-task-salvage-${{ github.event.client_payload.task }}-${{ github.run_id }}',
+      'path: ${{ runner.temp }}/salvage',
+      'if-no-files-found: error',
+      'retention-days: 7',
+    ]) {
+      if (!b.split('\n').some((l) => l.trim() === line)) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" must set ${line} (O-043)`);
+    }
+    if (/continue-on-error/.test(b)) problems.push(`claude-run-task.yml: "${SALVAGE_UPLOAD_STEP}" must not be continue-on-error (O-043)`);
+  }
+  return problems;
+}
+
 function readTree(root, dir, out) {
   for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
     const rel = `${dir}/${e.name}`;
@@ -717,6 +798,9 @@ export function checkPermissions(inputs) {
     const gate = runTaskGateProblems(yml);
     errors.push(...gate);
     if (!gate.length) report.push('O-036: gate job has no concurrency, dispatch check from trusted copy, Notify on failure only, run-name frozen, top-level concurrency per run id');
+    const salvage = salvageStepProblems(yml);
+    errors.push(...salvage);
+    if (!salvage.length) report.push('O-043: no background subagents (env + --disallowedTools), foreground Agent kept; read-only salvage step from the trusted snapshot only after a Claude/Verify failure, artifact run-task-salvage-<task>-<run_id> (7 days)');
     const deny = perms.deny ?? [];
     if (!deny.includes('Bash(git merge*)')) {
       errors.push('settings.json deny does not include Bash(git merge*) (O-034)');
