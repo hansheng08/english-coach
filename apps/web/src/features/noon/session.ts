@@ -1,5 +1,6 @@
 import type { Card, CardId, DailyPlan, NoonItem } from '@english-coach/contracts';
 import { selectNoonMode } from '@english-coach/domain';
+import type { NoonList } from '../../ui/noon-list';
 import type { NoonMode } from '@english-coach/domain';
 
 // 中午複習的組成（ARCHITECTURE §4.13.1、§4.14.5）。純函式：不讀時鐘、不讀亂數、不丟例外。
@@ -23,7 +24,7 @@ const defaultLog = (line: string): void => {
  * 讀不到的卡、`selectNoonMode` 回 `postpone` 的卡都不出題（後兩者正常不會在 `card_ids` 裡，出現了就寫一行 log）。
  */
 export function buildNoonSession(
-  plan: ReadyPlan,
+  plan: NoonList,
   cards: readonly Card[],
   reviewed: readonly CardId[],
   log: (line: string) => void = defaultLog,

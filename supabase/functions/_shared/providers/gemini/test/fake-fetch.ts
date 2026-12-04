@@ -7,6 +7,7 @@ export type FetchCall = {
   /** 請求內容（JSON.parse 後）。 */
   readonly body: unknown;
   readonly signal: AbortSignal | null | undefined;
+  readonly redirect: RequestRedirect | undefined;
 };
 
 export type Reply = (signal: AbortSignal | null | undefined) => Response | Promise<Response>;
@@ -26,6 +27,7 @@ export function fakeFetch(...replies: readonly Reply[]): { fetch: typeof fetch; 
       headers: headers ?? {},
       body: typeof raw === 'string' ? (JSON.parse(raw) as unknown) : undefined,
       signal: init?.signal,
+      redirect: init?.redirect,
     });
     const reply = replies[calls.length - 1];
     if (reply === undefined) throw new Error(`unexpected fetch call #${String(calls.length)}`);
