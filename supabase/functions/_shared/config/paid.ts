@@ -14,5 +14,5 @@ export function loadGeminiPaidKey(get: EnvGetter): Result<string, ProviderError>
       message: `missing env ${GEMINI_PAID_KEY_NAME}`,
     });
   }
-  return ok(value);
+  return ok(value.trim());
 }

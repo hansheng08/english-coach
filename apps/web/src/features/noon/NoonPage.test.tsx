@@ -3,7 +3,7 @@ import { err, ok } from '@english-coach/contracts';
 import type { AppError, Card, CheckinEvent, DailyPlan, NoonItem, ReviewRequest, SrsSettings } from '@english-coach/contracts';
 import { SrsSettingsSchema } from '@english-coach/contracts';
 import { applyReview, sampleWithSeed } from '@english-coach/domain';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
@@ -11,7 +11,21 @@ import { ApiProvider } from '../../api';
 import type { ApiClient } from '../../api';
 import { makeTestApiRuntime } from '../../api/test/fakes';
 import { NoonPage } from './NoonPage';
-import { cardId, collected, learning, makeCard, makeItem, makePlan, reviewing, threeKinds, TODAY } from './test/builders';
+import type { ReadyPlan } from './session';
+import {
+  cardId,
+  collected,
+  failedPlan,
+  learning,
+  makeCard,
+  makeItem,
+  makePlan,
+  noonFailedList,
+  noonReadyFrom,
+  reviewing,
+  threeKinds,
+  TODAY,
+} from './test/builders';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -29,6 +43,9 @@ type Setup = {
   readonly review?: ApiClient['review'];
   readonly checkin?: ApiClient['checkin'];
   readonly planToday?: ApiClient['planToday'];
+  readonly noonToday?: ApiClient['noonToday'];
+  readonly getSettings?: ApiClient['getSettings'];
+  readonly listCards?: ApiClient['listCards'];
 };
 
 function setupClient(s: Setup) {
@@ -39,7 +56,9 @@ function setupClient(s: Setup) {
   const planToday = s.planToday ?? (() => Promise.resolve(ok(s.plan ?? makePlan([]))));
   const client: Partial<ApiClient> = {
     planToday,
-    listCards: () => Promise.resolve(ok(s.cards ?? [])),
+    ...(s.noonToday === undefined ? {} : { noonToday: s.noonToday }),
+    ...(s.getSettings === undefined ? {} : { getSettings: s.getSettings }),
+    listCards: s.listCards ?? (() => Promise.resolve(ok(s.cards ?? []))),
     listReviewedCardIds: () => Promise.resolve(ok(s.reviewed ?? [])),
     getSrsSettings: () => Promise.resolve(ok(s.srs ?? DEFAULT_SRS)),
     review,
@@ -414,12 +433,14 @@ describe('NoonPage layout and loading', () => {
   });
 
   it('(AC-T33-7) a plan that is not ready shows an error card with a retry that asks again', async () => {
-    const planToday = vi.fn<NonNullable<ApiClient['planToday']>>(() => Promise.resolve(ok({ status: 'pending', planDate: TODAY })));
-    renderNoon({ planToday });
-    await screen.findByText('今天的素材還沒備好');
+    const planToday = vi.fn<NonNullable<ApiClient['planToday']>>(() => Promise.resolve(ok(failedPlan())));
+    const noonToday = vi.fn<ApiClient['noonToday']>(() => Promise.resolve(ok(noonFailedList())));
+    renderNoon({ planToday, noonToday });
+    await screen.findByText('中午的字卡沒備好');
+    expect(noonToday.mock.calls).toEqual([[false]]);
     click('重試');
     await waitFor(() => {
-      expect(planToday).toHaveBeenCalledTimes(2);
+      expect(noonToday).toHaveBeenCalledWith(true, expect.anything());
     });
   });
 
@@ -428,5 +449,180 @@ describe('NoonPage layout and loading', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('暫時連不上服務');
     expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
+  });
+});
+
+describe('NoonPage: the noon list states (T-062)', () => {
+  const nCards = (n: number) => {
+    const cards = Array.from({ length: n }, (_, i) => makeCard(i + 1, { schedule: i < 15 ? learning() : collected() }));
+    return { cards, items: cards.map((c, i) => makeItem(i + 1, { card_id: c.id })) };
+  };
+  const frozenSetup = (n: number, noonFallbackReason: ReadyPlan['noonFallbackReason']) => {
+    const { cards, items } = nCards(n);
+    return { cards, plan: makePlan(items, { noonFallbackReason, seedRemaining: 0 }) };
+  };
+  const failedList = (): Pick<Setup, 'planToday' | 'noonToday'> => ({
+    planToday: () => Promise.resolve(ok(failedPlan())),
+    noonToday: () => Promise.resolve(ok(noonFailedList())),
+  });
+  const heading2 = (name: string) => screen.findByRole('heading', { level: 2, name });
+
+  it('(AC-T62-5) (AC-T62-6) (TC-11) (TC-12) a failed list shows the card, starts no question, sends no check-in, and has one retry', async () => {
+    const { checkin } = renderNoon({ ...failedList() });
+    await heading2('中午的字卡沒備好');
+    expect(screen.getByRole('alert').textContent).toBe('中午的字卡名單還沒備好。');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '重試' })).toHaveLength(1);
+    expect(checkin).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T62-5) (AC-T62-6) (TC-11) (TC-12) a pending list shows the waiting card without any button or check-in', async () => {
+    const { checkin } = renderNoon({
+      planToday: () => Promise.resolve(ok(failedPlan())),
+      noonToday: () => Promise.resolve(ok({ status: 'pending', planDate: TODAY })),
+    });
+    await heading2('中午的字卡還在準備');
+    expect(screen.queryByRole('button', { name: /重試/u })).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(checkin).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T62-5) (TC-11) while retrying: one disabled busy button and still no check-in', async () => {
+    const noonToday = vi.fn<ApiClient['noonToday']>((retry) =>
+      retry ? new Promise(() => undefined) : Promise.resolve(ok(noonFailedList())),
+    );
+    const { checkin } = renderNoon({ planToday: () => Promise.resolve(ok(failedPlan())), noonToday });
+    await heading2('中午的字卡沒備好');
+    click('重試');
+    const busy = await screen.findByRole('button', { name: '重試中…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    expect(checkin).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T62-4) (AC-T62-8) (TC-15) a successful retry freezes the list, then opened is sent once', async () => {
+    const { cards, plan } = frozenSetup(3, null);
+    const noonToday = vi.fn<ApiClient['noonToday']>((retry) =>
+      Promise.resolve(ok(retry ? noonReadyFrom(plan) : noonFailedList())),
+    );
+    const { checkin } = renderNoon({ cards, planToday: () => Promise.resolve(ok(failedPlan())), noonToday });
+    await heading2('中午的字卡沒備好');
+    expect(checkin).not.toHaveBeenCalled();
+    click('重試');
+    await screen.findByText('中午｜複習 1／3', { selector: 'h1' });
+    await waitFor(() => {
+      expect(checkin.mock.calls.map(([e]) => e.status)).toEqual(['opened']);
+    });
+  });
+
+  it('(AC-T62-6) (TC-12) a frozen list never shows 重試 (full, short, empty, answering, finished) and never sends retry: true', async () => {
+    const noonToday = vi.fn<ApiClient['noonToday']>(() => Promise.resolve(ok(noonFailedList())));
+    for (const n of [25, 12, 0]) {
+      renderNoon({ ...frozenSetup(n, 'llm_batch_failed'), noonToday });
+      await screen.findByRole('heading', { level: 1 });
+      await screen.findByText(n === 0 ? '中午這段算完成了' : /簡化版/u);
+      expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+      cleanup();
+    }
+    const one = renderNoon({ ...frozenSetup(1, null), noonToday });
+    await screen.findByText('中午｜複習 1／1', { selector: 'h1' });
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    click('看答案');
+    click(/秒答/u);
+    await screen.findByText('今天的複習都答完了');
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    expect(one.review).toHaveBeenCalledTimes(1);
+    expect(noonToday).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T62-6) (TC-12) when the cards fail to load after freezing, the button says 重新載入, only re-reads cards and never sends retry: true', async () => {
+    const { cards, plan } = frozenSetup(1, null);
+    let first = true;
+    const listCards = vi.fn<NonNullable<ApiClient['listCards']>>(() => {
+      const answer = first ? Promise.resolve(err(rejected('unavailable'))) : Promise.resolve(ok(cards));
+      first = false;
+      return answer;
+    });
+    const noonToday = vi.fn<ApiClient['noonToday']>(() => Promise.resolve(ok(noonFailedList())));
+    const planToday = vi.fn<NonNullable<ApiClient['planToday']>>(() => Promise.resolve(ok(plan)));
+    renderNoon({ planToday, noonToday, listCards });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('暫時連不上服務');
+    expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
+    click('重新載入');
+    await screen.findByText('中午｜複習 1／1', { selector: 'h1' });
+    expect(listCards).toHaveBeenCalledTimes(2);
+    expect(planToday).toHaveBeenCalledTimes(1);
+    expect(noonToday).not.toHaveBeenCalled();
+  });
+
+  const note = (text: string) => screen.findByText(text);
+  const after = (a: HTMLElement, b: HTMLElement) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('(AC-T62-7) (AC-T62-8) (TC-14) 25 simplified cards show only the simplified sentence', async () => {
+    renderNoon(frozenSetup(25, 'llm_batch_failed'));
+    await note('今天題目是簡化版：語言模型沒有回應。');
+    expect(screen.queryByText(/今天只有/u)).toBeNull();
+  });
+
+  it('(AC-T62-8) (TC-14) fewer than 25 simplified cards show both sentences, the simplified one above', async () => {
+    renderNoon(frozenSetup(12, 'resolve_failed'));
+    const simplified = await note('今天題目是簡化版：沒有可用的語言模型。');
+    const only = await screen.findByText('今天只有 12 張');
+    expect(after(simplified, only)).toBe(true);
+  });
+
+  it('(AC-T62-8) (TC-14) zero simplified cards: simplified first, then the zero-card notice and the completion text', async () => {
+    renderNoon(frozenSetup(0, 'no_consent'));
+    const simplified = await note('今天題目是簡化版：還沒同意使用付費供應商。');
+    const zero = await screen.findByText('今天只有 0 張');
+    expect(after(simplified, zero)).toBe(true);
+    expect(screen.getByText('中午這段算完成了')).toBeTruthy();
+  });
+
+  it('(AC-T62-8) (TC-14) a null reason shows no simplified sentence, same as before', async () => {
+    renderNoon(frozenSetup(25, null));
+    await screen.findByText('中午｜複習 1／25', { selector: 'h1' });
+    expect(screen.queryByText(/簡化版/u)).toBeNull();
+  });
+
+  it('(AC-T62-8) (TC-14) the reason from /noon/today is shown the same way as from /plan/today', async () => {
+    const { cards, plan } = frozenSetup(12, 'usage_read_failed');
+    renderNoon({
+      cards,
+      planToday: () => Promise.resolve(ok(failedPlan())),
+      noonToday: () => Promise.resolve(ok(noonReadyFrom(plan))),
+    });
+    await note('今天題目是簡化版：無法確認本月用量。');
+    expect(screen.getByText('今天只有 12 張')).toBeTruthy();
+  });
+
+  it('(AC-T62-8) (TC-15) zero cards: opened then completed, in that order, after the list is frozen', async () => {
+    const { checkin } = renderNoon(frozenSetup(0, 'llm_batch_failed'));
+    await screen.findByText('中午這段算完成了');
+    await waitFor(() => {
+      expect(checkin.mock.calls.map(([e]) => [e.slot, e.step, e.status])).toEqual([
+        ['noon', 'slot', 'opened'],
+        ['noon', 'cards', 'completed'],
+      ]);
+    });
+  });
+
+  it('(AC-T62-10) (TC-17) a frozen list never reads the settings', async () => {
+    const getSettings = vi.fn<ApiClient['getSettings']>(() => Promise.resolve(err({ kind: 'internal', message: 'x' })));
+    renderNoon({ ...frozenSetup(1, null), getSettings });
+    await screen.findByText('中午｜複習 1／1', { selector: 'h1' });
+    expect(getSettings).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T62-10) (TC-17) a not-ready card reads the settings once and shows the slot eyebrow; a failure falls back to the defaults', async () => {
+    const getSettings = vi.fn<ApiClient['getSettings']>(() => Promise.resolve(err({ kind: 'internal', message: 'x' })));
+    renderNoon({ ...failedList(), getSettings });
+    await heading2('中午的字卡沒備好');
+    await waitFor(() => {
+      expect(getSettings).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText(/ · \d\d:\d\d$/u)).not.toBeNull();
   });
 });

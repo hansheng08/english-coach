@@ -1,5 +1,5 @@
 import { ArticleIdSchema, CardIdSchema } from '@english-coach/contracts';
-import type { Card, CardSchedule, DailyPlan, NoonItem, PlanDate } from '@english-coach/contracts';
+import type { Card, CardSchedule, DailyPlan, NoonFallbackReason, NoonItem, PlanDate } from '@english-coach/contracts';
 import { buildNoonItem } from '@english-coach/domain';
 
 // 中午複習的假資料（全部自己寫的句子，沒有真新聞原文）。25 張＝到期舊卡 15＋新卡 10；18 張＝14＋4；0 張。
@@ -92,11 +92,22 @@ function itemOf(spec: Spec, card: Card, today: PlanDate): NoonItem {
   }
 }
 
-export type NoonFixtureSize = 25 | 18 | 0;
+export type NoonFixtureSize = 25 | 18 | 12 | 0;
 
-/** 回傳計畫（`ready`）與它的卡；順序＝`card_ids` 的順序（舊卡在前、新卡在後）。 */
-export function noonFixture(size: NoonFixtureSize, today: PlanDate): { readonly plan: DailyPlan; readonly cards: readonly Card[] } {
-  const specs: readonly Spec[] = size === 25 ? [...OLD, ...NEW] : size === 18 ? [...OLD.slice(0, 14), ...NEW.slice(0, 4)] : [];
+/** 回傳計畫（`ready`）與它的卡；順序＝`card_ids` 的順序（舊卡在前、新卡在後）。`noonFallbackReason` 預設 `null`（沒走簡化版）。 */
+export function noonFixture(
+  size: NoonFixtureSize,
+  today: PlanDate,
+  noonFallbackReason: NoonFallbackReason | null = null,
+): { readonly plan: DailyPlan; readonly cards: readonly Card[] } {
+  const specs: readonly Spec[] =
+    size === 25
+      ? [...OLD, ...NEW]
+      : size === 18
+        ? [...OLD.slice(0, 14), ...NEW.slice(0, 4)]
+        : size === 12
+          ? [...OLD.slice(0, 9), ...NEW.slice(0, 3)]
+          : [];
   const pairs = specs.map((spec, i) => {
     const card = cardOf(spec, i + 1, today);
     return { card, item: itemOf(spec, card, today) };
@@ -126,7 +137,7 @@ export function noonFixture(size: NoonFixtureSize, today: PlanDate): { readonly 
     seedRemaining: size === 25 ? 512 : 0,
     meta: null,
     fallbackReason: null,
-    noonFallbackReason: null,
+    noonFallbackReason,
   };
   return { plan, cards };
 }

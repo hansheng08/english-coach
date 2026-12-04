@@ -1,0 +1,187 @@
+{
+  "task": "T-017b",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "redirect: 'manual',",
+      "after": "redirect: 'follow',",
+      "expectFail": [
+        "(AC-T17-12)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "redirect: 'manual',",
+      "after": "",
+      "expectFail": [
+        "(AC-T17-12)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "res.status === 0 || res.type === 'opaqueredirect'",
+      "after": "res.status === 0",
+      "expectFail": [
+        "(AC-T17-13) (QA-5)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "res.status === 0 || res.type === 'opaqueredirect'",
+      "after": "res.type === 'opaqueredirect'",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "res.status >= 300 && res.status < 400",
+      "after": "res.status >= 300 && res.status <= 400",
+      "expectFail": [
+        "(AC-T17-13) (QA-4)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "res.status >= 300 && res.status < 400",
+      "after": "res.status >= 300",
+      "expectFail": [
+        "(AC-T17-13) (QA-4)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "redirect not followed: HTTP ${String(res.status)}",
+      "after": "redirect not followed",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/providers/azure-speech/transport.ts",
+      "before": "err(fail('unavailable', 'redirect not followed'))",
+      "after": "err(fail('invalid_response', 'redirect not followed'))",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "redirect: 'manual',",
+      "after": "redirect: 'follow',",
+      "expectFail": [
+        "(AC-T17-12)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "redirect: 'manual',",
+      "after": "",
+      "expectFail": [
+        "(AC-T17-12)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "res.status === 0 || res.type === 'opaqueredirect'",
+      "after": "res.status === 0",
+      "expectFail": [
+        "(AC-T17-13) (QA-11)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "res.status === 0 || res.type === 'opaqueredirect'",
+      "after": "res.type === 'opaqueredirect'",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "res.status >= 300 && res.status < 400",
+      "after": "res.status >= 300 && res.status <= 400",
+      "expectFail": [
+        "(AC-T17-13) (QA-10)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "res.status >= 300 && res.status < 400",
+      "after": "res.status >= 300",
+      "expectFail": [
+        "(AC-T17-13) (QA-10)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "redirect not followed: HTTP ${String(res.status)}",
+      "after": "redirect not followed",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/providers/gemini/transport.ts",
+      "before": "plainError(ctx, 'unavailable', 'redirect not followed')",
+      "after": "plainError(ctx, 'invalid_response', 'redirect not followed')",
+      "expectFail": [
+        "(AC-T17-13)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/_shared/config/provider-keys.ts",
+      "before": "  return ok(value.trim());\n}\n\nconst GROQ_KEY_NAME",
+      "after": "  return ok(value);\n}\n\nconst GROQ_KEY_NAME",
+      "expectFail": [
+        "(AC-T17-14)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/_shared/config/provider-keys.ts",
+      "before": "ok({ key: key.trim(), region: normalized })",
+      "after": "ok({ key, region: normalized })",
+      "expectFail": [
+        "(AC-T17-14)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/_shared/config/provider-keys.ts",
+      "before": "value === undefined || value.trim().length === 0",
+      "after": "value === undefined",
+      "expectFail": [
+        "(AC-T15-1)",
+        "(AC-T17-14) (QA-15)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/_shared/config/paid.ts",
+      "before": "return ok(value.trim());",
+      "after": "return ok(value);",
+      "expectFail": [
+        "(AC-T17-14) (QA-17)",
+        "(AC-T17-16) (TC-26)"
+      ]
+    }
+  ]
+}

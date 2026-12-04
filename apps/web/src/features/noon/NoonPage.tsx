@@ -1,10 +1,12 @@
-import type { AppError, CheckinEvent, DailyPlan, ReviewRating, SrsSettings } from '@english-coach/contracts';
+import type { AppError, CheckinEvent, ReviewRating, SrsSettings } from '@english-coach/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useApi } from '../../api';
 import type { ApiClient } from '../../api';
 import { AccountMenu } from '../../ui/AccountMenu';
+import { NoonListStatus, SimplifiedNote, useNoonList } from '../../ui/noon-list';
+import type { NoonList } from '../../ui/noon-list';
 import { ChoiceQuestion } from './ChoiceQuestion';
 import styles from './Noon.module.css';
 import { OrderQuestion } from './OrderQuestion';
@@ -13,13 +15,13 @@ import type { RateProps } from './parts';
 import { RecallQuestion } from './RecallQuestion';
 import { errorText } from './errors';
 import { buildNoonSession, noonComposition } from './session';
-import type { NoonCardView, NoonComposition, ReadyPlan } from './session';
+import type { NoonCardView, NoonComposition } from './session';
 
 const FULL_DAY = 25;
 const DESKTOP_QUERY = '(min-width: 900px)';
 
 type Loaded = {
-  readonly plan: ReadyPlan;
+  readonly list: NoonList;
   readonly views: readonly NoonCardView[];
   readonly srs: SrsSettings;
   readonly composition: NoonComposition;
@@ -28,29 +30,25 @@ type Loaded = {
 type LoadState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly text: string }
-  | { readonly kind: 'plan'; readonly plan: Exclude<DailyPlan, { readonly status: 'ready' }> }
   | { readonly kind: 'ready'; readonly data: Loaded };
 
 const failed = (e: AppError): LoadState => ({ kind: 'error', text: errorText(e) });
 
-async function load(client: ApiClient): Promise<LoadState> {
-  const { planToday, listCards, listReviewedCardIds, getSrsSettings } = client;
-  if (planToday === undefined || listCards === undefined || listReviewedCardIds === undefined || getSrsSettings === undefined) {
+/** 名單已凍結：只讀卡、今天已評過的卡與間隔設定（不再碰計畫或名單端點）。 */
+async function load(client: ApiClient, list: NoonList): Promise<LoadState> {
+  const { listCards, listReviewedCardIds, getSrsSettings } = client;
+  if (listCards === undefined || listReviewedCardIds === undefined || getSrsSettings === undefined) {
     return failed({ kind: 'internal', message: 'noon api methods are not available' });
   }
-  const plan = await planToday();
-  if (!plan.ok) return failed(plan.error);
-  if (plan.value.status !== 'ready') return { kind: 'plan', plan: plan.value };
-  const ready = plan.value;
-  const [cards, reviewed, srs] = await Promise.all([listCards(ready.cardIds), listReviewedCardIds(ready.planDate), getSrsSettings()]);
+  const [cards, reviewed, srs] = await Promise.all([listCards(list.cardIds), listReviewedCardIds(list.planDate), getSrsSettings()]);
   if (!cards.ok) return failed(cards.error);
   if (!reviewed.ok) return failed(reviewed.error);
   if (!srs.ok) return failed(srs.error);
   return {
     kind: 'ready',
     data: {
-      plan: ready,
-      views: buildNoonSession(ready, cards.value, reviewed.value),
+      list,
+      views: buildNoonSession(list, cards.value, reviewed.value),
       srs: srs.value,
       composition: noonComposition(cards.value),
     },
@@ -92,13 +90,23 @@ function Shell({ title, children, rail }: { readonly title: string; readonly chi
   );
 }
 
-function ErrorCard({ title, text, onRetry }: { readonly title: string; readonly text: string; readonly onRetry: () => void }) {
+function ErrorCard({
+  title,
+  text,
+  action,
+  onRetry,
+}: {
+  readonly title: string;
+  readonly text: string;
+  readonly action: string;
+  readonly onRetry: () => void;
+}) {
   return (
     <section className={styles['errCard']} role="alert">
       <h2 className={styles['errTitle']}>{title}</h2>
       <p>{text}</p>
       <button type="button" className={styles['secondary']} onClick={onRetry}>
-        重試
+        {action}
       </button>
     </section>
   );
@@ -115,6 +123,40 @@ function Composition({ composition, seedRemaining }: { readonly composition: Noo
 }
 
 export function NoonPage() {
+  const { state, retry } = useNoonList();
+
+  switch (state.kind) {
+    case 'checking':
+      return (
+        <Shell title="中午｜複習">
+          <p className={styles['hint']}>載入今天的字卡…</p>
+        </Shell>
+      );
+    case 'error':
+      // 計畫請求本身出錯（名單狀態還不知道）：「重試」只重新進入流程，不送 retry: true。
+      return (
+        <Shell title="中午｜複習">
+          <ErrorCard title="今天的字卡沒有載入" text={errorText(state.error)} action="重試" onRetry={retry} />
+        </Shell>
+      );
+    case 'waiting':
+    case 'retrying':
+    case 'failed':
+      return (
+        <Shell title="中午｜複習">
+          <NoonListStatus state={state} onRetry={retry} />
+        </Shell>
+      );
+    case 'frozen':
+      return <NoonFrozen list={state.list} />;
+    default: {
+      const unreachable: never = state;
+      return unreachable;
+    }
+  }
+}
+
+function NoonFrozen({ list }: { readonly list: NoonList }) {
   const { client } = useApi();
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -122,15 +164,16 @@ export function NoonPage() {
   useEffect(() => {
     let cancelled = false;
     setState({ kind: 'loading' });
-    void load(client).then((next) => {
+    void load(client, list).then((next) => {
       if (!cancelled) setState(next);
     });
     return () => {
       cancelled = true;
     };
-  }, [client, attempt]);
+  }, [client, list, attempt]);
 
-  const retry = useCallback(() => {
+  // 名單已凍結：只重讀卡，不送 retry: true，也不放「重試」。
+  const reload = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
 
@@ -144,17 +187,7 @@ export function NoonPage() {
     case 'error':
       return (
         <Shell title="中午｜複習">
-          <ErrorCard title="今天的字卡沒有載入" text={state.text} onRetry={retry} />
-        </Shell>
-      );
-    case 'plan':
-      return (
-        <Shell title="中午｜複習">
-          <ErrorCard
-            title="今天的素材還沒備好"
-            text={state.plan.status === 'pending' ? '素材準備中，稍後再試一次。' : '今天的素材沒備好，可以再試一次。'}
-            onRetry={retry}
-          />
+          <ErrorCard title="今天的字卡沒有載入" text={state.text} action="重新載入" onRetry={reload} />
         </Shell>
       );
     case 'ready':
@@ -183,8 +216,8 @@ function Question({ view, rate }: { readonly view: NoonCardView; readonly rate: 
 
 function NoonSession({ data }: { readonly data: Loaded }) {
   const { client } = useApi();
-  const { plan, views, srs, composition } = data;
-  const total = plan.cardIds.length;
+  const { list, views, srs, composition } = data;
+  const total = list.cardIds.length;
   const [pos, setPos] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,10 +230,10 @@ function NoonSession({ data }: { readonly data: Loaded }) {
         setCheckinError(errorText({ kind: 'internal', message: 'checkin is not available' }));
         return;
       }
-      const result = await client.checkin({ planDate: plan.planDate, slot: 'noon', step, status });
+      const result = await client.checkin({ planDate: list.planDate, slot: 'noon', step, status });
       if (!result.ok) setCheckinError(errorText(result.error));
     },
-    [client, plan.planDate],
+    [client, list.planDate],
   );
 
   // 打開頁面＝進入中午；0 張（或張數都已評完）時同時算完成（ARCHITECTURE §4.15.4）。打卡失敗不擋作答。
@@ -236,7 +269,7 @@ function NoonSession({ data }: { readonly data: Loaded }) {
     [busy, client, pos, sendCheckin, view, views.length],
   );
 
-  const seedRemaining = plan.seedRemaining;
+  const seedRemaining = list.seedRemaining;
   const rail = desktop ? (
     <>
       <section className={styles['railBlock']}>
@@ -266,11 +299,13 @@ function NoonSession({ data }: { readonly data: Loaded }) {
       </section>
     ) : null;
 
+  const note = <SimplifiedNote reason={list.noonFallbackReason} />;
   const checkinLine = checkinError === null ? null : <p className={styles['checkinError']}>打卡沒有送出：{checkinError}</p>;
 
   if (view === undefined) {
     return (
       <Shell title={title} {...(rail === undefined ? {} : { rail })}>
+        {note}
         {notice}
         <section className={styles['doneCard']} role="status">
           <h2 className={styles['doneTitle']}>
@@ -288,7 +323,7 @@ function NoonSession({ data }: { readonly data: Loaded }) {
   }
 
   const rateProps = {
-    today: plan.planDate,
+    today: list.planDate,
     srs,
     busy,
     error,
@@ -308,6 +343,7 @@ function NoonSession({ data }: { readonly data: Loaded }) {
       >
         <span className={styles['meterFill']} style={{ transform: `scaleX(${String(total === 0 ? 0 : done / total)})` }} />
       </div>
+      {note}
       {notice}
       <Question key={view.card.id} view={view} rate={rateProps} />
       {checkinLine}
