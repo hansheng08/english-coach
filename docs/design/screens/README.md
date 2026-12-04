@@ -18,5 +18,5 @@
 | [theme.md](theme.md) | 任一頁 `#account`、`system.html` | 主題三段切換 |
 | [nav.md](nav.md) | （共用殼，不另做原型頁） | 主導覽：哪些頁用 `.tabbar`／`.dnav`、哪些只用 `.navbar`；選中態；圖示；「紀錄」過渡期 |
 
-- 元件展示：`../prototype/screens/system.html`。D2b 佔位：`later.html`（字卡清單與搜尋；是否成為獨立分頁待 Hansheng，見 [nav.md](nav.md)「不確定」）。
+- 元件展示：`../prototype/screens/system.html`。D2b 佔位：`later.html`（字卡清單與搜尋；本版不設字卡分頁、不成為產品分頁根，見 [nav.md](nav.md) §6）。
 - **主導覽（以 [nav.md](nav.md) 為準，解消舊文衝突）：** 不是每一頁都放底部分頁。分頁根（首頁各態、紀錄的儀表板／成長曲線／練習紀錄清單、設定）手機用 `.tabbar`、電腦用 `.dnav`；子頁（早上閱讀／跟讀闖關、中午複習、新增字卡、晚上流程、履歷、練習紀錄明細、額度錯誤等）手機與電腦都只用頂部 `.navbar`（返回＋標題＋頭像），不放 `.dnav`。登入兩種導覽都不放。本版分頁是今天／紀錄／設定（「紀錄」在 T-044 前停用）；分頁目的地仍是今天 `index.html`、紀錄 `records.html`、設定 `settings.html`。右上頭像開「帳號與外觀」。電腦分頁根才有頂部導覽＋右側 rail。

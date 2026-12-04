@@ -1,10 +1,10 @@
 # 主導覽（`.tabbar`／`.dnav`／`.navbar`）
 
-（Designer 決定，2026-12-03，台北時間；待 PM §15.6 對照 AC 與文案。不改 PRD／AC。「字卡」是否成獨立分頁待 Hansheng 決定，見文末「不確定」，本檔其餘部分先按本版 3 個分頁寫完。）
+（Designer 2026-12-03；PM §15.6 對照已於 2026-12-03 20:33 通過。不改 PRD／AC。分頁欄數：Hansheng 2026-12-04 決定本版為今天／紀錄／設定，不設「字卡」分頁，幕僚長轉達。）
 
 本檔是產品要實作的規格，不是請實作去複製原型（憲章 §15.4）。原型仍有 4 個分頁（含「字卡」連到 `later.html`），本單不改原型。導覽任務依賴 T-026。
 
-本版分頁（PM 提案，先照此實作）：**今天／紀錄／設定**。「設定」正常可進。「紀錄」在 T-044 合併前停用，見 §4。
+本版分頁（Hansheng 2026-12-04 決定，幕僚長轉達）：**今天／紀錄／設定**。「設定」正常可進。「紀錄」在 T-044 合併前停用，見 §4。`/cards/new` 屬「今天」。
 
 ## 1. 哪些畫面有分頁、哪些只有返回列
 
@@ -38,7 +38,7 @@ README 舊文第 20 行「所有頁的底部分頁／頂部導覽」列的是分
 |---|---|---|
 | [morning.md](morning.md) | `news.html`、`news-fallback.html`、`shadow.html` | 今天 |
 | [noon.md](noon.md) 複習 | `review.html`、`review-order.html`、`review-short.html`、`review-zero.html`、`review-recall.html`、`review-recall-cloze.html`、`review-recall-meaning.html`、`review-recall-answer.html`、`review-recall-meaning-answer.html`、`review-simplified.html`、`review-simplified-short.html`、`review-frozen-short.html`、`review-frozen-zero.html` | 今天 |
-| [noon.md](noon.md) 新增字卡 | `add-card.html`、`add-card-stream.html`、`add-card-ready.html`、`add-card-partial.html`、`add-card-saved.html`、`add-card-error.html` | 今天（3 個分頁時）。4 個分頁時見文末「不確定」 |
+| [noon.md](noon.md) 新增字卡 | `add-card.html`、`add-card-stream.html`、`add-card-ready.html`、`add-card-partial.html`、`add-card-saved.html`、`add-card-error.html` | 今天 |
 | [evening.md](evening.md) | `evening.html`、`evening-noresume.html`、`evening-record.html`、`diagnosis.html`、`retell.html`、`retell-cue.html`、`result.html`、`result-milestone.html`、`result-milestone-seen.html`、`result-milestone-60.html` | 今天 |
 | [resume.md](resume.md) | `resume.html`、`resume-empty.html`、`resume-generating.html`、`resume-deleted.html`、`resume-long-name.html`、`resume-pii-zero.html`、`resume-pii-one.html` | 設定 |
 | [growth.md](growth.md) 明細 | `log-detail.html` | 紀錄 |
@@ -55,7 +55,7 @@ README 舊文第 20 行「所有頁的底部分頁／頂部導覽」列的是分
 
 - `system.html`：設計系統展示。
 - `pwa-icons.html`：圖示規格展示。
-- `later.html`：字卡清單／搜尋的 D2b 佔位；是否成為分頁根待 Hansheng，見文末。
+- `later.html`：字卡清單／搜尋的 D2b 佔位；本版不成為產品分頁根（Hansheng 2026-12-04 決定不設字卡分頁）。
 - [noon-list-failed-notes.md](noon-list-failed-notes.md)、[theme.md](theme.md)：前者是筆記；後者是「帳號與外觀」sheet，疊在當前頁上，底下的導覽殼不變。
 
 ## 2. 選中態與路徑歸屬
@@ -96,7 +96,7 @@ README 舊文第 20 行「所有頁的底部分頁／頂部導覽」列的是分
 | `/morning` | 早上閱讀、改用舊文章註明 | 子頁 | 今天 |
 | `/shadow`（或寫在 `/morning` 底下，由任務單定） | 跟讀闖關 | 子頁 | 今天 |
 | `/noon` | 中午複習各態（已在 main） | 子頁 | 今天 |
-| `/cards/new` | 新增字卡各態 | 子頁 | 今天（本版 3 個分頁）。4 個分頁時見文末 |
+| `/cards/new` | 新增字卡各態 | 子頁 | 今天 |
 | `/evening`、晚上錄音／診斷／跟讀改寫／結果等後續 path | 晚上流程各態 | 子頁 | 今天 |
 | `/records` | 儀表板 | 分頁根 | 紀錄 |
 | `/records/growth` | 成長曲線 | 分頁根 | 紀錄（`.subnav` 另標「成長曲線」） |
@@ -121,8 +121,6 @@ README 舊文第 20 行「所有頁的底部分頁／頂部導覽」列的是分
 - **今天**：一棟簡單的房子輪廓。屋頂是三角形（左簷約 (4, 10.5)、頂點 (12, 4)、右簷 (20, 10.5)），牆是圓角矩形落到底部；中間挖一個長方形門洞（往上凹進去再下來）。沒有煙囪、沒有窗戶。
 - **紀錄**：一張長條圖。底部一條水平基線，上面四條垂直柱，由左到右高低不同（較短、較高、中等、最右最高），柱頂不連在一起。不是日曆、不是時鐘。
 - **設定**：兩條橫向滑桿，不是齒輪。上面一條軌道、圓形旋鈕偏右；下面一條軌道、圓形旋鈕偏左。旋鈕是描邊圓（半徑約 2.25）。
-
-「字卡」圖示只在 Hansheng 決定要第 4 個分頁時才用，說明見文末，本版不畫進 `.tabbar`／`.dnav`。
 
 ## 4. 過渡期：紀錄分頁尚未上線
 
@@ -149,12 +147,6 @@ README 舊文第 20 行「所有頁的底部分頁／頂部導覽」列的是分
 - **寬螢幕（1280／1440）：** 內容最大寬 `--space-content-max` 1240px、置中，左右 gutter 40px。`.dnav` 在頂列中間成一組膠囊，頭像靠右。1440 只是兩邊留白加寬，不另做一組導覽。子頁仍然只有 `.navbar`，主欄＋rail 的版面規則見各畫面規格與 DESIGN §2。
 - 360 寬：`.tabbar` 三等分，不得橫向捲動；項目標籤單行（「今天」「紀錄」「設定」）。
 
-## 6. 不確定：等 Hansheng 決定字卡分頁
+## 6. 已決定：本版不設字卡分頁
 
-本節先不決定，只把兩種做法寫清楚，等 Hansheng 選了再改主導覽欄數與 `/cards/new` 的歸屬。其餘章節（哪些頁是分頁根／子頁、選中態、紀錄停用、登入、安全區）兩種做法都適用。
-
-**方案 A：維持本版 3 個分頁（今天／紀錄／設定）。** `.tabbar`／`.dnav` 三欄。「字卡清單／搜尋」仍未設計，也不放佔位分頁。新增字卡繼續從首頁「隨時可用」進入，`/cards/new` 點亮「今天」。`later.html` 不成為產品分頁根。
-
-**方案 B：加第 4 個分頁「字卡」（今天／字卡／紀錄／設定），與現有原型相同。** `.tabbar`／`.dnav` 四欄。新增一個分頁根（原型 `later.html`；真正的清單／搜尋畫面尚未設計，若選 B，上線前還要再補 D2，不能把 `later.html` 直接當產品頁）。此時 `/cards/new` 點亮「字卡」。「字卡」圖示：兩張交疊的圓角卡片，前面一張是圓角矩形，後面一張從右上露出一截圓角邊，只有描邊、沒有文字或閃卡符號。
-
-在 Hansheng 決定之前，產品導覽先實作方案 A（3 個分頁）。不要先做一個會再拆掉的「字卡」暫代分頁。
+Hansheng 2026-12-04 決定（幕僚長轉達）：本版主導覽為 3 個分頁——**今天／紀錄／設定**，不設「字卡」分頁。`.tabbar`／`.dnav` 三欄。新增字卡繼續從首頁「隨時可用」入口進入，`/cards/new` 點亮「今天」。字卡清單／搜尋仍未設計，以原型 `later.html` 佔位，不成為產品分頁根；不要做會再拆掉的「字卡」暫代分頁。本單不改原型（原型仍有 4 個分頁）。
