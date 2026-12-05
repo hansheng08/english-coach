@@ -6,6 +6,8 @@ import type {
   CheckinEvent,
   CheckinRecord,
   DailyPlan,
+  EveningAnswerRequest,
+  EveningAnswerResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -61,6 +63,10 @@ export interface ApiClient {
   review?: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
   /** POST /checkins（冪等）。 */
   checkin?: (e: CheckinEvent) => Promise<Result<null, AppError>>;
+  /** 把晚上錄音上傳到 `audio` bucket 的 `<user_id>/evening/<uploadId>.webm`（§4.16.0）；物件已存在算成功。 */
+  uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
+  /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
+  submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
   /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
   /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
