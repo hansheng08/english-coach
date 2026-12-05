@@ -129,4 +129,17 @@ describe('mock and test factory', () => {
     const still = await overridden.submitEveningAnswer(REQUEST);
     expect(!still.ok && still.error.message).toContain('not stubbed: submitEveningAnswer');
   });
+
+  it('(AC-T37-35) (TC-20) (AC-T37-36) (TC-21) (AC-T37-37) (TC-22) (AC-T37-38) (TC-23) (AC-T37-39) (TC-24) every client keeps both sides’ methods after the merge', () => {
+    const clients = [
+      makeTestApiClient(),
+      createMockApi('').client,
+      apiWith(() => Promise.resolve(json(200, {}))).client,
+    ];
+    for (const client of clients) {
+      expect(typeof client.listCheckins).toBe('function');
+      expect(typeof client.uploadEveningAudio).toBe('function');
+      expect(typeof client.submitEveningAnswer).toBe('function');
+    }
+  });
 });

@@ -3,6 +3,7 @@ import {
   ApiErrorBodySchema,
   CardIdSchema,
   CardSchema,
+  CheckinRecordSchema,
   DailyPlanSchema,
   err,
   EveningAnswerRequestSchema,
@@ -18,9 +19,11 @@ import {
 import type {
   ApiErrorBody,
   AppError,
+  ArticleId,
   Card,
   CardId,
   CheckinEvent,
+  CheckinRecord,
   DailyPlan,
   EveningAnswerRequest,
   EveningAnswerResponse,
@@ -183,7 +186,7 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
   async function send(
     url: string,
-    init: { readonly method: 'GET' | 'POST'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
+    init: { readonly method: 'GET' | 'POST' | 'PATCH'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
     label: string,
   ): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
@@ -318,6 +321,43 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = EveningAnswerResponseSchema.safeParse(json.value);
       return parsed.success ? ok<EveningAnswerResponse>(parsed.data) : err(internal('evening answer response has an unexpected shape'));
+    },
+    async listCheckins(planDate: PlanDate) {
+      const session = await tryCatchAsync(() => auth.getSession(), () => internal('getSession failed'));
+      if (!session.ok) return session;
+      const userId = session.value.data.session?.user.id;
+      if (userId === undefined) return err(unauthenticated());
+      const rows = await getRows(
+        `/slot_checkin?select=plan_date,slot,step,status,recorded_at&user_id=eq.${userId}&plan_date=eq.${planDate}&order=recorded_at.asc`,
+      );
+      if (!rows.ok) return rows;
+      const records: CheckinRecord[] = [];
+      for (const row of rows.value) {
+        const parsed = CheckinRecordSchema.safeParse({
+          planDate: row['plan_date'],
+          slot: row['slot'],
+          step: row['step'],
+          status: row['status'],
+          recordedAt: row['recorded_at'],
+        });
+        if (!parsed.success) return err(internal('slot_checkin row has an unexpected shape'));
+        records.push(parsed.data);
+      }
+      return ok<readonly CheckinRecord[]>(records);
+    },
+    async markArticleRead(id: ArticleId) {
+      const r = await send(
+        `${restUrl}/news_article?id=eq.${id}&read_at=is.null`,
+        { method: 'PATCH', body: { read_at: new Date().toISOString() } },
+        'rest',
+      );
+      return r.ok ? ok(null) : r;
+    },
+    async getArticlePublishedAt(id: ArticleId) {
+      const rows = await getRows(`/news_article?select=published_at&id=eq.${id}&limit=1`);
+      if (!rows.ok) return rows;
+      const publishedAt = rows.value[0]?.['published_at'];
+      return typeof publishedAt === 'string' ? ok(publishedAt) : err(internal('news_article row has no published_at'));
     },
     async tts(text) {
       const json = await postTts(text);

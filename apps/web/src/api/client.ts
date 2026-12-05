@@ -1,8 +1,10 @@
 import type {
   AppError,
+  ArticleId,
   Card,
   CardId,
   CheckinEvent,
+  CheckinRecord,
   DailyPlan,
   EveningAnswerRequest,
   EveningAnswerResponse,
@@ -65,6 +67,12 @@ export interface ApiClient {
   uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
   /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
+  /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
+  listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
+  markArticleRead(id: ArticleId): Promise<Result<null, AppError>>;
+  /** `news_article.published_at`（ISO 字串）。 */
+  getArticlePublishedAt(id: ArticleId): Promise<Result<string, AppError>>;
 }
 
 /** 預覽（mock 模式）才有：畫面據此顯示「預覽：假資料」，不需要知道資料模式。 */

@@ -48,10 +48,14 @@ function quotaMessage(error: PlanFailure['error'], now: Date): string {
 
 /**
  * `PlanFailure` → 一句原因。`now` 只用在 Gemini 沒有 `retryAfterSec` 時算太平洋時間的夏令／冬令。
- * 沒有在驗收裡鎖的 kind（含 `paid_not_allowed` 的 `monthly_cap_reached`，上限金額來源是 T-026）回「發生未預期的錯誤。」。
+ * `monthlyCapNtd`（選填，T-026）：只有呼叫端傳入金額時，`monthly_cap_reached` 才寫「本月付費上限 NT$… 已用完。」；
+ * 不傳或 `null` 時與沒有在驗收裡鎖的 kind 相同，回「發生未預期的錯誤。」。
  */
-export function planFailureMessage(failure: PlanFailure, now: Date = new Date()): string {
+export function planFailureMessage(failure: PlanFailure, now: Date = new Date(), monthlyCapNtd?: number | null): string {
   const { error } = failure;
+  if (error.kind === 'paid_not_allowed' && error.reason === 'monthly_cap_reached' && monthlyCapNtd !== undefined && monthlyCapNtd !== null) {
+    return `本月付費上限 NT$${String(monthlyCapNtd)} 已用完。`;
+  }
   switch (error.kind) {
     case 'plan_not_ready':
       return failure.step === 'noon' ? '中午的字卡名單還沒備好。' : '今天的素材沒備好。';
