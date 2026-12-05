@@ -147,6 +147,37 @@ for (const scheme of SCHEMES) {
   });
 }
 
+for (const scheme of SCHEMES) {
+  for (const { width, height } of VIEWPORTS) {
+    test(`(AC-T26-18) (TC-31) ${scheme} at ${String(width)}: waiting rows while the plan is pending`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      await page.clock.setFixedTime(MORNING);
+      await page.goto('/?scenario=prep-pending');
+      const morningHead = page.getByRole('heading', { level: 3, name: '早上 07:30 開始' });
+      await expect(morningHead).toBeVisible();
+      const morning = page.getByRole('region', { name: '早上 07:30 開始' });
+      const evening = page.getByRole('region', { name: '晚上 21:00 開始' });
+      await expect(morning.locator('a')).toHaveCount(0);
+      await expect(evening.locator('a')).toHaveCount(0);
+      await expect(morning.locator('[data-state="wait"]')).toHaveCount(2);
+      await expect(evening.locator('[data-state="wait"]')).toHaveCount(3);
+      await noHorizontalScroll(page);
+      for (const row of await morning.getByRole('button').all()) {
+        const box = await row.boundingBox();
+        if (box === null) throw new Error('row has no bounding box');
+        expect(box.height).toBeGreaterThanOrEqual(47.99);
+      }
+      const tops = await Promise.all(
+        ['早上 07:30 開始', '中午 12:30 開始', '晚上 21:00 開始'].map((n) => top(page.getByRole('heading', { level: 3, name: n }))),
+      );
+      if (width >= 900) expect(new Set(tops).size).toBe(1);
+      else expect(tops[0] ?? 0).toBeLessThan(tops[1] ?? 0);
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    });
+  }
+}
+
 test('(AC-T26-9) (AC-T26-11) (TC-16) the reading page opens a chunk sheet; going back to today keeps the morning step', async ({ page }) => {
   await page.clock.setFixedTime(MORNING);
   await page.goto('/');

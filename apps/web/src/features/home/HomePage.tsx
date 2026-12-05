@@ -233,6 +233,7 @@ function View({
         onRetrySettings={settings.retry}
         events={events}
         noonRow={noonRow}
+        planReady={plan.kind === 'ready'}
         noonCount={frozen === null ? null : frozen.cardIds.length}
       />
     </main>

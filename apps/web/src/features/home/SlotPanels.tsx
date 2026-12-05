@@ -19,6 +19,8 @@ export type SlotPanelsProps = {
   readonly onRetrySettings: () => void;
   readonly events: readonly CheckinRecord[];
   readonly noonRow: NoonRowState;
+  /** false＝計畫還沒回來、pending、failed、重試中：早上與晚上列是等待點、不可點。 */
+  readonly planReady: boolean;
   /** 中午排入的張數；還不知道時是 `null`。 */
   readonly noonCount: number | null;
 };
@@ -50,16 +52,18 @@ type RowProps = {
   readonly to: string | null;
   readonly meta: string | null;
   readonly waiting: boolean;
+  /** 計畫還沒備好的早上／晚上列：名稱用灰字。 */
+  readonly muted?: boolean;
 };
 
-function Row({ state, name, to, meta, waiting }: RowProps) {
+function Row({ state, name, to, meta, waiting, muted = false }: RowProps) {
   const metaId = useId();
   const content: ReactNode = (
     <>
       <span className={styles['icon']} data-state={waiting ? 'wait' : state}>
         <StateIcon state={state} waiting={waiting} />
       </span>
-      <span className={styles['name']}>{name}</span>
+      <span className={muted ? `${styles['name'] ?? ''} ${styles['muted'] ?? ''}` : styles['name']}>{name}</span>
       <span className={styles['state']}>{STATE_LABELS[state]}</span>
     </>
   );
@@ -94,6 +98,7 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
       const name = p.noonCount === null ? (names[i] ?? '') : `複習 ${String(p.noonCount)} 張字卡`;
       return { state, name, to: '/noon', meta, waiting };
     }
+    if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true };
     return { state, name: names[i] ?? '', to: notOpen === null ? '/morning' : null, meta: notOpen, waiting: false };
   });
 }

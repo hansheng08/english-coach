@@ -378,3 +378,115 @@ describe('HomePage waiting for the plan', () => {
     expect(screen.getByRole('button', { name: '重試' })).toBeTruthy();
   });
 });
+
+describe('HomePage rows while the plan is not ready', () => {
+  const failure = makeFailure({ step: 'news', error: { kind: 'news_unavailable', message: 'x', retryable: true }, timeout_sec: null });
+  const waits = (root: HTMLElement): number => root.querySelectorAll('[data-state="wait"]').length;
+  const links = (root: HTMLElement): number => within(root).queryAllByRole('link').length;
+
+  it('(AC-T26-15) (TC-25) pending with a frozen noon list: morning and evening wait, noon stays a link', async () => {
+    at('08:00');
+    const plan = makePlan(3);
+    await renderHome({ plans: [pendingPlan], noonToday: () => Promise.resolve(ok(noonReadyFrom(plan))) });
+    expect(await screen.findByText('今天的素材還在準備')).toBeTruthy();
+    const morning = panel('早上 07:30 開始');
+    const evening = panel('晚上 21:00 開始');
+    expect(links(morning)).toBe(0);
+    expect(waits(morning)).toBe(2);
+    expect(links(evening)).toBe(0);
+    expect(waits(evening)).toBe(3);
+    expect(within(panel('中午 12:30 開始')).getByRole('link').getAttribute('href')).toBe('/noon');
+    expect(within(morning).getAllByRole('button').every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+  });
+
+  it.each(['08:00', '12:40', '21:30'])('(AC-T26-15) (TC-26) failed twice at %s: morning and evening wait', async (hhmm) => {
+    at(hhmm);
+    const plan = makePlan(3);
+    const r = await renderHome({ plans: [failedPlan(failure), failedPlan(failure)], noonToday: () => Promise.resolve(ok(noonReadyFrom(plan))) });
+    await waitFor(() => {
+      expect(r.planToday).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(links(panel('早上 07:30 開始'))).toBe(0);
+    expect(waits(panel('早上 07:30 開始'))).toBe(2);
+    expect(links(panel('晚上 21:00 開始'))).toBe(0);
+    expect(waits(panel('晚上 21:00 開始'))).toBe(3);
+  });
+
+  it('(AC-T26-15) (TC-27) the plan request has not returned: five waiting rows and no check-in', async () => {
+    at('08:00');
+    const r = await renderHome({ planToday: () => new Promise(() => undefined) });
+    expect(waits(panel('早上 07:30 開始'))).toBe(2);
+    expect(waits(panel('晚上 21:00 開始'))).toBe(3);
+    expect(links(panel('早上 07:30 開始'))).toBe(0);
+    expect(links(panel('晚上 21:00 開始'))).toBe(0);
+    expect(r.checkin).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T26-15) (TC-28) clicking a waiting row sends nothing and stays on the page', async () => {
+    at('08:00');
+    const plan = makePlan(3);
+    const r = await renderHome({ plans: [pendingPlan], noonToday: () => Promise.resolve(ok(noonReadyFrom(plan))) });
+    await screen.findByText('今天的素材還在準備');
+    for (const title of ['早上 07:30 開始', '晚上 21:00 開始']) {
+      for (const b of within(panel(title)).getAllByRole('button')) fireEvent.click(b);
+    }
+    expect(r.checkin).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: '早上 07:30 開始' })).toBeTruthy();
+  });
+
+  it('(AC-T26-16) (TC-29) (a) pending then ready after 5 seconds: the first step is a link again', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-29T08:00:00+08:00'));
+    await renderHome({ plans: [pendingPlan, makePlan(3)], events: [opened('morning')] });
+    expect(waits(panel('早上 07:30 開始'))).toBe(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    const morning = panel('早上 07:30 開始');
+    expect(within(morning).getAllByRole('link')[0]?.getAttribute('href')).toBe('/morning');
+    expect(waits(morning)).toBe(0);
+    expect(waits(panel('晚上 21:00 開始'))).toBe(0);
+    expect(links(panel('晚上 21:00 開始'))).toBe(0);
+  });
+
+  it('(AC-T26-16) (TC-29) (b) failed twice, 重試 succeeds: the first step is a link again', async () => {
+    at('08:00');
+    await renderHome({ plans: [failedPlan(failure), failedPlan(failure), makePlan(3)], events: [opened('morning')] });
+    await screen.findByText('今天的素材沒備好');
+    fireEvent.click(screen.getByRole('button', { name: '重試' }));
+    await waitFor(() => {
+      expect(within(panel('早上 07:30 開始')).getAllByRole('link')[0]?.getAttribute('href')).toBe('/morning');
+    });
+    expect(waits(panel('早上 07:30 開始'))).toBe(0);
+    expect(waits(panel('晚上 21:00 開始'))).toBe(0);
+    expect(links(panel('晚上 21:00 開始'))).toBe(0);
+  });
+
+  it.each([
+    ['pending', [pendingPlan]],
+    ['failed', [failedPlan(failure), failedPlan(failure)]],
+  ] as const)('(AC-T26-17) (TC-30) noon row stays a link with plan %s and a frozen list', async (_name, plans) => {
+    at('08:00');
+    const plan = makePlan(3);
+    await renderHome({ plans, noonToday: () => Promise.resolve(ok(noonReadyFrom(plan))) });
+    await screen.findByText(/^今天的素材/u);
+    const noon = panel('中午 12:30 開始');
+    expect(within(noon).getByRole('link').getAttribute('href')).toBe('/noon');
+    expect(waits(noon)).toBe(0);
+  });
+
+  it.each([
+    ['failed', noonFailed(), '中午的字卡還沒備好'],
+    ['pending', noonPending, '中午的字卡還在準備'],
+  ] as const)('(AC-T26-17) (TC-30) noon list %s while the plan waits: noon row waits with its meta', async (_name, noonList, meta) => {
+    at('08:00');
+    await renderHome({ plans: [pendingPlan], noonToday: () => Promise.resolve(ok(noonList)) });
+    expect(await screen.findByText(meta)).toBeTruthy();
+    const noon = panel('中午 12:30 開始');
+    expect(within(noon).getByRole('link').getAttribute('href')).toBe('/noon');
+    expect(waits(noon)).toBe(1);
+  });
+});
