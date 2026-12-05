@@ -1,5 +1,5 @@
 # CLAUDE.md — english-coach
-> 擁有者：Architect（完整路線，憲章 v4 §5、§9）。對應 `docs/ARCHITECTURE.md` v1.12（v1.3 新增 ADR-010：Edge Functions 的環境變數、身分驗證、Deno 型別；v1.4 domain 規則與 ADR-011；v1.5 T-006 資料模型 §4.8 與寫入權限 §4.9；v1.9 前端設計基礎 §9.1、ADR-014；v1.10 語音 adapter §5.5～§5.7、ADR-015，產品單資料契約 §4.10～§4.14、§9.2、ADR-016；v1.11 設定與時段 §4.15、晚上作答 §4.16、建卡補齊 §4.17、跟讀評分 §4.18、LLM 呼叫 §5.8、畫面資訊來源 §5.9、跟唸計次 §9.3、ADR-017；v1.12 寫單契約補充 §4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018）。
+> 擁有者：Architect（完整路線，憲章 v4 §5、§9）。對應 `docs/ARCHITECTURE.md` v1.27（v1.3 新增 ADR-010：Edge Functions 的環境變數、身分驗證、Deno 型別；v1.4 domain 規則與 ADR-011；v1.5 T-006 資料模型 §4.8 與寫入權限 §4.9；v1.9 前端設計基礎 §9.1、ADR-014；v1.10 語音 adapter §5.5～§5.7、ADR-015，產品單資料契約 §4.10～§4.14、§9.2、ADR-016；v1.11 設定與時段 §4.15、晚上作答 §4.16、建卡補齊 §4.17、跟讀評分 §4.18、LLM 呼叫 §5.8、畫面資訊來源 §5.9、跟唸計次 §9.3、ADR-017；v1.12 寫單契約補充 §4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.27 重複收藏 §4.22、ADR-022）。
 > 任務單（`docs/tasks/<編號>.md`）開頭的「強制工作規則」優先於本檔與任何外掛（含 pstack）的建議。
 
 ## 1. 專案是什麼
@@ -76,6 +76,7 @@ supabase start        # 本機後端（需要 Docker）——模式 C 的 Claude
 19. 不加動畫、UI 元件、字型相關的套件（Framer Motion、GSAP、MUI、Tailwind、Google Fonts、woff2 字型檔等），只用系統字（ADR-014）；也不要讓 mock 建置帶 `VITE_SUPABASE_*`，或讓 mock 假資料出現真新聞原文。
 20. 測試（含 QA probe）建 `RouteDeps`、`RouterDeps`、`UserDb`、`DbClient` 一律用 `makeTest…` 工廠函式（ARCHITECTURE §5.1.1），不寫完整物件字面值；在這些介面加必填欄位時，同一個 commit 補工廠函式的預設值。新依賴不要為了避開 QA 檔而改成選填（過渡期的例外以任務單為準）。
 21. 前端測試（含 QA probe）建 `ApiClient` 一律用 `makeTestApiClient`／`makeTestApiRuntime`（ARCHITECTURE §9.1.7），不寫完整物件字面值。正式接線在 `loadApi`／`createApi` 注入 `fetch` 與 token 來源；`features/**` 不直接 `fetch`、不直接打產品 API。加必填方法時，同一個 commit 補工廠預設值。
+22. `card.chunk_key` 與 `seed_chunk.chunk_key` 都是資料庫生成欄位（ARCHITECTURE §4.22、ADR-022）：任何 `insert`／`update`／`upsert` 都不得送 `chunk_key`（送了會 `428C9`）；建卡（`POST /cards`、`POST /evening/upgrade`）一律經 SQL 函式 `create_card`（`POST /cards` 傳 `p_priority_new = false`，upgrade 傳 `true`；衝突時只有 upgrade 且原卡仍是新卡才把 `priority_new` 設為 true；`p_source_type = 'news'` 且原句為 null 或空字串時，在 insert 之前 raise），種子轉卡用 `on conflict do nothing`，不得先查再寫；不得在正式程式自己算 key（TS 的 `chunkKey` 只給測試與 mock）。改正規化算法或字元集合要走 G2，並同步改 PG 函式 `card_chunk_key`、`packages/domain/src/chunk-key.ts` 與 `chunk-key-vectors.json`（同一批向量 vitest、pgTAP 都要跑，`packages/seed-data/src/chunk-key-drift.test.ts` 擋兩邊向量不一致）；`create_card` 的 `p_priority_new` 不得傳 null。
 
 ## 6. 寫法規定
 - `tsconfig`：`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch`。不得使用 `any`、`as unknown as`、`@ts-ignore`（`@ts-expect-error` 只能出現在型別測試）。
