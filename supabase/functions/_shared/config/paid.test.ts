@@ -55,6 +55,11 @@ describe('loadGeminiPaidKey（NFR-05、ADR-003 第 1 層）', () => {
     expect(read).toEqual(['GEMINI_PAID_API_KEY']);
   });
 
+  it('(AC-T17-14) (TC-24) 前後帶空白的金鑰仍判為有設定（回傳值的 trim 由 tooling/t017b-static.test.ts 檢查原始碼）', () => {
+    const { result } = run(' k-3');
+    expect(expectOk(result).id).toBe('gemini-paid');
+  });
+
   it('(AC-T14-7) (TC-15) 有值 → ok，且只讀過 GEMINI_PAID_API_KEY', () => {
     const { result, read } = run('k-123');
     expect(expectOk(result).id).toBe('gemini-paid');
