@@ -24,6 +24,8 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     getSrsSettings: () => notStubbed('getSrsSettings'),
     review: () => notStubbed('review'),
     checkin: () => notStubbed('checkin'),
+    uploadEveningAudio: () => notStubbed('uploadEveningAudio'),
+    submitEveningAnswer: () => notStubbed('submitEveningAnswer'),
     listCheckins: () => notStubbed('listCheckins'),
     markArticleRead: () => notStubbed('markArticleRead'),
     getArticlePublishedAt: () => notStubbed('getArticlePublishedAt'),
