@@ -31,14 +31,14 @@ const bars = () => screen.queryAllByRole('status').filter((el) => el.textContent
 describe('T-019 QA offline bar and update card', () => {
   it('(QA-15) flapping offline/online never shows more than one bar and ends with none', async () => {
     renderApp();
-    await screen.findByText('今日任務會顯示在這裡。');
+    await screen.findByText('早上 07:30 開始');
     for (let i = 0; i < 3; i += 1) {
       setOnline(false);
       expect(bars()).toHaveLength(1);
       setOnline(true);
       expect(bars()).toHaveLength(0);
     }
-    expect(screen.getByText('今日任務會顯示在這裡。')).toBeTruthy();
+    expect(screen.getByText('早上 07:30 開始')).toBeTruthy();
   });
 
   it('(QA-16) a failed apply re-enables the button and keeps the card; it does not take focus when shown', async () => {
@@ -72,7 +72,7 @@ describe('T-019 QA offline bar and update card', () => {
       return () => Promise.resolve();
     };
     renderApp(register);
-    await screen.findByText('今日任務會顯示在這裡。');
+    await screen.findByText('早上 07:30 開始');
     act(() => {
       notify?.();
     });
