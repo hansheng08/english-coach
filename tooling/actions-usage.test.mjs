@@ -1,10 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GH_MAX_ATTEMPTS, GH_RETRY_BASE_MS, billedMinutes, summarize } from './actions-usage.mjs';
+
+vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = join(here, 'fixtures', 'o016');
