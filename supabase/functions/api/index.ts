@@ -2,6 +2,7 @@ import { map } from '@english-coach/contracts';
 import { denoEnv } from '../_shared/config/deno-env.ts';
 import { keyPresence, loadAllowedOrigins, loadSupabaseEnv, loadSupabaseSecretEnv } from '../_shared/config/env.ts';
 import { createGetClaimsVerifier } from '../_shared/db/auth.ts';
+import { createEveningStore } from '../_shared/db/evening-store.ts';
 import { createPlanStore } from '../_shared/db/plan-store.ts';
 import { createReviewDb } from '../_shared/db/reviews.ts';
 import { createSettingsStore } from '../_shared/db/settings-store.ts';
@@ -25,6 +26,7 @@ const router = createRouter({
     fetch: realFetch,
     ttsStore: (ctx) => createTtsStore(ctx, env),
     settingsStore: (ctx) => createSettingsStore(ctx, env, secretEnv),
+    eveningStore: (ctx) => createEveningStore(ctx, env),
     log: (line) => {
       console.log(line);
     },

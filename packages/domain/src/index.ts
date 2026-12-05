@@ -3,7 +3,7 @@ export { addDays, daysBetween, toTaipeiPlanDate } from './taipei-date.ts';
 export { slotAt, slotWindow, taipeiMinuteOfDay } from './slots.ts';
 export { forgotIntervalDays, nextSrsStep, srsIntervalDays } from './srs.ts';
 export type { SrsStep } from './srs.ts';
-export { PAUSE_THRESHOLD_MS, computeSpeechMetrics } from './speech-metrics.ts';
+export { PAUSE_THRESHOLD_MS, computeSpeechMetrics, speechDurationMs } from './speech-metrics.ts';
 export type { SpeechMetrics } from './speech-metrics.ts';
 export { applyReview, markMastered } from './card-state.ts';
 export type { ReviewOutcome } from './card-state.ts';
