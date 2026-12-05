@@ -1,0 +1,59 @@
+{
+  "task": "T-017c",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/_shared/providers/registry.ts",
+      "before": "  stt: { provider: PARSED_DEFAULTS.stt.provider, model: PARSED_DEFAULTS.stt.model },",
+      "after": "  stt: { provider: 'groq', model: 'whisper-large-v3-turbo' },",
+      "expectFail": [
+        "(AC-T17-17) (TC-27)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/_shared/providers/registry.ts",
+      "before": "export { PROVIDER_TIERS };",
+      "after": "export { PROVIDER_TIERS };\nexport const LEGACY_TIERS = { 'gemini-paid': 'paid', };",
+      "expectFail": [
+        "(AC-T17-17) (TC-27)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/_shared/providers/registry.ts",
+      "before": "  paid_consent_at: PARSED_DEFAULTS.paid_consent_at,\n  monthly_paid_cap_ntd: PARSED_DEFAULTS.monthly_paid_cap_ntd,\n};",
+      "after": "  paid_consent_at: null,\n  monthly_paid_cap_ntd: null,\n};",
+      "expectFail": [
+        "(AC-T17-17) (TC-27)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/_shared/config/paid.ts",
+      "before": "value === undefined || value.trim().length === 0",
+      "after": "value === undefined || value.length === 0",
+      "expectFail": [
+        "(AC-T17-17) (TC-27)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/config/provider-keys.ts",
+      "before": "const normalized = region.trim().toLowerCase();",
+      "after": "const normalized = region.trim().toLowerCase(); // const normalized = region.trim().toLowerCase();",
+      "expectFail": [
+        "(AC-T17-16) (TC-26) M14 出現 0 次、其餘每筆在目標檔剛好 1 次"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/providers/gemini/index.ts",
+      "before": "const tier: Tier = paid ? 'paid' : 'free';",
+      "after": "const tier: Tier = paid ? 'paid' : 'free' ;",
+      "expectFail": [
+        "(AC-T17-16) (TC-26) M14 出現 0 次、其餘每筆在目標檔剛好 1 次"
+      ]
+    }
+  ]
+}
