@@ -17,7 +17,7 @@ export function loadGeminiKey(get: EnvGetter): Result<string, ProviderError> {
       message: `missing env ${GEMINI_KEY_NAME}`,
     });
   }
-  return ok(value);
+  return ok(value.trim());
 }
 
 const GROQ_KEY_NAME = 'GROQ_API_KEY';
@@ -62,5 +62,5 @@ export function loadAzureSpeechConfig(get: EnvGetter): Result<AzureSpeechConfig,
   }
   const normalized = region.trim().toLowerCase();
   if (!/^[a-z0-9]+$/.test(normalized)) return fail(`invalid env ${AZURE_REGION_NAME}`);
-  return ok({ key, region: normalized });
+  return ok({ key: key.trim(), region: normalized });
 }
