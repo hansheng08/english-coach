@@ -5,6 +5,8 @@ import {
   CardSchema,
   DailyPlanSchema,
   err,
+  EveningAnswerRequestSchema,
+  EveningAnswerResponseSchema,
   NoonTodaySchema,
   ok,
   SettingsResponseSchema,
@@ -20,6 +22,8 @@ import type {
   CardId,
   CheckinEvent,
   DailyPlan,
+  EveningAnswerRequest,
+  EveningAnswerResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -56,11 +60,41 @@ export interface SignedUrlSource {
   createSignedUrl(path: string, expiresIn: number): PromiseLike<{ data: { signedUrl: string } | null; error: { message: string } | null }>;
 }
 
+/** Storage 回的錯誤（`StorageApiError` 符合）；只讀判斷「物件已存在」用到的欄位。 */
+export type StorageErrorLike = {
+  readonly message: string;
+  readonly status?: number | string | undefined;
+  readonly statusCode?: number | string | undefined;
+  readonly error?: string | undefined;
+  readonly originalError?: unknown;
+};
+
+/** `supabase.storage.from('audio')` 的最小形狀；測試注入假的。 */
+export interface AudioUploadTarget {
+  upload(
+    path: string,
+    body: ArrayBuffer,
+    options: { readonly contentType: string; readonly upsert: boolean },
+  ): PromiseLike<{ data: unknown; error: StorageErrorLike | null }>;
+}
+
+/**
+ * 重複路徑的實際狀態碼**未驗證**（ARCHITECTURE §4.16.0、T-037b 決定 10；QA 在本機 Supabase 量測）。
+ * 以下三種寫法都算「物件已存在」：HTTP 狀態 409、`statusCode` 為 409、`error` 為 `Duplicate`。
+ */
+function isAlreadyExists(e: StorageErrorLike): boolean {
+  const original = e.originalError;
+  const originalStatus = typeof original === 'object' && original !== null && 'status' in original ? original.status : undefined;
+  return [e.status, originalStatus, e.statusCode].some((v) => v === 409 || v === '409') || e.error === 'Duplicate';
+}
+
 export type SupabaseApiConfig = {
   /** Edge Function `api` 的網址（不含結尾 `/`）。 */
   readonly functionsUrl?: string;
   readonly publishableKey?: string;
   readonly ttsBucket?: SignedUrlSource;
+  /** `audio` bucket（晚上錄音上傳用）。 */
+  readonly audioBucket?: AudioUploadTarget;
   /** PostgREST 的網址（不含結尾 `/`），讀表用；`createApi` 一定傳入真正的網址。 */
   readonly restUrl?: string;
 };
@@ -117,9 +151,13 @@ function fromErrorBody(body: ApiErrorBody['error']): AppError {
       // op 不跨網路，不得依 op 分支（ARCHITECTURE §5.0.4）；這裡固定還原成 'download'。
       return { kind: 'storage_failed', op: 'download', message: body.message };
     case 'not_found':
-    case 'conflict':
-      // 目前只有 /reviews 會回這兩種（對象是卡片）。
+      // 目前只有 /reviews 會回這種（對象是卡片）。
       return { kind: body.kind, entity: 'card', message: body.message };
+    case 'conflict':
+      // `POST /evening/answers` 的 409 帶 answerId（對象是晚上作答）；其餘（/reviews）對象是卡片。
+      return body.answerId === undefined
+        ? { kind: 'conflict', entity: 'card', message: body.message }
+        : { kind: 'conflict', entity: 'answer', message: body.message, answerId: body.answerId };
     case 'news_unavailable':
       return internal(`unexpected error kind ${body.kind}`);
     default: {
@@ -257,6 +295,30 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       const json = await postApi('/checkins', e);
       return json.ok ? ok(null) : json;
     },
+    async uploadEveningAudio(uploadId: string, audio: ArrayBuffer) {
+      const bucket = config.audioBucket;
+      if (bucket === undefined) return err(internal('audio bucket is not configured'));
+      const session = await tryCatchAsync(() => auth.getSession(), () => internal('getSession failed'));
+      if (!session.ok) return session;
+      const user = session.value.data.session?.user;
+      if (session.value.error !== null || user === undefined) return err(unauthenticated());
+      const uploaded = await tryCatchAsync(
+        async () => await bucket.upload(`${user.id}/evening/${uploadId}.webm`, audio, { contentType: 'audio/webm', upsert: false }),
+        () => ({ kind: 'storage_failed' as const, op: 'upload' as const, message: 'upload failed' }),
+      );
+      if (!uploaded.ok) return uploaded;
+      const { error } = uploaded.value;
+      if (error === null || isAlreadyExists(error)) return ok(null);
+      return err({ kind: 'storage_failed', op: 'upload', message: 'upload failed' });
+    },
+    async submitEveningAnswer(req: EveningAnswerRequest) {
+      const body = EveningAnswerRequestSchema.safeParse(req);
+      if (!body.success) return err(internal('evening answer request has an unexpected shape'));
+      const json = await postApi('/evening/answers', body.data);
+      if (!json.ok) return json;
+      const parsed = EveningAnswerResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<EveningAnswerResponse>(parsed.data) : err(internal('evening answer response has an unexpected shape'));
+    },
     async tts(text) {
       const json = await postTts(text);
       if (!json.ok) return json;
@@ -318,6 +380,7 @@ export function createApi(): ApiRuntime {
     restUrl: `${url}/rest/v1`,
     publishableKey: key,
     ttsBucket: supabase.storage.from('tts'),
+    audioBucket: supabase.storage.from('audio'),
   });
   return { client, preview: null };
 }

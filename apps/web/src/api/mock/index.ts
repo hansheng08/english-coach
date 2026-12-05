@@ -1,4 +1,5 @@
 import {
+  AnswerIdSchema,
   DEFAULT_TTS_VOICE,
   err,
   NtdSchema,
@@ -21,6 +22,8 @@ export const MOCK_MARKER = '__EC_MOCK__';
 /** public/mock/tts.wav（約 0.1 秒的靜音）。 */
 export const MOCK_TTS_URL = '/mock/tts.wav';
 const MOCK_TTS_DURATION_MS = 100;
+export const MOCK_EVENING_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e01');
+export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';
 export const MOCK_SCENARIOS = ['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline'] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -207,6 +210,9 @@ export function createMockApi(search: string): ApiRuntime {
         }),
       ),
     ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
+    uploadEveningAudio: () => Promise.resolve(ok(null)),
+    submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
   };
   return { client, preview: { marker: MOCK_MARKER, unknownScenario: unknown } };
 }

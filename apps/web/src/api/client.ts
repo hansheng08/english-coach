@@ -4,6 +4,8 @@ import type {
   CardId,
   CheckinEvent,
   DailyPlan,
+  EveningAnswerRequest,
+  EveningAnswerResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -59,6 +61,10 @@ export interface ApiClient {
   review?: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
   /** POST /checkins（冪等）。 */
   checkin?: (e: CheckinEvent) => Promise<Result<null, AppError>>;
+  /** 把晚上錄音上傳到 `audio` bucket 的 `<user_id>/evening/<uploadId>.webm`（§4.16.0）；物件已存在算成功。 */
+  uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
+  /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
+  submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
 }
 
 /** 預覽（mock 模式）才有：畫面據此顯示「預覽：假資料」，不需要知道資料模式。 */
