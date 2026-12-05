@@ -10,8 +10,13 @@ import {
   EveningAnswerResponseSchema,
   NoonTodaySchema,
   ok,
+  ResumeDeleteResponseSchema,
+  ResumeUploadResponseSchema,
+  ResumeUploadSchema,
+  ResumeViewSchema,
   SettingsResponseSchema,
   SrsSettingsSchema,
+  StoragePathSchema,
   tryCatchAsync,
   TtsResponseSchema,
   UserIdSchema,
@@ -30,6 +35,9 @@ import type {
   NoonToday,
   PlanDate,
   Result,
+  ResumeUpload,
+  ResumeUploadResponse,
+  ResumeView,
   ReviewRequest,
   SettingsResponse,
   SrsSettings,
@@ -91,6 +99,16 @@ function isAlreadyExists(e: StorageErrorLike): boolean {
   return [e.status, originalStatus, e.statusCode].some((v) => v === 409 || v === '409') || e.error === 'Duplicate';
 }
 
+/** `supabase.storage.from('resume')` 的最小形狀（履歷原檔上傳與刪除）；測試注入假的。 */
+export interface ResumeBucketTarget {
+  upload(
+    path: string,
+    body: Blob,
+    options: { readonly contentType: string; readonly upsert: boolean },
+  ): PromiseLike<{ data: unknown; error: StorageErrorLike | null }>;
+  remove(paths: string[]): PromiseLike<{ data: unknown; error: { readonly message: string } | null }>;
+}
+
 export type SupabaseApiConfig = {
   /** Edge Function `api` 的網址（不含結尾 `/`）。 */
   readonly functionsUrl?: string;
@@ -98,6 +116,8 @@ export type SupabaseApiConfig = {
   readonly ttsBucket?: SignedUrlSource;
   /** `audio` bucket（晚上錄音上傳用）。 */
   readonly audioBucket?: AudioUploadTarget;
+  /** `resume` bucket（履歷原檔上傳；§4.12.1）。 */
+  readonly resumeBucket?: ResumeBucketTarget;
   /** PostgREST 的網址（不含結尾 `/`），讀表用；`createApi` 一定傳入真正的網址。 */
   readonly restUrl?: string;
 };
@@ -186,7 +206,7 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
   async function send(
     url: string,
-    init: { readonly method: 'GET' | 'POST' | 'PATCH'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
+    init: { readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
     label: string,
   ): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
@@ -359,6 +379,62 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       const publishedAt = rows.value[0]?.['published_at'];
       return typeof publishedAt === 'string' ? ok(publishedAt) : err(internal('news_article row has no published_at'));
     },
+    async getResume() {
+      const rows = await getRows('/resume?select=file_name,pii_removed,uploaded_at&limit=1');
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined) return ok<ResumeView | null>(null);
+      const qs = await getRows('/question?select=id,category,text,cited_experience&source=eq.resume&retired=eq.false&order=created_at.asc');
+      if (!qs.ok) return qs;
+      const parsed = ResumeViewSchema.safeParse({
+        fileName: row['file_name'],
+        piiRemoved: row['pii_removed'],
+        uploadedAt: row['uploaded_at'],
+        questions: qs.value.map((q) => ({ id: q['id'], category: q['category'], text: q['text'], citedExperience: q['cited_experience'] })),
+      });
+      return parsed.success ? ok<ResumeView | null>(parsed.data) : err(internal('resume row has an unexpected shape'));
+    },
+    async uploadResumeFile(file: Blob, ext: 'pdf' | 'docx') {
+      const bucket = config.resumeBucket;
+      if (bucket === undefined) return err(internal('resume bucket is not configured'));
+      const session = await tryCatchAsync(() => auth.getSession(), () => internal('getSession failed'));
+      if (!session.ok) return session;
+      const user = session.value.data.session?.user;
+      if (session.value.error !== null || user === undefined) return err(unauthenticated());
+      const path = StoragePathSchema.safeParse(`${user.id}/resume/${crypto.randomUUID()}.${ext}`);
+      if (!path.success) return err(internal('resume path is invalid'));
+      const contentType = ext === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      const uploaded = await tryCatchAsync(
+        async () => await bucket.upload(path.data, file, { contentType, upsert: false }),
+        (): AppError => ({ kind: 'storage_failed', op: 'upload', message: 'upload failed' }),
+      );
+      if (!uploaded.ok) return uploaded;
+      return uploaded.value.error === null ? ok<StoragePath>(path.data) : err({ kind: 'storage_failed', op: 'upload', message: 'upload failed' });
+    },
+    async removeResumeFile(path: StoragePath) {
+      const bucket = config.resumeBucket;
+      if (bucket === undefined) return err(internal('resume bucket is not configured'));
+      const removed = await tryCatchAsync(
+        async () => await bucket.remove([path]),
+        (): AppError => ({ kind: 'storage_failed', op: 'delete', message: 'delete failed' }),
+      );
+      if (!removed.ok) return removed;
+      return removed.value.error === null ? ok(null) : err({ kind: 'storage_failed', op: 'delete', message: 'delete failed' });
+    },
+    async createResume(req: ResumeUpload) {
+      const body = ResumeUploadSchema.safeParse(req);
+      if (!body.success) return err(internal('resume request has an unexpected shape'));
+      const json = await postApi('/resume', body.data);
+      if (!json.ok) return json;
+      const parsed = ResumeUploadResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<ResumeUploadResponse>(parsed.data) : err(internal('resume response has an unexpected shape'));
+    },
+    async deleteResume() {
+      const json = await send(`${functionsUrl}/resume`, { method: 'DELETE' }, '/resume');
+      if (!json.ok) return json;
+      const parsed = ResumeDeleteResponseSchema.safeParse(json.value);
+      return parsed.success ? ok(null) : err(internal('resume delete response has an unexpected shape'));
+    },
     async tts(text) {
       const json = await postTts(text);
       if (!json.ok) return json;
@@ -421,6 +497,7 @@ export function createApi(): ApiRuntime {
     publishableKey: key,
     ttsBucket: supabase.storage.from('tts'),
     audioBucket: supabase.storage.from('audio'),
+    resumeBucket: supabase.storage.from('resume'),
   });
   return { client, preview: null };
 }

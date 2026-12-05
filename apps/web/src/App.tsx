@@ -6,6 +6,7 @@ import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
 import { MorningPage } from './features/morning/MorningPage';
 import { NoonPage } from './features/noon/NoonPage';
+import { ResumePage } from './features/resume/ResumePage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { useOnlineStatus, useUpdateApply } from './pwa/hooks';
 import { OfflineBar } from './pwa/OfflineBar';
@@ -115,6 +116,14 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <NoonPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/resume"
+          element={
+            <RequireSession>
+              <ResumePage />
             </RequireSession>
           }
         />

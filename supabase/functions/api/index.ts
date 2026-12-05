@@ -4,6 +4,7 @@ import { keyPresence, loadAllowedOrigins, loadSupabaseEnv, loadSupabaseSecretEnv
 import { createGetClaimsVerifier } from '../_shared/db/auth.ts';
 import { createEveningStore } from '../_shared/db/evening-store.ts';
 import { createPlanStore } from '../_shared/db/plan-store.ts';
+import { createResumeStore } from '../_shared/db/resume-store.ts';
 import { createReviewDb } from '../_shared/db/reviews.ts';
 import { createSettingsStore } from '../_shared/db/settings-store.ts';
 import { createTtsStore } from '../_shared/db/tts-store.ts';
@@ -27,6 +28,7 @@ const router = createRouter({
     ttsStore: (ctx) => createTtsStore(ctx, env),
     settingsStore: (ctx) => createSettingsStore(ctx, env, secretEnv),
     eveningStore: (ctx) => createEveningStore(ctx, env),
+    resumeStore: (ctx) => createResumeStore(ctx, env),
     log: (line) => {
       console.log(line);
     },
