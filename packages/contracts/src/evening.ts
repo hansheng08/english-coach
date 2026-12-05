@@ -1,6 +1,21 @@
 // 晚上作答的診斷形狀（ARCHITECTURE §4.16.1）。存 evening_answer.diagnosis／upgrade_chunks；只檢查形狀，內容檢查在 _shared/ai/diagnose.ts。
 import { z } from 'zod';
 import { ChunkTextSchema } from './card.ts';
+import { AnswerIdSchema, QuestionIdSchema } from './ids.ts';
+
+/** `audio` bucket 的 `file_size_limit`，也是 `POST /evening/answers` 讀回物件後的大小上限（§4.16.0、§5.7.2）。 */
+export const EVENING_AUDIO_MAX_BYTES = 5_242_880;
+
+/** `POST /evening/answers` 的請求（§4.16.0）：錄音已先上傳，`uploadId` 只當檔名；多的欄位去掉。 */
+export const EveningAnswerRequestSchema = z.object({
+  uploadId: z.uuid(),
+  questionId: QuestionIdSchema,
+  kind: z.enum(['first', 'no_script']),
+});
+export type EveningAnswerRequest = z.infer<typeof EveningAnswerRequestSchema>;
+
+export const EveningAnswerResponseSchema = z.object({ answerId: AnswerIdSchema, transcript: z.string() });
+export type EveningAnswerResponse = z.infer<typeof EveningAnswerResponseSchema>;
 
 /** 標記的位置用「逐字稿的字序號」：[start, end)。 */
 export const WordSpanSchema = z.object({ start: z.number().int().min(0), end: z.number().int().min(1) }).refine((s) => s.end > s.start);

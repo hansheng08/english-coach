@@ -1,6 +1,7 @@
 import { httpStatusOf, toApiErrorBody, type AppError, type HealthResponse, type Result } from '@english-coach/contracts';
 import { formatAdr010EnvLine, type KeyPresence } from '../_shared/config/env.ts';
 import { requireUser, type AuthContext, type RequireUserDeps } from '../_shared/db/auth.ts';
+import type { EveningStore } from '../_shared/db/evening-store.ts';
 import type { PlanStore } from '../_shared/db/plan-store.ts';
 import type { ReviewDb } from '../_shared/db/reviews.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
@@ -9,6 +10,7 @@ import type { UserDb } from '../_shared/db/user-db.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
 import type { Registry } from '../_shared/providers/registry.ts';
 import { postCheckins } from './checkins.ts';
+import { postEveningAnswer } from './evening/answers.ts';
 import { postNoonToday } from './noon.ts';
 import { postPlanToday } from './plan.ts';
 import { postReviews } from './reviews.ts';
@@ -27,6 +29,8 @@ export type RouteDeps = {
   readonly ttsStore: (ctx: AuthContext) => TtsStore;
   /** GET／POST /settings 與本月付費用量（使用者 client；付費同意經 secret 金鑰；ARCHITECTURE §4.15）。 */
   readonly settingsStore: (ctx: AuthContext) => SettingsStore;
+  /** POST /evening/answers 用的資料入口（使用者 client，受 RLS 限制；ARCHITECTURE §4.16.0）。 */
+  readonly eveningStore: (ctx: AuthContext) => EveningStore;
   /** 單行 log（不含使用者文字、路徑；§4.19）。 */
   readonly log: (line: string) => void;
 };
@@ -38,6 +42,7 @@ export type RouteKey =
   | 'POST /plan/today'
   | 'POST /noon/today'
   | 'POST /tts'
+  | 'POST /evening/answers'
   | 'GET /settings'
   | 'POST /settings';
 
@@ -64,6 +69,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /plan/today': postPlanToday,
   'POST /noon/today': postNoonToday,
   'POST /tts': postTts,
+  'POST /evening/answers': postEveningAnswer,
   'GET /settings': getSettings,
   'POST /settings': postSettings,
 };
