@@ -23,6 +23,12 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --f
 10. 指令被權限擋下時，不得拆成幾條重送或換寫法繞過；停止該做法，記進報告的「權限被拒」一節（憲章 v6 §13 第 12 條）。workflow 會偵測拆開重送並判定這次執行失敗。
 11. 推送前自查（O-041）：`git add` 之前先跑 `pnpm check:ac`（有留下第 4 步的 JSON 就加 `--results <該檔>`；不帶時它自己跑一次完整測試），它用和 CI 相同的輸入執行 ac-coverage，最後一行是 `ac-precheck: OK` 或 `ac-precheck: FAILED`。JSON 必須比工作樹裡每個已修改或未追蹤的檔都新，所以在寫報告之前跑，之後只改報告。紅燈時在同一個 run 補測試：測試名稱要同時帶 `(AC-…)` 與 `(TC-…)`（TC 列對應的 AC 也要出現），而且真的檢查該條件。最多兩輪（補測試、重跑算一輪）。不得改任務單、不得刪除或放寬測試、不得改 ac-coverage。AC 是「既有測試名稱不變」「某檔只補欄位」這類時，寫一個真的主張該事實的測試（讀檔、呼叫既有行為），不要寫空測試。兩輪後仍紅燈，或工具本身報輸入錯誤時，把原因寫進報告的「未完成事項」與「需要人類決定的問題」，照常 commit 與 push，不繞過、不拆開重送。
 
+## 結束前
+
+- 不使用 `Agent` 的 `run_in_background`，不用背景 Bash。子代理只用前景，必須等它回傳結果；不得在子代理未完成時結束對話，也不得以「稍後再做」收尾。
+- 結束對話前，要保留的檔案都必須已 commit 並 push（沿用第 6 步三次獨立 Bash）。做不完時，把已完成的部分照常 commit 並 push，其餘寫進報告「未完成事項」。
+- 某個做法被權限擋下時，其他已完成的檔案仍要 commit 並 push。只有 commit 或 push 本身被擋時，最後回覆列出已寫入但未提交的檔案路徑，並記進報告「權限被拒」一節。
+
 ## 有畫面的任務
 
 任務單涉及畫面（`apps/web` 的 UI）時，先讀 `.claude/skills/frontend-design/SKILL.md`，再讀 `.claude/skills/frontend-design/PROJECT.md`。與 `docs/design/DESIGN.md` 衝突時以 DESIGN.md 為準。
