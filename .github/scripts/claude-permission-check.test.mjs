@@ -866,3 +866,53 @@ expectO32Fail('O36-M4 mutation: dispatch script runs from the work tree', (f) =>
   );
 }, /Validate dispatch must run from the trusted copy \(O-036\)/);
 
+
+// ---------------------------------------------------------------------------
+// O-043: background subagents disabled; salvage step + artifact only after a
+// Claude / Verify failure. AC-O43-7 (real file + CLI) and AC-O43-8 (mutants).
+const SALV = 'Salvage unpushed work';
+const SALV_UP = 'Upload salvage artifact';
+const SALV_IF = "        if: ${{ always() && (steps.claude.outcome == 'failure' || steps.verify_push.outcome == 'failure') }}\n";
+const BG_ENV = '        env:\n          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"\n';
+const BG_DENY = ' --disallowedTools "Agent(run_in_background:true)"';
+
+test('(AC-O43-7) (TC-13) real claude-run-task.yml: salvageStepProblems is empty and the CLI reports O-043', async () => {
+  const m = await import('./claude-permission-check.mjs');
+  const yml = readFileSync(join(REPO, WF), 'utf8');
+  assert.deepEqual(m.salvageStepProblems(yml), []);
+  assert.ok(m.parseWorkflowAllowedTools(yml).includes('Agent'));
+  assert.equal(m.parseWorkflowMaxTurns(yml), 200);
+  const r = run(REPO);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /O-043: no background subagents/);
+});
+
+test('(AC-O43-7) (TC-13) unit: empty or step-less workflow text is a problem (fail-closed)', async () => {
+  const m = await import('./claude-permission-check.mjs');
+  assert.match(m.salvageStepProblems('').join(), /workflow text is empty \(O-043\)/);
+  assert.match(m.salvageStepProblems(null).join(), /workflow text is empty \(O-043\)/);
+  assert.match(m.salvageStepProblems('name: x\n').join(), /steps not found \(O-043\)/);
+});
+
+expectO32Fail('O43-M1 mutation (AC-O43-8) (TC-14): background-task env removed', (f) => mut(f, WF, BG_ENV, ''), /does not set env CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" \(O-043\)/);
+expectO32Fail('O43-M2 mutation (AC-O43-8) (TC-14): background-task env set to 0', (f) => mut(f, WF, 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "0"'), /CLAUDE_CODE_DISABLE_BACKGROUND_TASKS/);
+expectO32Fail('O43-M3 mutation (AC-O43-8) (TC-14): --disallowedTools rule removed', (f) => mut(f, WF, BG_DENY, ''), /claude_args does not include --disallowedTools "Agent\(run_in_background:true\)" \(O-043\)/);
+expectO32Fail('O43-M4 mutation (AC-O43-1) (TC-1): foreground Agent dropped from --allowedTools', (f) => mut(f, WF, ', Agent, TodoWrite"', ', TodoWrite"'), /foreground Agent is no longer in --allowedTools \(O-043\)/);
+expectO32Fail('O43-M5 mutation (AC-O43-8) (TC-14): salvage runs unconditionally', (f) => editStep(f, SALV, SALV_IF, '        if: always()\n'), /"Salvage unpushed work" must be exactly if:/);
+expectO32Fail('O43-M6 mutation (AC-O43-8) (TC-14): salvage moved after the post-check', (f) => {
+  const s = stepText(f[WF], `      - name: ${SALV}\n`);
+  const u = stepText(f[WF], `      - name: ${SALV_UP}\n`);
+  const det = stepText(f[WF], '      - name: Detect denied-command resplit and post run-task summary\n');
+  f[WF] = f[WF].replace(s, '').replace(u, '').replace(det, s + u + det);
+}, /"Salvage unpushed work" must come after Verify and before the post-check \(O-043\)/);
+expectO32Fail('O43-M7 mutation (AC-O43-2) (TC-2): salvage script from the work tree', (f) => editStep(f, SALV, 'bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-salvage.sh"', 'bash .github/scripts/run-task-salvage.sh'), /must run "\$\{RUNNER_TEMP\}\/trusted\/\.github\/scripts\/run-task-salvage\.sh" \(O-043\)/);
+expectO32Fail('O43-M8 mutation (AC-O43-2) (TC-2): salvage gets continue-on-error', (f) => editStep(f, SALV, '        id: salvage\n', '        id: salvage\n        continue-on-error: true\n'), /"Salvage unpushed work" must not be continue-on-error \(O-043\)/);
+expectO32Fail('O43-M9 mutation (AC-O43-2) (TC-2): salvage gets a token', (f) => editStep(f, SALV, '          SALVAGE_DIR: ${{ runner.temp }}/salvage\n', '          SALVAGE_DIR: ${{ runner.temp }}/salvage\n          GH_TOKEN: ${{ github.token }}\n'), /"Salvage unpushed work" must not use a token or secret \(O-043\)/);
+expectO32Fail('O43-M10 mutation (AC-O43-2) (TC-2): salvage pushes', (f) => editStep(f, SALV, 'run-task-salvage.sh"\n', 'run-task-salvage.sh" && git push origin HEAD\n'), /must not git push or git fetch \(O-043\)/);
+expectO32Fail('O43-M11 mutation (AC-O43-8) (TC-14): upload if-no-files-found ignore', (f) => editStep(f, SALV_UP, 'if-no-files-found: error', 'if-no-files-found: ignore'), /"Upload salvage artifact" must set if-no-files-found: error \(O-043\)/);
+expectO32Fail('O43-M12 mutation (AC-O43-5) (TC-10): upload runs without saved=true', (f) => editStep(f, SALV_UP, "        if: ${{ always() && steps.salvage.outputs.saved == 'true' }}\n", '        if: always()\n'), /"Upload salvage artifact" must be exactly if:/);
+expectO32Fail('O43-M13 mutation (AC-O43-5) (TC-10): retention 30 days', (f) => editStep(f, SALV_UP, 'retention-days: 7', 'retention-days: 30'), /must set retention-days: 7 \(O-043\)/);
+expectO32Fail('O43-M14 mutation (AC-O43-5) (TC-10): artifact renamed', (f) => editStep(f, SALV_UP, 'name: run-task-salvage-${{ github.event.client_payload.task }}-${{ github.run_id }}', 'name: salvage-${{ github.run_id }}'), /must set name: run-task-salvage-/);
+expectO32Fail('O43-M15 mutation (AC-O43-5) (TC-10): upload on a floating tag', (f) => editStep(f, SALV_UP, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9', 'actions/upload-artifact@v7'), /same SHA-pinned actions\/upload-artifact/);
+expectO32Fail('O43-M16 mutation (AC-O43-7) (TC-13): salvage step removed', (f) => { f[WF] = f[WF].replace(stepText(f[WF], `      - name: ${SALV}\n`), ''); }, /"Salvage unpushed work" step not found \(O-043\)/);
+expectO32Fail('O43-M17 mutation (AC-O43-7) (TC-13): salvage PRE_HEAD from the wrong place', (f) => editStep(f, SALV, '          PRE_HEAD: ${{ steps.pre_head.outputs.pre_head }}\n', '          PRE_HEAD: ${{ github.sha }}\n'), /does not set PRE_HEAD from steps\.pre_head\.outputs\.pre_head \(O-043\)/);
