@@ -1,0 +1,450 @@
+{
+  "task": "T-037a",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "`${ctx.userId}/evening/${request.uploadId}.webm`",
+      "after": "`${ctx.userId}/${request.uploadId}.webm`",
+      "expectFail": [
+        "(QA-T37-2)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "if (existing.value.status === 'failed') {",
+      "after": "if (existing.value.status === 'diagnosed') {",
+      "expectFail": [
+        "(QA-T37-3)",
+        "(QA-T37-4)",
+        "(TC-15)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "message: 'answer already failed; retry it', answerId: existing.value.id });",
+      "after": "message: 'answer already failed; retry it' });",
+      "expectFail": [
+        "(QA-T37-4)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "if (!readable.value) {",
+      "after": "if (!readable.value && false) {",
+      "expectFail": [
+        "(QA-T37-5)",
+        "(TC-17)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "failWith('upload', downloaded.error)",
+      "after": "failWith('stt', downloaded.error)",
+      "expectFail": [
+        "(QA-T37-6)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "bytes.length > EVENING_AUDIO_MAX_BYTES",
+      "after": "bytes.length >= EVENING_AUDIO_MAX_BYTES",
+      "expectFail": [
+        "(QA-T37-8)",
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "if (bytes.length === 0 || ",
+      "after": "if (",
+      "expectFail": [
+        "(QA-T37-8)",
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "deps.providers.resolve('stt', pick.value, used.value)",
+      "after": "deps.providers.resolve('stt', pick.value, 0)",
+      "expectFail": [
+        "(QA-T37-9)",
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "prompt: EVENING_STT_PROMPT, ",
+      "after": "",
+      "expectFail": [
+        "(QA-T37-9)",
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "wordTimestamps: true,",
+      "after": "wordTimestamps: false,",
+      "expectFail": [
+        "(QA-T37-9)",
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "{ format: 'webm-opus', bytes }",
+      "after": "{ format: 'wav-pcm16-16k-mono', bytes }",
+      "expectFail": [
+        "(QA-T37-9)",
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "const latencyMs = deps.now().getTime() - startedAt;",
+      "after": "const latencyMs = 250;",
+      "expectFail": [
+        "(QA-T37-11)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "model: transcript.ok ? transcript.value.model : null,",
+      "after": "model: transcript.ok ? transcript.value.model : 'whisper-large-v3-turbo',",
+      "expectFail": [
+        "(QA-T37-11)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "const recorded = await store.recordCall(record);",
+      "after": "const recorded = transcript.ok ? await store.recordCall(record) : { ok: true as const, value: null };",
+      "expectFail": [
+        "(QA-T37-11)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "return await failWith('stt', { kind: 'internal', message: 'transcript has no word timings' });",
+      "after": "return failure({ kind: 'internal', message: 'transcript has no word timings' });",
+      "expectFail": [
+        "(QA-T37-11)",
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "attempt: 1 },",
+      "after": "attempt: 0 },",
+      "expectFail": [
+        "(QA-T37-6)",
+        "(QA-T37-12)",
+        "(QA-T37-13)",
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "error: toApiErrorBody(e).error,",
+      "after": "error: { kind: e.kind, message: e.message, retryable: false },",
+      "expectFail": [
+        "(QA-T37-6)",
+        "(QA-T37-12)",
+        "(QA-T37-13)",
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "    return failure(e);\n  };",
+      "after": "    return failure({ kind: 'internal', message: 'failed' });\n  };",
+      "expectFail": [
+        "(QA-T37-6)",
+        "(QA-T37-12)",
+        "(QA-T37-13)",
+        "(TC-6)",
+        "(TC-8)",
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "    kind: request.kind,\n    audioPath,\n    transcript: t.text,",
+      "after": "    kind: 'first',\n    audioPath,\n    transcript: t.text,",
+      "expectFail": [
+        "(QA-T37-10)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "speechDurationMs: speechDurationMs(t.words),",
+      "after": "speechDurationMs: t.durationMs,",
+      "expectFail": [
+        "(QA-T37-10)",
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "sttProvider: provider.value.id,",
+      "after": "sttProvider: 'groq',",
+      "expectFail": [
+        "(QA-T37-9)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "return answered(inserted.value, t.text);",
+      "after": "return answered(request.questionId, t.text);",
+      "expectFail": [
+        "(QA-T37-10)",
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/functions/api/evening/answers.ts",
+      "before": "deps.log(`evening recordCall kind=${recorded.error.kind}`);",
+      "after": "deps.log(`evening recordCall kind=${recorded.error.message}`);",
+      "expectFail": [
+        "(QA-T37-14)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "          .eq('audio_path', path)\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T37-16)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": ".order('created_at', { ascending: true })",
+      "after": ".order('created_at', { ascending: false })",
+      "expectFail": [
+        "(QA-T37-16)",
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "          .eq('user_id', userId)\n          .eq('audio_path', path)",
+      "after": "          .eq('audio_path', path)",
+      "expectFail": [
+        "(QA-T37-16)",
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "`user_id.is.null,user_id.eq.${userId}`",
+      "after": "`user_id.eq.${userId}`",
+      "expectFail": [
+        "(QA-T37-18)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": ".eq('id', id).or(",
+      "after": ".or(",
+      "expectFail": [
+        "(QA-T37-18)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "              stt_provider: row.sttProvider,\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T37-19)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "      const base = {\n        user_id: userId,",
+      "after": "      const base = {\n        id: row.audioPath,\n        user_id: userId,",
+      "expectFail": [
+        "(QA-T37-19)",
+        "(QA-T37-20)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "await client.audio.download(path)",
+      "after": "await client.audio.download(`audio/${path}`)",
+      "expectFail": [
+        "(QA-T37-21)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/_shared/db/evening-store.ts",
+      "before": "return row.transcript === null",
+      "after": "return false",
+      "expectFail": [
+        "(QA-T37-17)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "packages/contracts/src/errors.ts",
+      "before": "return { error: e.answerId === undefined ? base : { ...base, answerId: e.answerId } };",
+      "after": "return { error: base };",
+      "expectFail": [
+        "(QA-T37-4)",
+        "(QA-T37-25)",
+        "(TC-16)",
+        "(TC-20)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "packages/contracts/src/errors.ts",
+      "before": "answerId: AnswerIdSchema.optional(),",
+      "after": "answerId: z.string().optional(),",
+      "expectFail": [
+        "(TC-20)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "packages/contracts/src/evening.ts",
+      "before": "export const EVENING_AUDIO_MAX_BYTES = 5_242_880;",
+      "after": "export const EVENING_AUDIO_MAX_BYTES = 5_000_000;",
+      "expectFail": [
+        "(QA-T37-24)",
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "packages/contracts/src/evening.ts",
+      "before": "kind: z.enum(['first', 'no_script']),",
+      "after": "kind: z.string(),",
+      "expectFail": [
+        "(QA-T37-1)",
+        "(QA-T37-23)",
+        "(TC-14)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "packages/contracts/src/evening.ts",
+      "before": "  questionId: QuestionIdSchema,\n",
+      "after": "  questionId: z.string(),\n",
+      "expectFail": [
+        "(QA-T37-1)",
+        "(QA-T37-23)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "packages/domain/src/speech-metrics.ts",
+      "before": "return Math.max(0, last.endMs - first.startMs);",
+      "after": "return last.endMs - first.startMs;",
+      "expectFail": [
+        "(QA-T37-28)",
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "packages/domain/src/speech-metrics.ts",
+      "before": "const last = words[words.length - 1];",
+      "after": "const last = words.reduce<WordTiming | undefined>((a, b) => (a === undefined || b.endMs > a.endMs ? b : a), undefined);",
+      "expectFail": [
+        "(QA-T37-27)",
+        "(QA-T37-10)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "supabase/functions/api/evening/stt-prompt.ts",
+      "before": "Hmm, I mean,",
+      "after": "I mean,",
+      "expectFail": [
+        "(QA-T37-31)",
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "supabase/functions/api/evening/stt-prompt.ts",
+      "before": "export const EVENING_STT_TIMEOUT_MS = 25_000;",
+      "after": "export const EVENING_STT_TIMEOUT_MS = 30_000;",
+      "expectFail": [
+        "(QA-T37-31)",
+        "(TC-1)",
+        "(QA-T37-9)",
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "supabase/functions/_shared/providers/wiring.ts",
+      "before": "[...gemini, ...speech, ...groq]",
+      "after": "[...gemini, ...speech]",
+      "expectFail": [
+        "(QA-T37-29)",
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "supabase/functions/_shared/providers/wiring.ts",
+      "before": "createGroqProvider({ apiKey: groqKey.value, fetch: deps.fetch })",
+      "after": "createGroqProvider({ apiKey: 'groq', fetch: deps.fetch })",
+      "expectFail": [
+        "(QA-T37-29)",
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "supabase/functions/api/router.ts",
+      "before": "  'POST /evening/answers': postEveningAnswer,\n",
+      "after": "",
+      "expectFail": [
+        "(QA-T37-2)",
+        "(TC-11)"
+      ]
+    }
+  ]
+}
