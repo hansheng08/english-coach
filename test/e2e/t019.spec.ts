@@ -189,7 +189,11 @@ test.describe('update card', () => {
       expect(Math.round(box.x)).toBe(12);
       expect(Math.round(360 - (box.x + box.width))).toBe(12);
       expect(Math.round(640 - (box.y + box.height))).toBe(76);
-      const hint = await boxOf(page.getByText('今日任務會顯示在這裡。'));
+      // 首頁現在比一屏長：捲到底，最後一個時段面板（晚上）的標題才會在更新卡上方。
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      const hint = await boxOf(page.getByRole('main').getByText('晚上 21:00 開始'));
       expect(hint.y + hint.height).toBeLessThanOrEqual(box.y);
       const button = await boxOf(card.getByRole('button', { name: '更新' }));
       expect(button.height).toBeGreaterThanOrEqual(47.99);
@@ -201,7 +205,8 @@ test.describe('update card', () => {
       await page.goto('/?pwa=update');
       await expect(updateCard(page)).toBeVisible();
       const padding = await page
-        .getByText('今日任務會顯示在這裡。')
+        .getByRole('main')
+        .getByText('晚上 21:00 開始')
         .evaluate((el) => {
           const area = el.closest('main')?.parentElement?.parentElement;
           return area === null || area === undefined ? '' : getComputedStyle(area).paddingBottom;

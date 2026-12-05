@@ -1,4 +1,4 @@
-import { CardIdSchema, PlanDateSchema, SettingsResponseSchema } from '@english-coach/contracts';
+import { ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { makeTestApiClient } from '../test/fakes';
 import { createSupabaseApiClient } from './index';
@@ -265,5 +265,65 @@ describe('supabase api client: noon methods', () => {
     const missing = noonClient(() => json(200, []));
     const b = await missing.client.getSrsSettings?.();
     expect(b?.ok && b.value).toEqual({ step_days: [3, 7, 14], after_last_days: 14, forgot_days: 1 });
+  });
+});
+
+const ARTICLE_ID = ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001');
+
+const urlOf = (input: RequestInfo | URL | undefined): string =>
+  typeof input === 'string' ? input : input instanceof URL ? input.href : (input?.url ?? '');
+
+function morningClient(respond: (url: string, init: RequestInit | undefined) => Response) {
+  const fetchFake = vi.fn<typeof globalThis.fetch>((input, init) =>
+    Promise.resolve(respond(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, init)),
+  );
+  const auth = fakeAuth({ getSession: vi.fn(() => Promise.resolve({ data: { session: { user: { id: USER_ID, email: 'a@example.com' } } }, error: null })) });
+  const client = createSupabaseApiClient(auth, { fetch: fetchFake, getAccessToken: () => Promise.resolve('fake-token') }, { functionsUrl: FUNCTIONS, restUrl: REST, publishableKey: 'pk-fake' });
+  return { client, fetchFake };
+}
+
+describe('supabase api client: morning methods', () => {
+  it('(AC-T26-11) (TC-19) markArticleRead updates only the row with that id whose read_at is still null', async () => {
+    const { client, fetchFake } = morningClient(() => new Response(null, { status: 204 }));
+    const r = await client.markArticleRead(ARTICLE_ID);
+    expect(r).toEqual({ ok: true, value: null });
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${REST}/news_article?id=eq.${ARTICLE_ID}&read_at=is.null`);
+    expect(init?.method).toBe('PATCH');
+    expect(Object.keys(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<string, unknown>)).toEqual(['read_at']);
+  });
+
+  it('(AC-T26-11) (TC-19) listCheckins asks for the signed-in user and the plan date, and parses each row', async () => {
+    const row = { plan_date: TODAY, slot: 'morning', step: 'slot', status: 'opened', recorded_at: '2026-11-29T00:30:00+00:00' };
+    const { client, fetchFake } = morningClient(() => json(200, [row]));
+    const r = await client.listCheckins(PlanDateSchema.parse(TODAY));
+    expect(r).toEqual({ ok: true, value: [{ planDate: TODAY, slot: 'morning', step: 'slot', status: 'opened', recordedAt: row.recorded_at }] });
+    const url = urlOf(fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain(`plan_date=eq.${TODAY}`);
+  });
+
+  it('(AC-T26-11) (TC-19) a malformed row comes back as an error, not an exception', async () => {
+    const { client } = morningClient(() => json(200, [{ plan_date: TODAY, slot: 'dawn', step: 'slot', status: 'opened', recorded_at: 'x' }]));
+    const r = await client.listCheckins(PlanDateSchema.parse(TODAY));
+    expect(r.ok).toBe(false);
+  });
+
+  it('(AC-T26-11) (TC-19) getArticlePublishedAt reads published_at of that article', async () => {
+    const { client, fetchFake } = morningClient(() => json(200, [{ published_at: '2026-11-24T04:00:00+00:00' }]));
+    const r = await client.getArticlePublishedAt(ARTICLE_ID);
+    expect(r).toEqual({ ok: true, value: '2026-11-24T04:00:00+00:00' });
+    expect(urlOf(fetchFake.mock.calls[0]?.[0])).toBe(`${REST}/news_article?select=published_at&id=eq.${ARTICLE_ID}&limit=1`);
+  });
+
+  it('(AC-T26-14) (TC-23) the three new methods use only the injected fetch and token, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = morningClient((url) => (url.includes('slot_checkin') ? json(200, []) : url.includes('select=published_at') ? json(200, [{ published_at: 'x' }]) : new Response(null, { status: 204 })));
+    await client.listCheckins(PlanDateSchema.parse(TODAY));
+    await client.markArticleRead(ARTICLE_ID);
+    await client.getArticlePublishedAt(ARTICLE_ID);
+    expect(fetchFake).toHaveBeenCalledTimes(3);
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
   });
 });

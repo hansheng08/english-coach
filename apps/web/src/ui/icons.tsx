@@ -71,6 +71,51 @@ export function BeakerIcon() {
   );
 }
 
+/** 步驟狀態圖示（`home.md` §2）：用形狀區分，不只靠顏色。完成＝實心勾、下一步＝圓加箭頭、未做＝空心圓、已跳過＝圓加橫線、等待＝斜紋圓。 */
+export function StepDoneIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" fill="currentColor" />
+      <path d="M8 12.5l3 3 5-6" stroke="var(--color-surface)" />
+    </Svg>
+  );
+}
+
+export function StepNextIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M10 8l4 4-4 4" />
+    </Svg>
+  );
+}
+
+export function StepTodoIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+    </Svg>
+  );
+}
+
+export function StepSkippedIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8" />
+    </Svg>
+  );
+}
+
+export function StepWaitIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M7 16l9-9M5.5 11.5l6-6M12.5 18.5l6-6" />
+    </Svg>
+  );
+}
+
 export function AlertIcon() {
   return (
     <Svg>

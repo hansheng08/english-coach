@@ -1,30 +1,260 @@
-import { Link } from 'react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { ok, SlotStartSchema } from '@english-coach/contracts';
+import type { AppError, CheckinRecord, DailyPlan, PlanDate, PlanFailure, Result, SettingsResponse, Slot } from '@english-coach/contracts';
+import { slotAt, taipeiMinuteOfDay, toTaipeiPlanDate } from '@english-coach/domain';
+import { ApiProvider, useApi } from '../../api';
 import { AccountMenu } from '../../ui/AccountMenu';
+import { useNoonList } from '../../ui/noon-list';
+import type { NoonList, NoonListCardState, NoonListState } from '../../ui/noon-list';
+import { FocusCard } from './FocusCard';
+import type { NoonStats } from './FocusCard';
 import styles from './HomePage.module.css';
+import { GREETINGS } from './labels';
+import { startPlanFlow } from './planFlow';
+import type { PlanFlow, PlanFlowState } from './planFlow';
+import { SlotPanels } from './SlotPanels';
+import type { NoonRowState } from './SlotPanels';
 
-/** 觸控目標 ≥48×48（DESIGN §5、§10）；module CSS 不在本單範圍，所以用 token 的行內樣式。 */
-const NOON_LINK_STYLE = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  minWidth: 'var(--space-tap-min)',
-  minHeight: 'var(--space-tap-min)',
-} as const;
+const DEFAULT_SLOT_START = SlotStartSchema.parse({});
+const TICK_MS = 30_000;
+const WEEKDAYS: Readonly<Record<string, string>> = { Sun: '日', Mon: '一', Tue: '二', Wed: '三', Thu: '四', Fri: '五', Sat: '六' };
 
-/** 本單只有頁面外殼：右上頭像（主題切換入口）。今日任務內容是 T-026。 */
+/** 判定時段才讀現在時間；每 30 秒更新一次，讓跨過時段邊界時畫面跟著換。 */
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNow(new Date());
+    }, TICK_MS);
+    return () => {
+      clearInterval(id);
+    };
+  }, []);
+  return now;
+}
+
+/** 「週X M/D」（台北日期）。 */
+function dateLabel(now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', weekday: 'short', month: 'numeric', day: 'numeric' }).formatToParts(now);
+  const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `週${WEEKDAYS[part('weekday')] ?? ''} ${part('month')}/${part('day')}`;
+}
+
+type Loaded<T> = { readonly kind: 'loading' } | { readonly kind: 'ok'; readonly value: T } | { readonly kind: 'error'; readonly error: AppError };
+
+function useSettings(): { readonly state: Loaded<SettingsResponse>; readonly retry: () => void } {
+  const { client } = useApi();
+  const [state, setState] = useState<Loaded<SettingsResponse>>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setState({ kind: 'loading' });
+    void client.getSettings().then((r) => {
+      if (!cancelled) setState(r.ok ? { kind: 'ok', value: r.value } : { kind: 'error', error: r.error });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, attempt]);
+  const retry = useCallback(() => {
+    setAttempt((n) => n + 1);
+  }, []);
+  return { state, retry };
+}
+
+function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void } {
+  const { client } = useApi();
+  const [state, setState] = useState<PlanFlowState>({ kind: 'checking' });
+  const flowRef = useRef<PlanFlow | null>(null);
+  useEffect(() => {
+    setState({ kind: 'checking' });
+    const flow = startPlanFlow(client, setState);
+    flowRef.current = flow;
+    return () => {
+      flow.cancel();
+      flowRef.current = null;
+    };
+  }, [client]);
+  const retry = useCallback(() => {
+    flowRef.current?.retry();
+  }, []);
+  return { state, retry };
+}
+
+/** 今天的打卡；讀不到就當成沒有（首頁沒有這個錯誤的文案）。 */
+function useCheckins(planDate: PlanDate | null): readonly CheckinRecord[] {
+  const { client } = useApi();
+  const [events, setEvents] = useState<readonly CheckinRecord[]>([]);
+  useEffect(() => {
+    if (planDate === null) return undefined;
+    let cancelled = false;
+    void client.listCheckins(planDate).then((r) => {
+      if (!cancelled) setEvents(r.ok ? r.value : []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, planDate]);
+  return events;
+}
+
+/** 中午名單已凍結時：舊卡／新卡的張數（`collected`＝新卡）與今天已答的張數。 */
+function useNoonStats(list: NoonList | null): NoonStats {
+  const { client } = useApi();
+  const [stats, setStats] = useState<NoonStats>({ collected: null, answered: null });
+  useEffect(() => {
+    setStats({ collected: null, answered: null });
+    if (list === null) return undefined;
+    let cancelled = false;
+    /** 函式呼叫讓 TypeScript 不把 `cancelled` 在 await 之後還當成 false。 */
+    const isCancelled = (): boolean => cancelled;
+    const { listCards, listReviewedCardIds } = client;
+    void (async () => {
+      const cards = listCards === undefined ? null : await listCards(list.cardIds);
+      const reviewed = listReviewedCardIds === undefined ? null : await listReviewedCardIds(list.planDate);
+      if (isCancelled()) return;
+      setStats({
+        collected: cards?.ok === true ? cards.value.filter((c) => c.schedule.state === 'collected').length : null,
+        answered: reviewed?.ok === true ? list.cardIds.filter((id) => reviewed.value.includes(id)).length : null,
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, list]);
+  return stats;
+}
+
+/** 計畫不是 `ready` 時，給 `useNoonList` 的合成回應：它的流程第一步是 `planToday`，這裡直接回「沒備好」，讓它只檢查名單（`noonToday(false)`），不另外輪詢計畫。 */
+function NoonScope({ enabled, planDate, children }: { readonly enabled: boolean; readonly planDate: PlanDate | null; readonly children: (noon: { readonly state: NoonListState; readonly retry: () => void }) => ReactNode }) {
+  const runtime = useApi();
+  const scoped = useMemo(() => {
+    if (planDate === null) return runtime;
+    const plan: Result<DailyPlan, AppError> = ok<DailyPlan>({
+      status: 'failed',
+      planDate,
+      failure: {
+        step: 'news',
+        error: { kind: 'plan_not_ready', message: 'the plan is not ready', retryable: true },
+        timeout_sec: null,
+        failed_at: new Date().toISOString(),
+      },
+    });
+    return { ...runtime, client: { ...runtime.client, planToday: () => Promise.resolve(plan) } };
+  }, [runtime, planDate]);
+  return (
+    <ApiProvider runtime={scoped}>
+      <NoonBridge enabled={enabled && planDate !== null}>{children}</NoonBridge>
+    </ApiProvider>
+  );
+}
+
+function NoonBridge({ enabled, children }: { readonly enabled: boolean; readonly children: (noon: { readonly state: NoonListState; readonly retry: () => void }) => ReactNode }) {
+  const noon = useNoonList(enabled);
+  return <>{children(noon)}</>;
+}
+
+function noonFailure(): PlanFailure {
+  return {
+    step: 'noon',
+    error: { kind: 'plan_not_ready', message: 'the noon list is not ready', retryable: true },
+    timeout_sec: null,
+    failed_at: new Date().toISOString(),
+  };
+}
+
+function View({
+  now,
+  planDate,
+  plan,
+  noon,
+  onRetryPlan,
+}: {
+  readonly now: Date;
+  readonly planDate: PlanDate | null;
+  readonly plan: PlanFlowState;
+  readonly noon: { readonly state: NoonListState; readonly retry: () => void };
+  readonly onRetryPlan: () => void;
+}) {
+  const settings = useSettings();
+  const events = useCheckins(planDate);
+  const start = settings.state.kind === 'ok' ? settings.state.value.slotStart : null;
+  const slot: Slot = slotAt(taipeiMinuteOfDay(now), start ?? DEFAULT_SLOT_START);
+
+  const frozen = useMemo<NoonList | null>(() => {
+    if (plan.kind === 'ready') {
+      const p = plan.plan;
+      return { planDate: p.planDate, cardIds: p.cardIds, noonItems: p.noonItems, seedRemaining: p.seedRemaining, noonFallbackReason: p.noonFallbackReason };
+    }
+    return noon.state.kind === 'frozen' ? noon.state.list : null;
+  }, [plan, noon.state]);
+  const stats = useNoonStats(frozen);
+
+  const noonState = noon.state;
+  const noonCard: NoonListCardState | null =
+    noonState.kind === 'waiting' || noonState.kind === 'retrying' || noonState.kind === 'failed'
+      ? noonState
+      : noonState.kind === 'error'
+        ? { kind: 'failed', failure: noonFailure() }
+        : plan.kind === 'checking'
+          ? null
+          : { kind: 'waiting' };
+  const noonRow: NoonRowState =
+    frozen !== null ? 'ready' : noonState.kind === 'waiting' || noonState.kind === 'retrying' ? 'preparing' : noonState.kind === 'failed' || noonState.kind === 'error' ? 'missing' : 'ready';
+
+  const prep =
+    plan.kind === 'ready'
+      ? null
+      : plan.kind === 'failed' || plan.kind === 'retrying'
+        ? ({ kind: 'failed', failure: plan.failure, retrying: plan.kind === 'retrying' } as const)
+        : ({ kind: 'pending' } as const);
+
+  return (
+    <main className={styles['main']}>
+      <p className={styles['date']}>{dateLabel(now)}</p>
+      <h1 className={styles['title']}>{GREETINGS[slot]}</h1>
+      <FocusCard
+        slot={slot}
+        start={start}
+        events={events}
+        capNtd={settings.state.kind === 'ok' ? settings.state.value.settings.monthly_paid_cap_ntd : null}
+        prep={prep}
+        plan={plan.kind === 'ready' ? plan.plan : null}
+        frozen={frozen}
+        noonCard={noonCard}
+        stats={stats}
+        onRetryPlan={onRetryPlan}
+        onRetryNoon={noon.retry}
+      />
+      <SlotPanels
+        start={start}
+        settingsError={settings.state.kind === 'error' ? settings.state.error : null}
+        onRetrySettings={settings.retry}
+        events={events}
+        noonRow={noonRow}
+        noonCount={frozen === null ? null : frozen.cardIds.length}
+      />
+    </main>
+  );
+}
+
 export function HomePage() {
+  const now = useNow();
+  const plan = usePlan();
+  const planDate = useMemo(() => {
+    const r = toTaipeiPlanDate(now);
+    return r.ok ? r.value : null;
+  }, [now]);
   return (
     <div className={styles['page']}>
       <header className={styles['top']}>
         <span className={styles['brand']}>English Coach</span>
         <AccountMenu />
       </header>
-      <main className={styles['main']}>
-        <h1 className={styles['title']}>今天</h1>
-        <p className={styles['hint']}>今日任務會顯示在這裡。</p>
-        <Link to="/noon" style={NOON_LINK_STYLE}>
-          中午複習
-        </Link>
-      </main>
+      <NoonScope enabled={plan.state.kind !== 'ready' && plan.state.kind !== 'checking'} planDate={planDate}>
+        {(noon) => <View now={now} planDate={planDate} plan={plan.state} noon={noon} onRetryPlan={plan.retry} />}
+      </NoonScope>
     </div>
   );
 }
