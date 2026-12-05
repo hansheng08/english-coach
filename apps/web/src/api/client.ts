@@ -4,6 +4,7 @@ import type {
   CardId,
   CheckinEvent,
   DailyPlan,
+  NoonToday,
   PlanDate,
   Result,
   ReviewRequest,
@@ -43,6 +44,8 @@ export interface ApiClient {
   getSettings(): Promise<Result<SettingsResponse, AppError>>;
   /** POST /settings（§4.15.2）：送 patch，回完整設定；伺服器驗證不合格回 `validation`（`issues` 帶路徑）。 */
   saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
+  /** POST /noon/today（§4.14.6）：本體永遠 `{ retry }`；只有「重試」鈕傳 `true`。`signal` 傳給 fetch。 */
+  noonToday(retry: boolean, signal?: AbortSignal): Promise<Result<NoonToday, AppError>>;
   // T-033 的六個方法（§9.1.7 過渡 1：QA 探針仍寫完整字面值，所以暫時選填；改回必填由 T-020 之後第一張改 `ApiClient` 的單做）。
   /** POST /plan/today（冪等）。 */
   planToday?: () => Promise<Result<DailyPlan, AppError>>;

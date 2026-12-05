@@ -140,6 +140,44 @@ describe('mock api: noon', () => {
     const reviewed = await client.listReviewedCardIds?.(plan.planDate);
     expect(reviewed).toEqual({ ok: true, value: [first] });
   });
+
+  it('(AC-T62-12) (TC-20) simplified, simplified-short carry llm_batch_failed with 25 and 12 cards; the other plans keep null', async () => {
+    const simplified = await readyPlan('?noon=simplified');
+    expect(simplified.plan.cardIds).toHaveLength(25);
+    expect(simplified.plan.noonFallbackReason).toBe('llm_batch_failed');
+    const short = await readyPlan('?noon=simplified-short');
+    expect(short.plan.cardIds).toHaveLength(12);
+    expect(short.plan.noonFallbackReason).toBe('llm_batch_failed');
+    expect((await readyPlan('?noon=short')).plan.cardIds).toHaveLength(18);
+    expect((await readyPlan('')).plan.noonFallbackReason).toBeNull();
+  });
+
+  it('(AC-T62-12) (TC-20) list-failed: plan and list fail until the first retry, which freezes a ready list; no network', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('?noon=list-failed');
+    const plan = await client.planToday?.();
+    expect(plan?.ok && plan.value.status).toBe('failed');
+    const checked = await client.noonToday(false);
+    expect(checked.ok && checked.value.status).toBe('failed');
+    const retried = await client.noonToday(true);
+    expect(retried.ok && retried.value.status).toBe('ready');
+    const again = await client.noonToday(false);
+    expect(again.ok && again.value.status).toBe('ready');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T62-12) (TC-20) list-pending answers pending to every check and retry', async () => {
+    const { client } = createMockApi('?noon=list-pending');
+    for (const retry of [false, true, false]) {
+      const r = await client.noonToday(retry);
+      expect(r.ok && r.value.status).toBe('pending');
+    }
+  });
+
+  it('(AC-T62-12) (TC-20) the fixtures folder gains no file', () => {
+    expect(Object.keys(fixtureModules).sort()).toEqual(['./fixtures/demo-session.ts', './fixtures/noon.ts']);
+  });
 });
 
 describe('merge union (T-020-fix3)', () => {

@@ -58,17 +58,26 @@ export async function withCall<T>(
     });
 
   const call: Call = {
-    send: (url, headers, body) =>
-      wait(
+    send: async (url, headers, body) => {
+      const sent = await wait(
         Promise.resolve().then(() =>
           t.fetch(url, {
             method: 'POST',
             headers: { ...headers },
             body: typeof body === 'string' ? body : body.slice(), // slice：BodyInit 只收 ArrayBuffer 底層的位元組
+            redirect: 'manual', // 金鑰在自訂標頭，跟著轉址會原樣送到別的網址（§5.6.4：3xx → unavailable）
             signal: controller.signal,
           }),
         ),
-      ),
+      );
+      if (!sent.ok) return sent;
+      const res = sent.value;
+      if (res.status === 0 || res.type === 'opaqueredirect') return err(fail('unavailable', 'redirect not followed'));
+      if (res.status >= 300 && res.status < 400) {
+        return err(fail('unavailable', `redirect not followed: HTTP ${String(res.status)}`));
+      }
+      return sent;
+    },
     wait,
     fail,
     failure: async (res) => {

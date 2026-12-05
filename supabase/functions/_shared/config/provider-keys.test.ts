@@ -59,6 +59,16 @@ describe('loadAzureSpeechConfig（ARCHITECTURE §5.5）', () => {
   });
 });
 
+describe('金鑰回傳 trim 後的值（T-017b）', () => {
+  it('(AC-T17-14) (TC-24) Gemini 與 Azure 的金鑰前後空白或換行會被去掉，region 處理不變', () => {
+    expect(expectOk(loadGeminiKey(() => '  k-1\n'))).toBe('k-1');
+    expect(expectOk(azure({ AZURE_SPEECH_KEY: '\tk-2 ', AZURE_SPEECH_REGION: 'japaneast' }))).toEqual({
+      key: 'k-2',
+      region: 'japaneast',
+    });
+  });
+});
+
 describe('loadGroqKey（ARCHITECTURE §5.5）', () => {
   it('(AC-T16-1) (TC-1) undefined、空字串、只有空白 → not_configured，只讀 GROQ_API_KEY', () => {
     for (const value of [undefined, '', '   ']) {
