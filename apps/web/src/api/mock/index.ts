@@ -1,4 +1,6 @@
 import {
+  AnswerIdSchema,
+  CheckinEventSchema,
   DEFAULT_TTS_VOICE,
   err,
   NtdSchema,
@@ -10,10 +12,21 @@ import {
   SrsSettingsSchema,
   StoragePathSchema,
 } from '@english-coach/contracts';
-import type { AppError, Card, DailyPlan, NoonToday, PlanDate, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
+import type {
+  AppError,
+  Card,
+  CheckinRecord,
+  DailyPlan,
+  NoonToday,
+  PlanDate,
+  Settings,
+  SettingsPatch,
+  SettingsResponse,
+} from '@english-coach/contracts';
 import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
+import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
 import { noonFixture } from './fixtures/noon';
 import type { NoonFixtureSize } from './fixtures/noon';
 
@@ -21,6 +34,8 @@ export const MOCK_MARKER = '__EC_MOCK__';
 /** public/mock/tts.wav（約 0.1 秒的靜音）。 */
 export const MOCK_TTS_URL = '/mock/tts.wav';
 const MOCK_TTS_DURATION_MS = 100;
+export const MOCK_EVENING_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e01');
+export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';
 export const MOCK_SCENARIOS = ['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline'] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -136,7 +151,13 @@ export function createMockApi(search: string): ApiRuntime {
   const variant = noonVariantOf(search);
   const size = noonSizeOf(scenario, variant);
   const simplified = variant === 'simplified' || variant === 'simplified-short';
-  const fixture = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const base = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const fixture = {
+    ...base,
+    plan: base.plan.status === 'ready' ? withMorningContent(base.plan, scenario === 'fallback-article') : base.plan,
+  };
+  /** 本次執行的打卡：`?checkins=` 給的初始列，加上這次送出的（只在記憶體，重新整理就沒了）。 */
+  const checkins: CheckinRecord[] = [...parseCheckinsParam(search, today, new Date().toISOString())];
   const listFailed = variant === 'list-failed' || variant === 'list-pending';
   let listFrozen = false; // list-failed：第一次「重試」之後名單就凍結了
   const planFailed: DailyPlan = noonFailure(today);
@@ -188,7 +209,17 @@ export function createMockApi(search: string): ApiRuntime {
       saveReviewed(reviewKey, reviewed);
       return Promise.resolve(ok(next));
     },
-    checkin: () => Promise.resolve(ok(null)),
+    checkin: (event) => {
+      const parsed = CheckinEventSchema.safeParse(event);
+      if (!parsed.success) return Promise.resolve(err(issuesOf(parsed.error)));
+      const known = checkins.some((r) => r.planDate === parsed.data.planDate && r.slot === parsed.data.slot && r.step === parsed.data.step && r.status === parsed.data.status);
+      if (!known) checkins.push(recordOf(parsed.data, new Date().toISOString()));
+      return Promise.resolve(ok(null));
+    },
+    listCheckins: (planDate) => Promise.resolve(ok(checkins.filter((r) => r.planDate === planDate))),
+    markArticleRead: () => Promise.resolve(ok(null)),
+    getArticlePublishedAt: () =>
+      Promise.resolve(ok(scenario === 'fallback-article' ? MOCK_FALLBACK_PUBLISHED_AT : new Date().toISOString())),
     getSession: () => Promise.resolve(demoSession()),
     signInWithPassword: () =>
       Promise.resolve(
@@ -207,6 +238,9 @@ export function createMockApi(search: string): ApiRuntime {
         }),
       ),
     ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
+    uploadEveningAudio: () => Promise.resolve(ok(null)),
+    submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
   };
   return { client, preview: { marker: MOCK_MARKER, unknownScenario: unknown } };
 }

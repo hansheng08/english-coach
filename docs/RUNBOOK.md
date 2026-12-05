@@ -506,6 +506,33 @@ gh version 2.103.0 (2026-10-21)
 
 **未驗證**：實際多出的秒數；post-check 用 fresh main、CI push 用 origin/main，只有 main 的任務單在同一個 run 期間被改動時才會不同，沒有實測；Actions 上的真實 run-task 還沒跑過這個步驟。
 
+### 6.11 O-047：taskcheck 的 vitest 失敗要看得出是哪個測試，並保存 JSON 與 log
+
+**為什麼有這一節**：PR #236 的 push run 47488757477、PR #235 的 PR run 47489104817（第 2 次嘗試）在 `taskcheck` 只印 `vitest run failed (exit 1)`。當時只用 `--reporter=json`，它不印失敗的測試名，遇到 unhandled error 時連 JSON 也看不出來（`success` 為 true）；`taskcheck` job 也沒有 upload 步驟，`taskcheck-vitest.json` 沒保存。
+
+**現在的行為**（`.github/scripts/taskcheck.sh` 與 `ci.yml`）：
+- vitest 以 `--reporter=default --reporter=json --outputFile.json=<檔>` 執行，預設輸出同時進 job log 與 `$RUNNER_TEMP/taskcheck-vitest.log`；退出碼取 vitest 本身的（`PIPESTATUS[0]`），不是 `tee` 的。
+- vitest 非 0 時 `taskcheck.sh` 呼叫 `tooling/vitest-fail-summary.mjs`（O-046），再以 exit 1 結束；摘要工具找不到或自己失敗也是 exit 1，不會讓 job 變綠。成功時不呼叫它。
+- `ci.yml` 的 `taskcheck` 步驟有 `id: taskcheck`；其後的 `Upload vitest failure artifacts` 在 `always() && steps.taskcheck.outcome == 'failure'` 時執行（taskcheck 後段的檢查失敗也會上傳），只上傳 `taskcheck-vitest.json` 與 `taskcheck-vitest.log` 兩個固定檔，保留 7 天，檔案不存在只警告。
+
+**三類失敗怎麼看**（job log 的 `vitest-fail-summary:` 行）：
+- `TEST_FAILED <檔> > <測試名>`：有測試失敗，下一行是錯誤第一行（最多列 20 筆）；照測試名修；若 JSON 顯示失敗但沒有列出測試（suite 層級，例如 hook 逾時），行尾是 `(suite)` 與原因。
+- `UNHANDLED_ERROR vitest exit <n>, report shows no failed test`：JSON 沒有失敗測試，但 vitest 以非 0 結束（unhandled error 或 teardown 錯誤）；後面附 log 的 `Unhandled Errors` 區塊（最多 25 行），看那段找來源。
+- `NO_REPORT <原因>`：沒有可讀的 JSON（vitest 在寫報告前就死了、找不到 `pnpm` 或 vitest）；後面附 log 最後 20 行。
+
+**取 artifact**：名稱是 `taskcheck-vitest-<run_id>-<run_attempt>`（例如第 2 次嘗試是 `-2`）。`gh run download <run_id> -n taskcheck-vitest-<run_id>-<run_attempt> -D <目錄>`，或在 run 頁面的 Artifacts 區下載。內容只有那兩個檔；log 是 vitest 的測試輸出（預期不含 secret，沒有逐行驗證），不要把整份貼進任務單或報告，只貼失敗的測試名與錯誤第一行。
+
+**不自動重試**（Hansheng 決定）：O-038 的 `ci-autorerun.yml` 只處理 `supabase-start` 的 port-bind，不處理 vitest 失敗。同一個原因再紅就照「CI 試錯上限」停下回報；人工重跑照 §2 的作法按 **Re-run failed jobs**（不要只重跑 `ci-ok`）。
+
+**成本**：不新增 job；成功時多一個被略過的步驟（0 分鐘）；失敗時多一次上傳（預估數秒）。預設 reporter 的輸出較多，執行時間預期不變。
+
+**未驗證**（只能在 runner 上驗）：
+- `if-no-files-found: warn` 在兩個檔都不存在時只警告、步驟不失敗：待第一次 taskcheck 在 vitest 之前失敗時確認。
+- 同一個 run 的第 2 次嘗試，artifact 名稱含 `run_attempt`，不與第 1 次衝突：待第一次重跑後確認。
+- `--outputFile.json=` 搭配兩個 reporter 在 runner 上的行為（box 上 vitest 5.1.1 已驗證）：待第一次 PR run 確認。
+- `if: always() && steps.taskcheck.outcome == 'failure'` 在 taskcheck 步驟失敗時會執行：依 GitHub 文件，本 repo 未實測。
+- log 大小與 7 天保留量：未量。
+
 ## 7. 正式部署與回滾（O-037）
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
 - 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
