@@ -105,7 +105,20 @@ test.describe('with a mouse', () => {
     await expect(page.locator('kbd')).toHaveCount(0);
     await page.keyboard.press('r');
     await page.keyboard.press('R');
-    await start.click();
+    await start.click({ force: true });
+    await expect(page).toHaveURL(/\/$/u);
+    await expect(page.getByText(/23:59/u)).toHaveCount(0);
+  });
+
+  test('(AC-T26-20) (TC-33) (AC-T26-21) (TC-34) forcing a click on the not-open 開始錄音 stays on the root and shows no hint', async ({ page }) => {
+    await page.clock.setFixedTime(EVENING);
+    await page.goto('/');
+    const start = page.getByRole('button', { name: '開始錄音' }).first();
+    await expect(start).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('kbd')).toHaveCount(0);
+    await page.keyboard.press('r');
+    await page.keyboard.press('R');
+    await start.click({ force: true });
     await expect(page).toHaveURL(/\/$/u);
     await expect(page.getByText(/23:59/u)).toHaveCount(0);
   });

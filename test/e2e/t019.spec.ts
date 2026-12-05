@@ -233,7 +233,21 @@ test.describe('update card', () => {
       await page.goto('/?pwa=update');
       const button = updateCard(page).getByRole('button', { name: '更新' });
       await expect(button).toBeVisible();
-      for (let i = 0; i < 6; i += 1) {
+      for (let i = 0; i < 9; i += 1) {
+        if (await button.evaluate((el) => el === document.activeElement)) break;
+        await page.keyboard.press('Tab');
+      }
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-width', '2px');
+      await expect(button).toHaveCSS('outline-offset', '2px');
+      await expect(button).toHaveCSS('outline-color', 'rgb(138, 98, 0)');
+    });
+
+    test('(AC-T26-19) (TC-32) (AC-T26-21) (TC-34) tabbing to update shows a 2px gold-text ring offset by 2px', async ({ page }) => {
+      await page.goto('/?pwa=update');
+      const button = updateCard(page).getByRole('button', { name: '更新' });
+      await expect(button).toBeVisible();
+      for (let i = 0; i < 9; i += 1) {
         if (await button.evaluate((el) => el === document.activeElement)) break;
         await page.keyboard.press('Tab');
       }
