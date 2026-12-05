@@ -445,6 +445,46 @@ export function mentionsInLintedSections(text) {
   return out;
 }
 
+// O-045：全形括號配對成功的最外層區段（說明區）。未閉合的「（」不構成說明區；多餘的「）」忽略。
+function noteRegions(s) {
+  const pairs = [];
+  const open = [];
+  for (let i = 0; i < s.length; i += 1) {
+    if (s[i] === '（') open.push(i);
+    else if (s[i] === '）' && open.length > 0) pairs.push({ from: open.pop(), to: i });
+  }
+  return pairs.filter((p) => !pairs.some((q) => q !== p && q.from < p.from && p.to < q.to));
+}
+
+// O-045：「檔案範圍」三個小節的清單項，若在全形括號外有 ≥ 2 個路徑反引號就回報。不丟例外。
+export function multiPathScopeItems(text) {
+  const out = [];
+  if (typeof text !== 'string') return out;
+  const lines = splitLines(text);
+  const { inFence } = scanFences(lines);
+  const scopeSec = findSection(lines, inFence, '## 檔案範圍');
+  if (scopeSec === null) return out;
+  for (const [prefix, section] of [['### 要做', '要做'], ['### 其他角色', '其他角色'], ['### 範圍外', '範圍外']]) {
+    const sub = findSub(lines, inFence, scopeSec, prefix);
+    if (sub === null) continue;
+    for (let i = sub.start + 1; i < sub.end; i += 1) {
+      const item = LIST_ITEM_RE.exec(lines[i] ?? '');
+      if (item === null) continue;
+      const body = item[1] ?? '';
+      const regions = noteRegions(body);
+      const paths = [];
+      for (const m of body.matchAll(/`([^`]+)`/g)) {
+        if (regions.some((r) => r.from < m.index && m.index < r.to)) continue;
+        const after = body.slice(m.index + m[0].length, m.index + m[0].length + NOT_PATH_WINDOW);
+        if (after.includes(NOT_PATH_MARK)) continue;
+        if (isRepoPathMention(m[1] ?? '')) paths.push((m[1] ?? '').trim());
+      }
+      if (paths.length >= 2) out.push({ section, line: i + 1, paths });
+    }
+  }
+  return out;
+}
+
 // 含文標記：區塊外 `含文：`路徑`「字面」`。
 export function hasStringMarks(text) {
   const out = [];
