@@ -94,6 +94,109 @@ run_case() {
   echo
 }
 
+# ---- O-047: vitest failure summary wiring (AC-O47-1, -2, -3, -7) ----
+# The real tooling/vitest-fail-summary.mjs runs next to the stubs, so the cases below see
+# its real output. `$1` of the fake vitest command is the JSON report path.
+O47_DIR="$WORK/o47-tooling"
+mkdir -p "$O47_DIR"
+cp "$STUBS"/*.mjs "$O47_DIR/"
+cp "$HERE/../../tooling/vitest-fail-summary.mjs" "$O47_DIR/"
+O47_SC="scope-check --branch task/T-901 --changed W/taskcheck-changed.txt --commits W/taskcheck-commits.txt --tasks-dir W/taskcheck-main-tasks/docs/tasks"
+O47_OK_CALLS="${O47_SC}|ac-coverage --branch task/T-901 --results W/taskcheck-vitest.json --tasks-dir W/taskcheck-main-tasks/docs/tasks --e2e-skipped --event push|verify-summary --task T-901 --sha SHA --vitest W/taskcheck-vitest.json --changed W/taskcheck-changed.txt"
+O47_FAILED_JSON='{"success":false,"numFailedTests":1,"numFailedTestSuites":0,"testResults":[{"name":"/w/tooling/x.test.mjs","status":"failed","assertionResults":[{"ancestorTitles":["suite"],"title":"o47-failing-test-name","status":"failed","failureMessages":["AssertionError: o47 boom"]}]}]}'
+O47_OKAY_JSON='{"success":true,"numFailedTests":0,"numFailedTestSuites":0,"testResults":[]}'
+
+# o47_case <name> <tag> <want exit> <want calls> <checks ; separated> <env...>
+# check forms: "regex" (some output line matches), "N:regex" (at least N lines match),
+# "!regex" (no line matches), "LOG:regex" (the saved vitest log matches).
+o47_case() {
+  local name="$1" tag="$2" want="$3" want_calls="$4" checks="$5"
+  shift 5
+  echo "===== CASE: ${name} ====="
+  : > "$WORK/calls"
+  rm -f "$WORK/taskcheck-vitest.log" "$WORK/taskcheck-vitest.json"
+  local ec bad=0
+  set +e
+  env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$WORK" GITHUB_STEP_SUMMARY="$WORK/step-summary" TOOLING_DIR="$O47_DIR" CALLS="$WORK/calls" \
+    VITEST_JSON_CMD="$GOOD_VITEST" "$@" bash "$SCRIPT" > "$WORK/out" 2>&1
+  ec=$?
+  set -e
+  local got_calls
+  got_calls="$(sed -e "s#${WORK}#W#g" -e 's#[0-9a-f]\{40\}#SHA#g' "$WORK/calls" | paste -sd '|' -)"
+  echo "exit=${ec} (expected ${want}) calls=[${got_calls}] (expected [${want_calls}])"
+  if [[ "$ec" -ne "$want" || "$got_calls" != "$want_calls" ]]; then bad=1; fi
+  local c file n re
+  local IFS_SAVE="$IFS"
+  IFS=';'
+  for c in $checks; do
+    IFS="$IFS_SAVE"
+    file="$WORK/out"; n=1
+    if [[ "$c" == '!'* ]]; then
+      re="${c#!}"
+      if grep -Eq -- "$re" "$WORK/out"; then echo "unexpected output matching: ${re}"; bad=1; fi
+    else
+      if [[ "$c" == LOG:* ]]; then file="$WORK/taskcheck-vitest.log"; re="${c#LOG:}"
+      elif [[ "$c" =~ ^([0-9]+):(.*)$ ]]; then n="${BASH_REMATCH[1]}"; re="${BASH_REMATCH[2]}"
+      else re="$c"; fi
+      if [[ ! -f "$file" ]] || [[ "$(grep -Ec -- "$re" "$file")" -lt "$n" ]]; then echo "missing (x${n}): ${re}"; bad=1; fi
+    fi
+    IFS=';'
+  done
+  IFS="$IFS_SAVE"
+  if [[ "$bad" -ne 0 ]]; then
+    echo "ERROR"; cat "$WORK/out"; FAIL=1
+  else
+    echo "CASE OK [${tag}]"
+  fi
+  echo
+}
+
+# (AC-O47-1) (TC-2) the fake vitest prints, writes a clean report and exits 3: the summary must see exit 3, and the log file holds the printed text.
+o47_case "O-047 vitest exit code reaches the summary (exit 3, not tee's 0)" "O-047 TC-2" 1 "$O47_SC" \
+  "vitest-fail-summary: UNHANDLED_ERROR vitest exit 3;LOG:o47-printed-marker;o47-printed-marker" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" \
+  VITEST_JSON_CMD="echo o47-printed-marker; printf '%s' '${O47_OKAY_JSON}' > \"\$1\"; exit 3"
+# (AC-O47-2) (TC-3)
+o47_case "O-047 failing test is named with TEST_FAILED" "O-047 TC-3" 1 "$O47_SC" \
+  "vitest-fail-summary: TEST_FAILED .*o47-failing-test-name;o47 boom;vitest run failed \(exit 1" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" \
+  VITEST_JSON_CMD="printf '%s' '${O47_FAILED_JSON}' > \"\$1\"; exit 1"
+# (AC-O47-2) (TC-4) exit 1 with a clean report: UNHANDLED_ERROR plus the log excerpt (the marker shows twice: job log and summary).
+o47_case "O-047 unhandled error is classified with a log excerpt" "O-047 TC-4" 1 "$O47_SC" \
+  "vitest-fail-summary: UNHANDLED_ERROR;2:o47-unhandled-detail" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" \
+  VITEST_JSON_CMD="printf 'x\nUnhandled Errors\no47-unhandled-detail\n'; printf '%s' '${O47_OKAY_JSON}' > \"\$1\"; exit 1"
+# (AC-O47-2) (TC-5)
+o47_case "O-047 no report is NO_REPORT" "O-047 TC-5" 1 "$O47_SC" \
+  "vitest-fail-summary: NO_REPORT" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" VITEST_JSON_CMD="echo o47-died; exit 1"
+# (AC-O47-2) (TC-6) the summary tool is missing: still exit 1, with an error line (not a warning).
+O47_SAVED_DIR="$O47_DIR"
+O47_DIR="$WORK/o47-no-summary"
+mkdir -p "$O47_DIR"
+cp "$STUBS"/*.mjs "$O47_DIR/"
+o47_case "O-047 missing summary tool is fail-closed" "O-047 TC-6" 1 "$O47_SC" \
+  "taskcheck: ERROR.*vitest run failed;Cannot find module" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" \
+  VITEST_JSON_CMD="printf '%s' '${O47_FAILED_JSON}' > \"\$1\"; exit 1"
+O47_DIR="$O47_SAVED_DIR"
+# (AC-O47-3) (TC-7) success: no summary call, later steps unchanged.
+o47_case "O-047 success path does not call the summary" "O-047 TC-7" 0 "$O47_OK_CALLS" \
+  "!vitest-fail-summary" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" \
+  VITEST_JSON_CMD="printf '%s' '${O47_OKAY_JSON}' > \"\$1\""
+# (AC-O47-3) (TC-8) success but an empty report is still fail-closed.
+o47_case "O-047 success with empty JSON still dies" "O-047 TC-8" 1 "$O47_SC" \
+  "!vitest-fail-summary;is missing or empty" \
+  EVENT_NAME=push REF_NAME=task/T-901 SHA="$BRANCH_SHA" VITEST_JSON_CMD="$EMPTY_VITEST"
+
+# Mutation runs (tooling/o047.test.mjs) only need the O-047 cases above.
+if [[ "${TASKCHECK_TEST_ONLY_O047:-}" == 1 ]]; then
+  if [[ "$FAIL" -ne 0 ]]; then echo "taskcheck-test: FAILED"; exit 1; fi
+  echo "taskcheck-test: O-047 cases matched"
+  exit 0
+fi
+
 run_case "main push adding a task file runs task-lint on it" 0 "task-lint docs/tasks/T-901.md" \
   EVENT_NAME=push REF_NAME=main BEFORE_SHA="$BASE_SHA" SHA="$TASK_SHA"
 run_case "main push: task-lint failure fails the job" 1 "task-lint docs/tasks/T-901.md" \
