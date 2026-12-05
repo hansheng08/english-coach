@@ -1,4 +1,4 @@
-import { DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
+import { ArticleIdSchema, DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
 import { selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
@@ -177,6 +177,50 @@ describe('mock api: noon', () => {
 
   it('(AC-T62-12) (TC-20) the fixtures folder gains no file', () => {
     expect(Object.keys(fixtureModules).sort()).toEqual(['./fixtures/demo-session.ts', './fixtures/noon.ts']);
+  });
+});
+
+describe('mock api: morning and check-ins (T-026)', () => {
+  const planDate = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+
+  it('(AC-T26-14) (TC-23) the three new methods are in the mock; check-ins sent in this run are read back', async () => {
+    const { client } = createMockApi('');
+    expect(typeof client.markArticleRead).toBe('function');
+    expect(typeof client.getArticlePublishedAt).toBe('function');
+    expect(await client.listCheckins(planDate)).toEqual({ ok: true, value: [] });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened']);
+  });
+
+  it('(AC-T26-14) (TC-23) ?checkins= seeds the initial check-ins; unknown items are skipped', async () => {
+    const { client } = createMockApi('?checkins=morning.opened,morning.reading.completed,nonsense');
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened', 'morning.reading.completed']);
+  });
+
+  it('(AC-T26-14) (TC-23) the plan carries a five-chunk article, and fallback-article answers an old article', async () => {
+    const normal = await createMockApi('').client.planToday?.();
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.article.chunks.length).toBe(5);
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.isFallbackArticle).toBe(false);
+    const { client } = createMockApi('?scenario=fallback-article');
+    const old = await client.planToday?.();
+    expect(old?.ok && old.value.status === 'ready' && old.value.isFallbackArticle).toBe(true);
+    const published = await client.getArticlePublishedAt(old?.ok && old.value.status === 'ready' ? old.value.article.id : ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'));
+    expect(published.ok && published.value.startsWith('2026-11-24')).toBe(true);
+  });
+
+  it('(AC-T26-14) (TC-23) MOCK_SCENARIOS is unchanged', () => {
+    expect([...MOCK_SCENARIOS]).toEqual(['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline']);
+  });
+
+  it('(AC-T26-14) (TC-23) makeTestApiClient answers not stubbed: for the three new methods', async () => {
+    const client = makeTestApiClient();
+    for (const r of [await client.listCheckins(planDate), await client.markArticleRead(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001')), await client.getArticlePublishedAt(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'))]) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toMatch(/^not stubbed:/);
+    }
   });
 });
 

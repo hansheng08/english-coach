@@ -179,7 +179,7 @@ for (const { width, height } of VIEWPORTS) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    const link = page.getByRole('link', { name: '中午複習' });
+    const link = page.getByRole('link', { name: /^複習 25 張字卡/u });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href', '/noon');
     const box = await boxOf(link);
