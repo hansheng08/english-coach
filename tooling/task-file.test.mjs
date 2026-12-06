@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { acPrefix, globOverlaps, hasStringMarks, isRepoPathMention, matchGlob, mentionsInLintedSections, parseTaskFile } from './task-file.mjs';
+import { acPrefix, globOverlaps, hasStringMarks, isRepoPathMention, matchGlob, mentionsInLintedSections, multiPathScopeItems, parseTaskFile } from './task-file.mjs';
+import { checkScope } from './scope-check.mjs';
 
 describe('task-file', () => {
   it('(AC-O8-5) (TC-20) matchGlob: * and ? stay inside a segment, ** crosses segments', () => {
@@ -93,5 +94,118 @@ describe('task-file', () => {
     expect(p.tcRows).toHaveLength(27);
     expect(p.allow).toContain('tooling/task-file.mjs');
     expect(p.deny).toContain('apps/**');
+  });
+});
+
+// ---- O-045 ---------------------------------------------------------------
+const scopeText = ({ doItems = [], other = [], deny = [], extra = [] } = {}) =>
+  [
+    '# O-902：x',
+    '## 背景',
+    ...extra,
+    '## 檔案範圍',
+    '### 要做',
+    ...doItems,
+    '### 其他角色（Claude Code 不改）',
+    ...other,
+    '### 範圍外',
+    ...deny,
+    '## 限制',
+    '',
+  ].join('\n');
+const multi = (o) => multiPathScopeItems(scopeText(o));
+const A = '`tooling/a.mjs`';
+const B = '`docs/b.md`';
+const C = '`apps/c.ts`';
+
+describe('multiPathScopeItems O-045', () => {
+  it('(AC-O45-1) (TC-1) two root paths outside parens in 要做 -> one entry with the item line', () => {
+    const r = multi({ doItems: [`- ${A}`, `- ${A} 和 ${B}`] });
+    expect(r).toEqual([{ section: '要做', line: 6, paths: ['tooling/a.mjs', 'docs/b.md'] }]);
+  });
+
+  it('(AC-O45-1) (TC-2) all three sections are checked, one entry per item, three paths listed once', () => {
+    const r = multi({ doItems: [`- ${A} ${B}`], other: [`- ${A} ${B}`], deny: [`- ${A} ${B}`, `- ${A} ${B} ${C}`] });
+    expect(r.map((x) => x.section)).toEqual(['要做', '其他角色', '範圍外', '範圍外']);
+    expect(r.map((x) => x.line)).toEqual([5, 7, 9, 10]);
+    expect(r[3]?.paths).toEqual(['tooling/a.mjs', 'docs/b.md', 'apps/c.ts']);
+    expect(multiPathScopeItems(undefined)).toEqual([]);
+    expect(multiPathScopeItems('# no scope\n')).toEqual([]);
+  });
+
+  it('(AC-O45-2) (TC-3) single path and a path inside a closed 全形 paren pass', () => {
+    expect(multi({ doItems: [`- ${A}（新增）`, `- ${A}（不改 ${B}）`] })).toEqual([]);
+  });
+
+  it('(AC-O45-2) (TC-4) path after the closing paren, no paren, and 半形 paren all fail', () => {
+    const r = multi({ doItems: [`- ${A}（說明）再加 ${B}`, `- ${A} ${B}`, `- ${A}(說明) ${B}`, `- ${A}(說明 ${B})`] });
+    expect(r).toHaveLength(4);
+    expect(r[0]?.paths).toEqual(['tooling/a.mjs', 'docs/b.md']);
+  });
+
+  it('(AC-O45-2) (TC-5) second backtick that is a command, has spaces or is an unrooted name passes', () => {
+    expect(multi({ doItems: [`- ${A} \`pnpm check\``, `- ${A} \`tooling/x y.mjs\``, `- ${A} \`task-file.test.mjs\``] })).toEqual([]);
+  });
+
+  it('(AC-O45-2) (TC-6) tl-not-path within 40 chars passes, beyond 40 chars fails', () => {
+    const near = `- ${A} ${B} <!-- tl-not-path -->`;
+    const far = `- ${A} ${B}${'x'.repeat(41)}<!-- tl-not-path -->`;
+    expect(multi({ doItems: [near] })).toEqual([]);
+    expect(multi({ doItems: [far] })).toHaveLength(1);
+  });
+
+  it('(AC-O45-2) (TC-7) same path twice, checkbox item and indented item all fail', () => {
+    const r = multi({ doItems: [`- ${A} ${A}`, `- [ ] ${A} ${B}`, `  - ${A} ${B}`, `- [x] ${A} ${B}`] });
+    expect(r).toHaveLength(4);
+    expect(r[0]?.paths).toEqual(['tooling/a.mjs', 'tooling/a.mjs']);
+  });
+
+  it('(AC-O45-2) (TC-8) nested inner path is explanation when outer closes; unclosed paren hides nothing', () => {
+    expect(multi({ doItems: [`- ${A}（外 （內 ${B}） 外 ${C}）`] })).toEqual([]);
+    expect(multi({ doItems: [`- ${A}（未閉合 ${B}`] })).toHaveLength(1);
+    expect(multi({ doItems: [`- ${A}（外 （內 ${B}） ${C}`] })).toHaveLength(1);
+    expect(multi({ doItems: [`- ${A}） ${B}`] })).toHaveLength(1);
+  });
+
+  it('(AC-O45-2) (TC-9) the same two-path writing in other sections is not reported', () => {
+    const t = scopeText({ extra: [`- ${A} ${B}`] }).replace('## 限制', `## 驗收標準\n- ${A} ${B}\n## 驗證方式\n- ${A} ${B}\n## 限制`);
+    expect(multiPathScopeItems(t)).toEqual([]);
+  });
+
+  it('(AC-O45-5) (TC-13) distinguishing cases for each weakening w1-w11 hold', () => {
+    expect(multi({ deny: [`- ${A} ${B}`] })).toHaveLength(1); // w1
+    expect(multi({ other: [`- ${A} ${B}`] })).toHaveLength(1); // w2
+    expect(multi({ doItems: [`- ${A} ${B}`] })[0]?.paths).toHaveLength(2); // w3
+    expect(multi({ doItems: [`- ${A}（說明）${B}`] })).toHaveLength(1); // w4
+    expect(multi({ doItems: [`- ${A}（${B} ${C}）`] })).toEqual([]); // w5
+    expect(multi({ doItems: [`- ${A}（x ${B}`] })).toHaveLength(1); // w6
+    expect(multi({ doItems: [`- ${A}(x) ${B}`] })).toHaveLength(1); // w7 (半形括號不算分界)
+    expect(multi({ doItems: [`- ${A}(${B})`] })).toHaveLength(1); // w7 (半形括號內仍算)
+    expect(multi({ doItems: [`- ${A} ${B} <!-- tl-not-path -->`] })).toEqual([]); // w8
+    expect(multi({ doItems: [`- ${A} ${B}${'x'.repeat(41)}<!-- tl-not-path -->`] })).toHaveLength(1); // w8 (視窗放大到整行)
+    expect(multi({ doItems: [`- ${A} ${B} ${C}`] })).toHaveLength(1); // w11
+  });
+
+  it('(AC-O45-4) (TC-12) parseTaskFile keeps only the first path per item and checkScope still rejects the second path', () => {
+    const text = [
+      '# O-902：x',
+      '## 分支',
+      '`task/O-902`',
+      '## 檔案範圍',
+      '### 要做',
+      `- ${A} ${B}`,
+      '### 範圍外',
+      '- 不要改 `apps/**` 與 `packages/**`',
+      '',
+    ].join('\n');
+    const task = { id: 'O-902', path: 'docs/tasks/O-902.md', text };
+    const p = parseTaskFile(task);
+    expect(p.allow).toEqual(['tooling/a.mjs']);
+    expect(p.deny).toEqual(['apps/**']);
+    expect(p.allowEntries).toEqual([{ path: 'tooling/a.mjs', line: 6 }]);
+    expect(p.denyEntries).toEqual([{ path: 'apps/**', line: 8 }]);
+    const out = checkScope({ branch: 'task/O-902', tasks: [task], changed: ['docs/b.md'] });
+    expect(out.map((f) => f.rule)).toEqual(['SC-OUT']);
+    expect(checkScope({ branch: 'task/O-902', tasks: [task], changed: ['tooling/a.mjs'] })).toEqual([]);
   });
 });
