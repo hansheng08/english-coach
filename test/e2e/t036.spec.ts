@@ -28,10 +28,10 @@ function tinyPdf(text: string): string {
 }
 
 type TestFile = { readonly name: string; readonly mimeType: string; readonly content: string };
-const pdfFile = (name = 'My Resume.pdf'): TestFile => ({
+const pdfFile = (name = 'My Resume.pdf', text = 'Senior engineer on lithography control software'): TestFile => ({
   name,
   mimeType: 'application/pdf',
-  content: tinyPdf('Senior engineer on lithography control software'),
+  content: tinyPdf(text),
 });
 
 /** 在瀏覽器裡組出 File、放進檔案欄位並送出 change（不需要 Node 的 Buffer）。 */
@@ -71,15 +71,23 @@ function contrast(a: string, b: string): number {
 
 const css = (locator: Locator, property: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
 
-test('(AC-T36-7) (TC-9) 還沒上傳 → 上傳 PDF → 有履歷 → 刪除確認 → 刪除完成', async ({ page }) => {
+test('(AC-T36-22) (TC-28) (AC-T36-23) (TC-29) 沒有個資的 PDF → 「沒有找到電話、Email、地址」，沒有「已移除」', async ({ page }) => {
+  await page.goto('/resume');
+  await chooser(page).setInputFiles(pdfFile());
+  await expect(page.getByRole('region', { name: '自我介紹' })).toBeVisible();
+  await expect(page.getByText('沒有找到電話、Email、地址', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('已移除', { exact: false })).toHaveCount(0);
+});
+
+test('(AC-T36-7) (TC-9) (AC-T36-21) (TC-27) 還沒上傳 → 上傳含個資的 PDF → 有履歷 → 刪除確認 → 刪除完成', async ({ page }) => {
   await page.goto('/resume');
   await expect(page.getByRole('heading', { name: '上傳英文履歷' })).toBeVisible();
-  await chooser(page).setInputFiles(pdfFile());
+  await chooser(page).setInputFiles(pdfFile('My Resume.pdf', 'Call 0912-345-678 or jane@example.com'));
 
   const group = page.getByRole('region', { name: '自我介紹' });
   await expect(group).toBeVisible();
   await expect(group).toContainText('（5 題）');
-  await expect(page.getByText('已移除', { exact: false })).toHaveCount(1);
+  await expect(page.getByText('已移除 1 支電話、1 個 Email', { exact: true })).toHaveCount(1);
   await expect(page.getByText('My Resume', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: '刪除履歷' }).click();
