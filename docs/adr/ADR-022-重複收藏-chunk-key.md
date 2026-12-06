@@ -1,5 +1,5 @@
 # ADR-022：重複收藏用資料庫生成欄位 `card.chunk_key` ＋ `unique (user_id, chunk_key)`（方案 B 的實作調整）
-- 狀態：**草稿，待 G2**（Architect，2026-12-06；G2 PR，Hansheng Merge 即核准）｜日期：2026-12-06｜提出：Architect
+- 狀態：**已核准**（G2 #250，2026-12-06；Hansheng Merge）｜日期：2026-12-06｜提出：Architect
 - 相關：ARCHITECTURE v1.27 §4.22、§4.4、§4.13、§4.17、§5.1、§5.8.4；ADR-017 決定 4～6；ADR-019；任務單 T-063（暫定編號）、T-027a、T-025b、T-040、T-034、T-031
 - 來源：PM 決定「同一使用者收藏同一語塊不建第二張卡，畫面顯示『已收藏』」；TechLead 寫 T-027a 時指出 v1.26 沒有回應形狀、比對規則與資料庫約束；Hansheng 2026-12-06 01:20 決定採方案 B 並走 G2（幕僚長 ARC-25）；SRE 只讀查證（以 origin/main `0ccc87a` 為準）建議改用資料庫生成欄位；PM 依 PRD v1.6 AC-07／AC-16／AC-19 對 `/evening/upgrade` 遇到已收藏卡做了判斷（幕僚長轉達）。
 
