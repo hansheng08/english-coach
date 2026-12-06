@@ -1,6 +1,7 @@
 import { err, NtdSchema, ok, type AppError, type Result } from '@english-coach/contracts';
 import type { DbClient, DbResponse } from '../client.ts';
 import type { PlanStore } from '../plan-store.ts';
+import type { ResumeDbClient } from '../resume-store.ts';
 import type { SettingsStore } from '../settings-store.ts';
 import type { TtsStore } from '../tts-store.ts';
 import type { UserDb } from '../user-db.ts';
@@ -75,6 +76,22 @@ export function makeTestSettingsStore(overrides?: Partial<SettingsStore>): Setti
     write: () => notStubbed('write'),
     setPaidConsent: () => notStubbed('setPaidConsent'),
     paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(0))),
+    ...overrides,
+  };
+}
+
+const dbNotStubbed = (name: string): Promise<DbResponse<unknown>> =>
+  Promise.resolve({ data: null, error: { code: 'TEST', message: `not stubbed: ${name}` } });
+
+/** 測試用 ResumeDbClient：沒覆寫的方法回 `{ data: null, error: { code: 'TEST', message: 'not stubbed: <名稱>' } }`（ARCHITECTURE §5.1.1）。 */
+export function makeTestResumeDbClient(overrides?: Partial<ResumeDbClient>): ResumeDbClient {
+  return {
+    db: makeTestDbClient(),
+    selectPath: () => dbNotStubbed('selectPath'),
+    retire: () => dbNotStubbed('retire'),
+    deleteRow: () => dbNotStubbed('deleteRow'),
+    rpc: () => dbNotStubbed('rpc'),
+    removeFile: () => Promise.resolve({ error: { message: 'not stubbed: removeFile' } }),
     ...overrides,
   };
 }

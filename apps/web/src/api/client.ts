@@ -11,6 +11,9 @@ import type {
   NoonToday,
   PlanDate,
   Result,
+  ResumeUpload,
+  ResumeUploadResponse,
+  ResumeView,
   ReviewRequest,
   SettingsPatch,
   SettingsResponse,
@@ -69,6 +72,16 @@ export interface ApiClient {
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
   /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** 讀本人的履歷與未退休的履歷題（§4.21；沒有 `GET /resume`，由 `api/supabase/` 以使用者身分讀表）；沒有履歷回 `null`。 */
+  getResume(): Promise<Result<ResumeView | null, AppError>>;
+  /** 把履歷原檔上傳到 `resume` bucket 的 `<user_id>/resume/<uuid>.<ext>`（§4.12.1）；上傳失敗一律是 `storage_failed`（可重試）。 */
+  uploadResumeFile(file: Blob, ext: 'pdf' | 'docx'): Promise<Result<StoragePath, AppError>>;
+  /** 刪掉剛上傳、但 `POST /resume` 失敗的那個原檔（盡力而為）。 */
+  removeResumeFile(path: StoragePath): Promise<Result<null, AppError>>;
+  /** POST /resume（§4.21、§5.8.6）：送路徑、去個資後的文字、原始檔名與移除計數；回新題目。 */
+  createResume(req: ResumeUpload): Promise<Result<ResumeUploadResponse, AppError>>;
+  /** DELETE /resume（§4.9 第 4 點）。 */
+  deleteResume(): Promise<Result<null, AppError>>;
   /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
   markArticleRead(id: ArticleId): Promise<Result<null, AppError>>;
   /** `news_article.published_at`（ISO 字串）。 */

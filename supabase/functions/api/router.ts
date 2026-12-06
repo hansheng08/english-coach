@@ -3,6 +3,7 @@ import { formatAdr010EnvLine, type KeyPresence } from '../_shared/config/env.ts'
 import { requireUser, type AuthContext, type RequireUserDeps } from '../_shared/db/auth.ts';
 import type { EveningStore } from '../_shared/db/evening-store.ts';
 import type { PlanStore } from '../_shared/db/plan-store.ts';
+import type { ResumeStore } from '../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../_shared/db/reviews.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
@@ -13,6 +14,7 @@ import { postCheckins } from './checkins.ts';
 import { postEveningAnswer } from './evening/answers.ts';
 import { postNoonToday } from './noon.ts';
 import { postPlanToday } from './plan.ts';
+import { deleteResume, postResume } from './resume.ts';
 import { postReviews } from './reviews.ts';
 import { getSettings, postSettings } from './settings.ts';
 import { postTts } from './tts.ts';
@@ -31,6 +33,8 @@ export type RouteDeps = {
   readonly settingsStore: (ctx: AuthContext) => SettingsStore;
   /** POST /evening/answers 用的資料入口（使用者 client，受 RLS 限制；ARCHITECTURE §4.16.0）。 */
   readonly eveningStore: (ctx: AuthContext) => EveningStore;
+  /** POST／DELETE /resume 用的資料入口（使用者 client，受 RLS 限制；ARCHITECTURE §4.9、§4.21）。 */
+  readonly resumeStore: (ctx: AuthContext) => ResumeStore;
   /** 單行 log（不含使用者文字、路徑；§4.19）。 */
   readonly log: (line: string) => void;
 };
@@ -44,7 +48,9 @@ export type RouteKey =
   | 'POST /tts'
   | 'POST /evening/answers'
   | 'GET /settings'
-  | 'POST /settings';
+  | 'POST /settings'
+  | 'POST /resume'
+  | 'DELETE /resume';
 
 export type RouterDeps = {
   readonly auth: Result<RequireUserDeps, AppError>;
@@ -72,6 +78,8 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /evening/answers': postEveningAnswer,
   'GET /settings': getSettings,
   'POST /settings': postSettings,
+  'POST /resume': postResume,
+  'DELETE /resume': deleteResume,
 };
 
 const PATH_PREFIX = /^(?:\/functions\/v1)?(?:\/api)?(\/.*)$/;
