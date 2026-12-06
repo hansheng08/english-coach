@@ -93,6 +93,28 @@ describe('resumeStoreFrom', () => {
     }
   });
 
+  it('(AC-T36-19) (TC-25) removeFile：物件已不存在視為成功；其他錯誤與例外 → storage_failed，訊息不含路徑與原始訊息', async () => {
+    const withRemove = (removeFile: () => PromiseLike<{ readonly error: { readonly message: string; readonly statusCode?: string } | null }>) =>
+      resumeStoreFrom(makeTestResumeDbClient({ removeFile }), USER);
+
+    expect((await withRemove(() => Promise.resolve({ error: null })).removeFile(PATH)).ok).toBe(true);
+    expect((await withRemove(() => Promise.resolve({ error: { message: 'Object not found', statusCode: '404' } })).removeFile(PATH)).ok).toBe(true);
+    expect((await withRemove(() => Promise.resolve({ error: { message: 'Not Found' } })).removeFile(PATH)).ok).toBe(true);
+
+    const failed = [
+      await withRemove(() => Promise.resolve({ error: { message: `boom ${PATH}`, statusCode: '500' } })).removeFile(PATH),
+      await withRemove(() => Promise.reject(new Error(`boom ${PATH}`))).removeFile(PATH),
+    ];
+    for (const r of failed) {
+      expect(r.ok).toBe(false);
+      if (!r.ok) {
+        expect(r.error).toEqual({ kind: 'storage_failed', op: 'delete', message: 'storage delete failed' });
+        expect(JSON.stringify(r.error)).not.toContain('boom');
+        expect(JSON.stringify(r.error)).not.toContain(PATH);
+      }
+    }
+  });
+
   it('(AC-T36-3) recordCall 寫 provider_call，不含文字與路徑', async () => {
     const rows: Readonly<Record<string, unknown>>[] = [];
     const store = resumeStoreFrom(

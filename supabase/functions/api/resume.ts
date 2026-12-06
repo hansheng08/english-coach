@@ -115,7 +115,10 @@ export const postResume: ResumeRoute = async (req, ctx, deps) => {
   return new Response(JSON.stringify(response.data), { status: 200, headers: JSON_HEADERS });
 };
 
-/** DELETE /resume（§4.9 第 4 點）：退休題目 → 刪列 → 刪原檔。 */
+/**
+ * DELETE /resume（ARCHITECTURE v1.29 §4.9 第 4 點）：先讀路徑 → 退休題目 → 刪原檔（已不存在視為成功）→ 刪列。
+ * 刪檔失敗 → 502（列仍在，可重試）；刪列失敗 → 500（重試時刪檔視為成功再刪列）；沒有履歷列 → 404。
+ */
 export const deleteResume: ResumeRoute = async (_req, ctx, deps) => {
   const store = deps.resumeStore(ctx);
   const path = await store.readStoragePath();
@@ -124,13 +127,13 @@ export const deleteResume: ResumeRoute = async (_req, ctx, deps) => {
 
   const retired = await store.retireQuestions();
   if (!retired.ok) return failure(retired.error);
-  const deleted = await store.deleteRow();
-  if (!deleted.ok) return failure(deleted.error);
   const removed = await store.removeFile(path.value);
   if (!removed.ok) {
     deps.log(`resume remove kind=${removed.error.kind}`);
     return failure(removed.error);
   }
+  const deleted = await store.deleteRow();
+  if (!deleted.ok) return failure(deleted.error);
   const body = ResumeDeleteResponseSchema.safeParse({ deleted: true });
   if (!body.success) return failure({ kind: 'internal', message: 'resume response failed its own schema' });
   return new Response(JSON.stringify(body.data), { status: 200, headers: JSON_HEADERS });

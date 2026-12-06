@@ -38,11 +38,11 @@ export type ResumeStore = {
   readonly readStoragePath: () => Res<string | null>;
   /** `replace_resume`：一個交易裡退休舊題、換掉 `resume` 列、寫新題；回新題的 id（順序同輸入）。 */
   readonly replace: (input: ReplaceResumeInput) => Res<readonly QuestionId[]>;
-  /** §4.9 第 4 點第 1 步。 */
+  /** §4.9 第 4 點第 1 步（v1.29）。 */
   readonly retireQuestions: () => Res<null>;
-  /** §4.9 第 4 點第 2 步。 */
+  /** §4.9 第 4 點第 3 步（v1.29，最後才刪列）。 */
   readonly deleteRow: () => Res<null>;
-  /** §4.9 第 4 點第 3 步（也用於換新履歷後刪舊原檔）；失敗 → `storage_failed`（op `delete`）。 */
+  /** §4.9 第 4 點第 2 步（也用於換新履歷後刪舊原檔）；物件已不存在視為成功；失敗 → `storage_failed`（op `delete`）。 */
   readonly removeFile: (path: string) => Res<null>;
   /** 只轉呼叫 insertProviderCall（不含文字與路徑）。 */
   readonly recordCall: (r: ProviderCallRecord) => Res<null>;
@@ -62,6 +62,9 @@ const PathRowSchema = z.object({ storage_path: z.string() });
 const IdsSchema = z.array(QuestionIdSchema);
 
 const deleteFailed = (): AppError => ({ kind: 'storage_failed', op: 'delete', message: 'storage delete failed' });
+
+/** Storage 回「物件不存在」：視為刪檔成功（v1.29 §4.9 第 4 點；Storage 對不存在物件回不回錯未驗證，兩種都收）。 */
+const isMissingObject = (e: StorageError): boolean => e.statusCode === '404' || e.message.toLowerCase().includes('not found');
 
 export function resumeStoreFrom(client: ResumeDbClient, userId: UserId): ResumeStore {
   return {
@@ -101,11 +104,18 @@ export function resumeStoreFrom(client: ResumeDbClient, userId: UserId): ResumeS
     removeFile: async (path) => {
       const res = await tryCatchAsync(async () => await client.removeFile(path), deleteFailed);
       if (!res.ok) return err(res.error);
-      return res.value.error === null ? ok(null) : err(deleteFailed());
+      const e = res.value.error;
+      return e === null || isMissingObject(e) ? ok(null) : err(deleteFailed());
     },
     recordCall: (r) => insertProviderCall(client.db, userId, r),
   };
 }
+
+const readStatusCode = (e: unknown): string | undefined => {
+  if (typeof e !== 'object' || e === null || !('statusCode' in e)) return undefined;
+  const code: unknown = e.statusCode;
+  return typeof code === 'string' || typeof code === 'number' ? String(code) : undefined;
+};
 
 /** index.ts 的接線：使用者身分，受 RLS 限制。 */
 export function createResumeStore(ctx: AuthContext, env: SupabaseEnv): ResumeStore {
@@ -137,7 +147,7 @@ export function createResumeStore(ctx: AuthContext, env: SupabaseEnv): ResumeSto
     rpc: (fn, args) => sb.rpc(fn, args),
     removeFile: async (path) => {
       const { error } = await sb.storage.from(RESUME_BUCKET).remove([path]);
-      return { error: error === null ? null : { message: error.message } };
+      return { error: error === null ? null : { message: error.message, statusCode: readStatusCode(error) } };
     },
   };
   return resumeStoreFrom(client, ctx.userId);

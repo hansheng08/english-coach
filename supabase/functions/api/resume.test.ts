@@ -222,32 +222,53 @@ describe('DELETE /resume', () => {
     return { order, t: setup({ store }) };
   };
 
-  it('(AC-T36-5) (TC-7) 依序退休 → 刪列 → 刪原檔，回 {deleted: true}', async () => {
-    const { order, t } = steps();
+  it('(AC-T36-5) (TC-7) (AC-T36-17) (TC-20) 依序退休 → 刪原檔 → 刪列，removeFile 用讀到的路徑，回 {deleted: true}', async () => {
+    const paths: string[] = [];
+    const { order, t } = steps({
+      removeFile: (path) => {
+        order.push('file');
+        paths.push(path);
+        return Promise.resolve(ok(null));
+      },
+    });
     const res = await t.del();
     expect(res.status).toBe(200);
     expect(ResumeDeleteResponseSchema.parse(await res.json())).toEqual({ deleted: true });
-    expect(order).toEqual(['retire', 'row', 'file']);
+    expect(order).toEqual(['retire', 'file', 'row']);
+    expect(paths).toEqual([OLD_PATH]);
   });
 
-  it('(AC-T36-5) (TC-7) 第 2 步失敗 → 500 db_failed，不刪原檔', async () => {
-    const { order, t } = steps({ deleteRow: () => Promise.resolve(err({ kind: 'db_failed', message: 'delete resume failed' })) });
-    const res = await t.del();
-    expect(res.status).toBe(500);
-    expect((await errorOf(res)).kind).toBe('db_failed');
-    expect(order).toEqual(['retire']);
-  });
-
-  it('(AC-T36-5) (TC-7) 第 3 步失敗 → 502 storage_failed（可重試）', async () => {
-    const { t } = steps({ removeFile: () => Promise.resolve(err({ kind: 'storage_failed', op: 'delete', message: 'storage delete failed' })) });
-    const res = await t.del();
+  it('(AC-T36-5) (TC-7) (AC-T36-17) (TC-21) 刪檔失敗 → 502 storage_failed（可重試），不刪列', async () => {
+    const failing = steps({
+      removeFile: () => {
+        failing.order.push('file');
+        return Promise.resolve(err({ kind: 'storage_failed', op: 'delete', message: 'storage delete failed' }));
+      },
+    });
+    const res = await failing.t.del();
     expect(res.status).toBe(502);
     const e = await errorOf(res);
     expect(e.kind).toBe('storage_failed');
     expect(e.retryable).toBe(true);
+    expect(failing.order).toEqual(['retire', 'file']);
   });
 
-  it('(AC-T36-5) (TC-7) 沒有履歷 → 404 not_found', async () => {
+  it('(AC-T36-5) (TC-7) (AC-T36-18) (TC-23) 刪列失敗 → 500 db_failed（可重試）；退休失敗 → 不刪檔也不刪列', async () => {
+    const rowFail = steps({ deleteRow: () => Promise.resolve(err({ kind: 'db_failed', message: 'delete resume failed' })) });
+    const res = await rowFail.t.del();
+    expect(res.status).toBe(500);
+    const e = await errorOf(res);
+    expect(e.kind).toBe('db_failed');
+    expect(e.retryable).toBe(true);
+    expect(rowFail.order).toEqual(['retire', 'file']);
+
+    const retireFail = steps({ retireQuestions: () => Promise.resolve(err({ kind: 'db_failed', message: 'update question failed' })) });
+    const res2 = await retireFail.t.del();
+    expect(res2.status).toBe(500);
+    expect(retireFail.order).toEqual([]);
+  });
+
+  it('(AC-T36-5) (TC-7) (AC-T36-20) (TC-24) 沒有履歷 → 404 not_found，三步都不跑', async () => {
     const { order, t } = steps({ readStoragePath: () => Promise.resolve(ok(null)) });
     const res = await t.del();
     expect(res.status).toBe(404);
