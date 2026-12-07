@@ -128,3 +128,26 @@ QA 擁有的工作文件。每個進 QA 的 PR 追加一節，不覆寫舊內容
   - 換新履歷時刪舊檔失敗、或 `POST /resume` 失敗後刪剛上傳的檔失敗，會留下孤兒檔；任務單明文接受（只記 log）。
 - 缺陷：無（D-1、D-2 已修正）。
 - 待補驗 AC：AC-T36-11（預覽網址與憲章 §15.9 UI 檢查，屬 O-022）。
+
+## T-027a：建卡、lookup、enrich 後端與 `ApiClient`（含 T-027a-fix1；`task/T-027a`；2026-12-07 台北時間）
+
+- PR：https://github.com/hansheng08/english-coach/pull/264（`task/T-027a`，library PR，沒有畫面，只驗單元層與 AC 語意）
+- head SHA：`f5ba25de0eaef38343d86b83d09f6378b176217b`（合併 `main` 的 `a8df32245c63daf552f44b2627cc3c36eefe6bd9`；父提交為 `[QA] T-027a mutants` `587b724c1d3992975fcfa8d88230ad6685f3479d`）。合併乾淨：combined diff 為空；`diff(587b724, f5ba25d)` 與 main 一側（`docs/TASKS.md`、`docs/tasks/T-027a-fix1.md`）相同，沒有產品檔重疊。`mergeStateStatus` 為 CLEAN。
+- CI run：https://github.com/hansheng08/english-coach/actions/runs/47756505114（`pull_request`，同 head，attempt 1，2026-12-07 13:28:12–13:44:13 台北時間，`## ci-ok: PASS`，`Skipped (not verified): none`）。Vitest 335 個檔、3271 個測試全過；db-test `OK 17 file(s), 523 test(s)`（db job `Result: PASS`）；e2e 160 通過、0 失敗；突變 15／15 KILLED（M1～M15）；`scope-check`、`ac-coverage`、`report-lint`（`T-027a.md`、`T-027a-fix1.md`）均 OK。同一 head 的 push run https://github.com/hansheng08/english-coach/actions/runs/47756499071 success（`ci-ok (push)`，依設計略過 db／e2e／taskcheck）。`g3-comment-guard`（commits/f5ba25d/status）success，「0 comment(s), no violation」。
+- 驗收範圍：依憲章 2026-12-06 修訂第 1 點，fix1 只看 `861ad8d..7a44d76`；update-branch 只核對合併是否乾淨與 main 帶入的檔。沒有重跑突變、全量 vitest、db、e2e。
+- 結論：通過。AC-T27-1～AC-T27-9、AC-T27-15～AC-T27-18 通過；D-1 已關閉。AC-T27-3 為單元層通過（見前置 5）。
+- AC：
+  - AC-T27-1 通過：D-1 已由 fix1 修正。
+  - AC-T27-2 通過；E1「含 chunk」與 S1 比對改由 AC-T27-18 規定。
+  - AC-T27-3 通過（單元層）；PostgREST 實際回傳形狀見前置 5。
+  - AC-T27-4～AC-T27-9、AC-T27-15、AC-T27-16 通過。
+  - AC-T27-17 通過：TC-14～16 與 trim／省略案例。
+  - AC-T27-18 通過：檔案不含 `chunkKey`／`detectChunkHits`；大小寫與連續空白折疊、連字號不折疊。
+- 範圍：產品與測試變更都在任務單「要做」清單內；main 併入的只有任務單與 TASKS.md。
+- 缺陷：無（D-1 已關閉）。
+- 非阻擋備註：
+  - TC-16 不能單獨證明 handler 有呼叫 `checkMeaningZh`（請求 schema 先擋 `'OK'`）；trim 案例有鎖住寫入。不另開修正單。
+  - E1 的「含 chunk」改為內部子字串＋詞界，不再用 `detectChunkHits`，這是 AC-T27-18 的規定。
+  - 規則名 `adr027-01` 沒有對應 ADR-027。
+- 前置 5（§4.22.6 PostgREST 四項）：EVENTS.log 有 2026-12-07 11:05 派 SRE，以及標為 11:13、註明「補記於 13:14」的完成紀錄（本機 supabase start，main `89a4c23`，CLI 3.2.0，未連雲端）。已記下：回傳長度 1 的陣列、`r_card` 為巢狀物件且含 `chunk_key`、`p_priority_new` 為 null 時 HTTP 400 與 code `22004`。未記錄 ARCH 寫死的 message（`create_card: p_priority_new must not be null`）。另記了 `r_already_collected` 新建 false、重複 true（同 id），不在四項之內。因此不以該紀錄把 AC-T27-3 改為完整通過。QA 未自行實測。
+- 突變：`docs/qa/mutants/T-027a.json` 15 筆，PR run 15／15 KILLED。
