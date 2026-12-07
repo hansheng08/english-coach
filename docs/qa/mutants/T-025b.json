@@ -1,0 +1,448 @@
+{
+  "task": "T-025b",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "DAILY_MAX - sel.oldCardIds.length - sel.newCardIds.length;",
+      "after": "DAILY_MAX - sel.oldCardIds.length;",
+      "expectFail": [
+        "(AC-T25-20) (TC-30)",
+        "(AC-T25-43) (TC-65)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "Math.max(0, room - seeds.length)",
+      "after": "Math.max(0, room)",
+      "expectFail": [
+        "(AC-T25-43) (TC-65)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "if (room <= 0 || deps.store.topUpSeedCards === undefined)",
+      "after": "if (room < 0 || deps.store.topUpSeedCards === undefined)",
+      "expectFail": [
+        "(AC-T25-43) (TC-65)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "c.sourceType !== 'seed' && ",
+      "after": "",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "(!hasText(c.exampleEn) || !hasText(c.meaningZh))",
+      "after": "(!hasText(c.exampleEn) && !hasText(c.meaningZh))",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "exampleEn: card.exampleEn === null ? item.checked.exampleEn : null,",
+      "after": "exampleEn: item.checked.exampleEn,",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "meaningZh: card.meaningZh === null ? item.checked.meaningZh : null,",
+      "after": "meaningZh: item.checked.meaningZh,",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "synonyms: (card.synonyms ?? []).length === 0 ? [...item.checked.synonyms] : null,",
+      "after": "synonyms: [...item.checked.synonyms],",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "if (llmReady !== null && sent.length > 0) {",
+      "after": "if (llmReady !== null) {",
+      "expectFail": [
+        "(AC-T25-39) (TC-55)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "reason = 'llm_batch_failed';",
+      "after": "reason = 'resolve_failed';",
+      "expectFail": [
+        "(AC-T25-22) (TC-35)",
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "if (llm !== undefined && !llm.ok) reason = noonFallbackFromLlmFailure(llm.error);",
+      "after": "if (false) reason = noonFallbackFromLlmFailure(llm!.error);",
+      "expectFail": [
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "return 'settings_read_failed';",
+      "after": "return 'usage_read_failed';",
+      "expectFail": [
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "return 'usage_read_failed';",
+      "after": "return 'settings_read_failed';",
+      "expectFail": [
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "failure.error.reason === 'no_consent' ? 'no_consent' : 'monthly_cap_reached'",
+      "after": "failure.error.reason === 'no_consent' ? 'monthly_cap_reached' : 'no_consent'",
+      "expectFail": [
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "return 'resolve_failed';",
+      "after": "return 'llm_batch_failed';",
+      "expectFail": [
+        "(AC-T25-38) (TC-53)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "!postponed.has(id) && ",
+      "after": "",
+      "expectFail": [
+        "(AC-T25-25) (TC-39)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "if (postponed.size > 0) {",
+      "after": "if (false) {",
+      "expectFail": [
+        "(AC-T25-25) (TC-39)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/_shared/plan/noon-material.ts",
+      "before": "NOON_MATERIAL_TIMEOUT_MS = 30_000",
+      "after": "NOON_MATERIAL_TIMEOUT_MS = 20_000",
+      "expectFail": [
+        "(AC-T25-22) (TC-34)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/_shared/plan/noon-material.ts",
+      "before": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 8192",
+      "after": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 4096",
+      "expectFail": [
+        "(AC-T25-22) (TC-34)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/_shared/plan/noon-material.ts",
+      "before": "if (wanted.has(item.i) && !out.has(item.i)) out.set(item.i, item);",
+      "after": "if (wanted.has(item.i)) out.set(item.i, item);",
+      "expectFail": [
+        "(AC-T25-23) (TC-36)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/functions/_shared/plan/noon-material.ts",
+      "before": "if (wanted.has(item.i) && !out.has(item.i)) out.set(item.i, item);",
+      "after": "if (!out.has(item.i)) out.set(item.i, item);",
+      "expectFail": [
+        "(AC-T25-23) (TC-36)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/functions/_shared/ai/enrich.ts",
+      "before": "ENRICH_BATCH_TIMEOUT_MS = 20_000",
+      "after": "ENRICH_BATCH_TIMEOUT_MS = 30_000",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/functions/_shared/ai/enrich.ts",
+      "before": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096",
+      "after": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 2_048",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/functions/_shared/ai/enrich.ts",
+      "before": "if (input === undefined || seen.has(item.i)) continue;",
+      "after": "if (input === undefined) continue;",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/functions/_shared/ai/enrich.ts",
+      "before": "if (input === undefined || seen.has(item.i)) continue;",
+      "after": "if (seen.has(item.i)) continue;",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/functions/_shared/ai/enrich.ts",
+      "before": "source_sentence: c.sourceSentence === null ? null : stripMarkers(c.sourceSentence),",
+      "after": "source_sentence: c.sourceSentence,",
+      "expectFail": [
+        "(AC-T25-21) (TC-32)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "{ p_user_id: userId, p_limit: limit }",
+      "after": "{ p_user_id: userId, p_limit: 25 }",
+      "expectFail": [
+        "(AC-T25-20) (TC-61)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "if (!Array.isArray(res.value)) return err(shapeError('top_up_seed_cards'));",
+      "after": "",
+      "expectFail": [
+        "(AC-T25-20) (TC-61)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "claimed_at.lt.\"${staleBefore}\"",
+      "after": "claimed_at.lt.${staleBefore}",
+      "expectFail": [
+        "(AC-T25-34) (TC-48)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "export const PREGENERATE_TTS_TIMEOUT_MS = 8000;",
+      "after": "export const PREGENERATE_TTS_TIMEOUT_MS = 1000;",
+      "expectFail": [
+        "(AC-T25-26) (TC-40)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "if (found.ok && found.value !== null) {",
+      "after": "if (found.ok) {",
+      "expectFail": [
+        "(AC-T25-26) (TC-40)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "errorKind: audio.ok ? null : audio.error.kind,",
+      "after": "errorKind: null,",
+      "expectFail": [
+        "(AC-T25-26) (TC-40)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "uploaded !== null && uploaded.ok ? path : null",
+      "after": "path",
+      "expectFail": [
+        "(AC-T25-26) (TC-40)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (count < 5 || count > 25) return null;",
+      "after": "if (count < 4 || count > 25) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (count < 5 || count > 25) return null;",
+      "after": "if (count < 5 || count > 26) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (t.includes('/') || /[\\r\\n]/.test(t)) return null;",
+      "after": "if (t.includes('/')) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "packages/domain/src/noon.ts",
+      "before": "const content = wordsOf(chunk).filter((w) => !FUNCTION_WORDS.has(w));",
+      "after": "const content = wordsOf(chunk);",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "packages/domain/src/noon.ts",
+      "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
+      "after": "return length >= 0 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "packages/domain/src/noon.ts",
+      "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
+      "after": "return length >= 1 && length <= 61 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "packages/domain/src/noon.ts",
+      "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
+      "after": "return length >= 1 && length <= 60 && !ASCII_LETTER.test(t) ? t : null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (raw.length !== 3) return null;",
+      "after": "if (raw.length < 3) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (count < 1 || count > 6) return null;",
+      "after": "if (count < 0 || count > 6) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (count < 1 || count > 6) return null;",
+      "after": "if (count < 1 || count > 7) return null;",
+      "expectFail": [
+        "(AC-T25-23) (TC-37)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (raw.length < 3 || raw.length > 6) return null;",
+      "after": "if (raw.length < 3 || raw.length > 7) return null;",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "packages/domain/src/noon.ts",
+      "before": "if (raw.length < 3 || raw.length > 6) return null;",
+      "after": "if (raw.length < 2 || raw.length > 6) return null;",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "packages/domain/src/noon.ts",
+      "before": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length === 1 ? blocks : null;",
+      "after": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length <= 1 ? blocks : null;",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "packages/domain/src/noon.ts",
+      "before": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length === 1 ? blocks : null;",
+      "after": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length >= 1 ? blocks : null;",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "packages/domain/src/noon.ts",
+      "before": "for (let attempt = 0; attempt < 10; attempt += 1) {",
+      "after": "for (let attempt = 0; attempt < 1; attempt += 1) {",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "packages/domain/src/noon.ts",
+      "before": "const next = mulberry32(base + attempt);",
+      "after": "const next = mulberry32(base);",
+      "expectFail": [
+        "(AC-T25-24) (TC-38)"
+      ]
+    }
+  ]
+}
