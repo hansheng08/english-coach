@@ -207,6 +207,51 @@ describe('buildNoonItem with an LLM item (ARCHITECTURE §4.14.2)', () => {
     expect(plain.cloze_en).toBe('We asked the vendor to ____ of chiplets this quarter.');
   });
 
+  it('(AC-T25-45) (TC-68) plain_en: 4 and 26 words, a newline, and function-word-only chunk overlap (M34–M37)', () => {
+    const plainOf = (plain: string, chunk = 'drive adoption'): string | null =>
+      buildNoonItem(card({ chunk }), { ...good, plain_en: plain }, PLAN_DATE).plain_en;
+    const words = (n: number): string => Array.from({ length: n }, (_, i) => `w${String.fromCharCode(97 + i)}`).join(' ');
+    expect(plainOf(words(4))).toBeNull();
+    expect(plainOf(words(5))).toBe(words(5));
+    expect(plainOf(words(25))).toBe(words(25));
+    expect(plainOf(words(26))).toBeNull();
+    expect(plainOf('one two three\nfour five six')).toBeNull();
+    // chunk holding a function word: only content words are forbidden in plain_en
+    expect(plainOf('We went up the hill to see them there', 'drive up adoption')).toBe('We went up the hill to see them there');
+    expect(plainOf('We went up the hill to see adoption there', 'drive up adoption')).toBeNull();
+  });
+
+  it('(AC-T25-45) (TC-69) context_zh: empty, 61 chars, no Han character (M38–M40)', () => {
+    const ctx = (c: string): string | null => buildNoonItem(card(), { ...good, context_zh: c }, PLAN_DATE).context_zh;
+    expect(ctx('')).toBeNull();
+    expect(ctx('   ')).toBeNull();
+    expect(ctx('採')).toBe('採');
+    expect(ctx('採'.repeat(60))).toBe('採'.repeat(60));
+    expect(ctx('採'.repeat(61))).toBeNull();
+    expect(ctx('12345')).toBeNull();
+    expect(ctx('！！！')).toBeNull();
+  });
+
+  it('(AC-T25-45) (TC-70) distractors: exactly 3, and an empty one fails (M41, M42)', () => {
+    const d = (list: string[]): string[] | null => buildNoonItem(card(), { ...good, distractors: list }, PLAN_DATE).distractors;
+    expect(d(['a b', 'c d', 'e f'])).toEqual(['a b', 'c d', 'e f']);
+    expect(d(['a b', 'c d', 'e f', 'g h'])).toBeNull();
+    expect(d(['', 'c d', 'e f'])).toBeNull();
+  });
+
+  it('(AC-T25-45) (TC-70) blocks: 2 or 7 fail, 3 and 6 pass, the chunk twice as a block fails (M44, M45, M47)', () => {
+    const b = (example: string, blocks: string[], chunk = 'drive adoption'): readonly string[] | null =>
+      buildNoonItem(card({ exampleEn: example, chunk }), { ...good, blocks }, PLAN_DATE).blocks;
+    const six = ['We', 'asked', 'the', 'vendor', 'to', 'drive adoption'];
+    expect(b('We asked the vendor to drive adoption', six)).toEqual(six);
+    const seven = ['We', 'asked', 'the', 'vendor', 'to', 'drive adoption', 'now'];
+    expect(b('We asked the vendor to drive adoption now', seven)).toBeNull();
+    const three = ['We', 'drive adoption', 'now'];
+    expect(b('We drive adoption now', three)).toEqual(three);
+    expect(b('We drive adoption', ['We', 'drive adoption'])).toBeNull();
+    expect(b('drive adoption and drive adoption now', ['drive adoption', 'and', 'drive adoption', 'now'])).toBeNull();
+  });
+
   it('(AC-T25-23) (TC-37) distractors need a cloze sentence, exactly three, and no repeat or chunk', () => {
     expect(buildNoonItem(card({ exampleEn: 'We asked the vendor about chiplets this quarter please.' }), good, PLAN_DATE).distractors).toBeNull();
     expect(buildNoonItem(card(), { ...good, distractors: ['a b', 'c d'] }, PLAN_DATE).distractors).toBeNull();

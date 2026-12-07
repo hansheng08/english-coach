@@ -299,6 +299,33 @@ describe('prepareNoon (T-025b: enrich and the material request)', () => {
     expect(list.noonItems[list.cardIds.indexOf(cardId(3))]).toMatchObject({ plain_en: null, distractors: null, blocks: null });
   });
 
+  it('(AC-T25-45) (TC-72) a card that already has meaning_zh or synonyms keeps them: only the empty fields are written (M7, M8)', async () => {
+    const cards = [
+      newCard(1, { chunk: 'alpha move', exampleEn: null, meaningZh: '原本的意思' }),
+      { ...newCard(2, { chunk: 'beta move', exampleEn: null, meaningZh: null }), synonyms: ['keep me', 'and me'] },
+      newCard(3, { chunk: 'gamma move', exampleEn: null, meaningZh: null }),
+    ];
+    const llm = scripted({
+      enrich: ok({
+        items: [
+          enrichItem(0, 'alpha move', { meaning_zh: '新的意思' }),
+          enrichItem(1, 'beta move', { meaning_zh: '貝塔動作' }),
+          enrichItem(2, 'gamma move', { meaning_zh: '伽瑪動作' }),
+        ],
+      }),
+    });
+    const { mem, result } = run({ cards }, llm.llm);
+    expectOk(await result);
+    const written = mem.state.enrichWrites[0] ?? [];
+    expect(written.map((w) => w.cardId)).toEqual([cardId(1), cardId(2), cardId(3)]);
+    expect(written[0]?.enrichment.meaningZh).toBeNull(); // the card has a meaning already
+    expect(written[0]?.enrichment.synonyms).toEqual(['first option', 'second option']); // no synonyms yet → filled
+    expect(written[1]?.enrichment.meaningZh).toBe('貝塔動作');
+    expect(written[1]?.enrichment.synonyms).toBeNull(); // the card has synonyms already
+    expect(written[2]?.enrichment.meaningZh).toBe('伽瑪動作');
+    expect(written[2]?.enrichment.synonyms).toEqual(['first option', 'second option']);
+  });
+
   it('(AC-T25-21) (TC-33) (AC-T25-25) (TC-39) an enrich error writes nothing and the plan still goes on; a card with neither field is postponed (no write at all) and the 16th old card fills in with only cloze_en', async () => {
     const due = (n: number, over: Parameters<typeof dueCard>[2] = {}) => dueCard(n, `2026-11-${String(n).padStart(2, '0')}`, over);
     const cards = [due(1, { exampleEn: null, meaningZh: null }), ...Array.from({ length: 15 }, (_, i) => due(i + 2)), ...Array.from({ length: 10 }, (_, i) => newCard(i + 30))];

@@ -26,6 +26,7 @@ import {
   claimPlan,
   CLAIM_LEASE_SECONDS,
   noonFallbackFromLlmFailure,
+  PREGENERATE_TTS_TIMEOUT_MS,
   preparePlan,
   runPrepare,
   toPlanLlmFailure,
@@ -836,6 +837,10 @@ describe('T-025b: pre-generated shadowing TTS (§4.12.1, §4.19, §4.13.4)', () 
     expect(t.records.filter((r) => r.capability === 'tts')).toHaveLength(3); // cache hits are not recorded
     expect(t.records.filter((r) => r.capability === 'tts').map((r) => r.errorKind)).toEqual([null, null, 'timeout']);
     expect(done?.meta).toMatchObject({ ttsProvider: 'azure-speech', ttsVoice: VOICE });
+  });
+
+  it('(AC-T25-45) (TC-73) the pre-generation timeout constant is 8000 ms (M30)', () => {
+    expect(PREGENERATE_TTS_TIMEOUT_MS).toBe(8000);
   });
 
   it('(AC-T25-26) (TC-40) everything cached: no synthesize, no provider_call, tts names are null; a failing upload leaves only that tts_path null', async () => {
