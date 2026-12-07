@@ -8,7 +8,9 @@ import {
   toApiErrorBody,
   type AppError,
   type CardEnrichment,
+  type CreateCardRequest,
 } from '@english-coach/contracts';
+import { checkExampleEn, checkMeaningZh, checkSynonyms } from '@english-coach/domain';
 import { enrichCard } from '../_shared/ai/enrich.ts';
 import { lookupSelection } from '../_shared/ai/lookup.ts';
 import type { CardDb } from '../_shared/db/cards.ts';
@@ -66,7 +68,31 @@ export const postCards: CardRoute = async (req, ctx, deps) => {
       })),
     });
   }
-  const created = await deps.cardDb(ctx).createCard(parsed.data, false);
+  // AC-T27-1：有值的欄位套 E1／S1／C3，並寫入 trim 後的值；省略的欄位不檢查。
+  const { exampleEn, synonyms, meaningZh, ...rest } = parsed.data;
+  const checked: CreateCardRequest = { ...rest };
+  const fieldFail = (field: string, e: AppError): Response =>
+    failure(
+      e.kind === 'validation'
+        ? { ...e, issues: e.issues.map((i) => ({ path: field, message: i.message })) }
+        : e,
+    );
+  if (exampleEn !== undefined) {
+    const r = checkExampleEn(exampleEn, rest.chunk);
+    if (!r.ok) return fieldFail('exampleEn', r.error);
+    checked.exampleEn = r.value;
+  }
+  if (synonyms !== undefined) {
+    const r = checkSynonyms(synonyms, rest.chunk);
+    if (!r.ok) return fieldFail('synonyms', r.error);
+    checked.synonyms = [...r.value];
+  }
+  if (meaningZh !== undefined) {
+    const r = checkMeaningZh(meaningZh);
+    if (!r.ok) return fieldFail('meaningZh', r.error);
+    checked.meaningZh = r.value;
+  }
+  const created = await deps.cardDb(ctx).createCard(checked, false);
   if (!created.ok) return failure(created.error);
   const response = CreateCardResponseSchema.safeParse(created.value);
   if (!response.success) return failure({ kind: 'internal', message: 'cards response failed its own schema' });

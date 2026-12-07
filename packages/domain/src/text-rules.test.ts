@@ -25,7 +25,7 @@ describe('text rules (AC-T27-2)', () => {
     expect(checkSynonyms(['be accountable for', 'own it'], chunk).ok).toBe(true);
     expect(checkSynonyms(['own it'], chunk).ok).toBe(false);
     expect(checkSynonyms(['a b', 'c d', 'e f', 'g h', 'i j'], chunk).ok).toBe(false);
-    expect(checkSynonyms(['Take-Ownership', 'own it'], chunk).ok).toBe(false);
+    expect(checkSynonyms(['Take-Ownership', 'own it'], chunk).ok).toBe(true); // 連字號不再當相等（TC-17）
     expect(checkSynonyms(['own it', 'Own It'], chunk).ok).toBe(false);
     expect(checkSynonyms(['one two three four five six seven', 'own it'], chunk).ok).toBe(false);
   });
@@ -44,5 +44,18 @@ describe('text rules (AC-T27-2)', () => {
     expect(r.ok).toBe(false);
     expect(r.ok ? '' : JSON.stringify(r.error)).not.toContain('secret');
     expect(r.ok ? '' : r.error.kind).toBe('validation');
+  });
+
+  it('(AC-T27-18) (TC-17) simple normalization: case and spaces are folded, hyphens are not, and there is no chunkKey', () => {
+    const chunk = 'take ownership';
+    expect(checkExampleEn('We will  TAKE   Ownership of this task.', chunk).ok).toBe(true);
+    expect(checkExampleEn('We will take-ownership of this task now.', chunk).ok).toBe(false);
+    expect(checkExampleEn('We should really finish the work today.', chunk).ok).toBe(false);
+    expect(checkSynonyms(['  TAKE   ownership ', 'own it'], chunk).ok).toBe(false);
+    expect(checkSynonyms(['own it', '  OWN   it '], chunk).ok).toBe(false);
+    expect(checkSynonyms(['Take-Ownership', 'own it'], chunk).ok).toBe(true);
+    const source = [checkExampleEn, checkSynonyms].map((f) => f.toString()).join('\n');
+    expect(source).not.toContain('chunkKey');
+    expect(source).not.toContain('detectChunkHits');
   });
 });

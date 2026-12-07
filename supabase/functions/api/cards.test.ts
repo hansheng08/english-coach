@@ -174,6 +174,48 @@ describe('POST /cards (AC-T27-3)', () => {
   });
 });
 
+describe('POST /cards field checks (AC-T27-17)', () => {
+  const GOOD_FIELDS = { exampleEn: '  I will take ownership of this task.  ', synonyms: [' be accountable for ', 'own it'], meaningZh: ' 負起責任 ' };
+  const rejects = async (chunk: string, extra: Record<string, unknown>, path: string) => {
+    const t = setup();
+    const res = await t.post('/cards', { chunk, sourceType: 'manual', ...extra });
+    expect(res.status).toBe(400);
+    const e = await errorOf(res);
+    expect(e.kind).toBe('validation');
+    expect(e.issues?.map((i) => i.path)).toEqual([path]);
+    expect(t.store.rows).toHaveLength(0);
+  };
+
+  it('(AC-T27-17) (TC-14) an example without the chunk is 400 validation on exampleEn and no card is written', async () => {
+    await rejects('take ownership', { exampleEn: 'We should really finish the work today.' }, 'exampleEn');
+  });
+
+  it('(AC-T27-17) (TC-15) synonyms that contain the chunk are 400 validation on synonyms and no card is written', async () => {
+    await rejects('push back', { synonyms: ['push back', 'resist'] }, 'synonyms');
+  });
+
+  it('(AC-T27-17) (TC-16) a meaning without a Han character is 400 validation on meaningZh and no card is written', async () => {
+    await rejects('take ownership', { meaningZh: 'OK' }, 'meaningZh');
+  });
+
+  it('(AC-T27-17) (TC-14) passing values are written trimmed; omitted fields call no check', async () => {
+    const createCard = vi.fn<CardDb['createCard']>((req, priorityNew) => makeTestCardDb().createCard(req, priorityNew));
+    const t = setup({ cardDb: { createCard } });
+    const res = await t.post('/cards', { chunk: 'take ownership', sourceType: 'manual', ...GOOD_FIELDS });
+    expect(res.status).toBe(200);
+    expect(createCard.mock.calls[0]?.[0]).toEqual({
+      chunk: 'take ownership',
+      sourceType: 'manual',
+      exampleEn: 'I will take ownership of this task.',
+      synonyms: ['be accountable for', 'own it'],
+      meaningZh: '負起責任',
+    });
+    const bare = await t.post('/cards', { chunk: 'push back', sourceType: 'manual' });
+    expect(bare.status).toBe(200);
+    expect(createCard.mock.calls[1]?.[0]).toEqual({ chunk: 'push back', sourceType: 'manual' });
+  });
+});
+
 describe('POST /cards/lookup (AC-T27-4)', () => {
   const body = { selection: 'take ownership', sentence: 'We take ownership of it.' };
 

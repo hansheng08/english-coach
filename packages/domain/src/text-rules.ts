@@ -1,8 +1,6 @@
 // 共用文字檢查（ARCHITECTURE §5.8.1）：C3 中文意思、E1 例句、S1 同義替換、K1 chunk。
 // lookup、enrich、checkEnrichItem 都用這一組，規則只有一份。訊息只含規則名稱，不含使用者文字。
 import { ChunkTextSchema, err, newsWords, ok, type AppError, type Result } from '@english-coach/contracts';
-import { detectChunkHits } from './chunk-hit.ts';
-import { chunkKey } from './chunk-key.ts';
 
 export const MEANING_ZH_MAX_CHARS = 30;
 export const EXAMPLE_MIN_WORDS = 5;
@@ -12,6 +10,24 @@ export const SYNONYMS_MAX = 4;
 export const SYNONYM_MAX_WORDS = 6;
 
 const HAN = /\p{Script=Han}/u;
+
+/** 本檔內部的簡單正規化：toLowerCase、trim、連續空白壓成一個（ARCHITECTURE §4.22.4）。 */
+const norm = (text: string): string => text.toLowerCase().trim().replace(/\s+/g, ' ');
+
+const WORD_CHAR = /[\p{L}\p{N}']/u;
+
+/** 正規化後的 text 含 chunk，且前後不是字母、數字或撇號（避免 overtake 之類的子字串）。 */
+function containsChunk(text: string, chunk: string): boolean {
+  const hay = norm(text);
+  const needle = norm(chunk);
+  if (needle === '') return false;
+  for (let i = hay.indexOf(needle); i !== -1; i = hay.indexOf(needle, i + 1)) {
+    const before = i === 0 ? '' : (hay[i - 1] ?? '');
+    const after = hay[i + needle.length] ?? '';
+    if (!WORD_CHAR.test(before) && !WORD_CHAR.test(after)) return true;
+  }
+  return false;
+}
 
 const fail = (path: string, message: string): Result<never, AppError> =>
   err({ kind: 'validation', message: 'text rule failed', issues: [{ path, message }] });
@@ -25,28 +41,27 @@ export function checkMeaningZh(text: string): Result<string, AppError> {
   return ok(t);
 }
 
-/** E1：trim 後 5～25 個字、沒有「/」與換行、`detectChunkHits` 對 chunk 是 `full`。回傳 trim 後的值。 */
+/** E1：trim 後 5～25 個字、沒有「/」與換行、正規化後含 chunk。回傳 trim 後的值。 */
 export function checkExampleEn(text: string, chunk: string): Result<string, AppError> {
   const t = text.trim();
   const words = newsWords(t).length;
   if (words < EXAMPLE_MIN_WORDS || words > EXAMPLE_MAX_WORDS) return fail('example_en', 'E1 word count');
   if (t.includes('/') || /[\r\n]/.test(t)) return fail('example_en', 'E1 no slash or newline');
-  const hit = detectChunkHits(t, [chunk])[0];
-  if (hit === undefined || hit.level !== 'full') return fail('example_en', 'E1 must contain the chunk');
+  if (!containsChunk(t, chunk)) return fail('example_en', 'E1 must contain the chunk');
   return ok(t);
 }
 
 /** S1：2～4 個；每個 trim 後 1～6 個字；正規化後不等於 chunk、彼此不重複。回傳 trim 後的清單。 */
 export function checkSynonyms(list: readonly string[], chunk: string): Result<readonly string[], AppError> {
   if (list.length < SYNONYMS_MIN || list.length > SYNONYMS_MAX) return fail('synonyms', 'S1 count');
-  const own = chunkKey(chunk);
+  const own = norm(chunk);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const s of list) {
     const t = s.trim();
     const words = newsWords(t).length;
     if (words < 1 || words > SYNONYM_MAX_WORDS) return fail('synonyms', 'S1 word count');
-    const key = chunkKey(t);
+    const key = norm(t);
     if (key === own) return fail('synonyms', 'S1 must differ from the chunk');
     if (seen.has(key)) return fail('synonyms', 'S1 must be unique');
     seen.add(key);
