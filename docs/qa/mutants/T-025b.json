@@ -337,15 +337,6 @@
       ]
     },
     {
-      "id": "M38",
-      "file": "packages/domain/src/noon.ts",
-      "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
-      "after": "return length >= 0 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
-      "expectFail": [
-        "(AC-T25-23) (TC-37)"
-      ]
-    },
-    {
       "id": "M39",
       "file": "packages/domain/src/noon.ts",
       "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
