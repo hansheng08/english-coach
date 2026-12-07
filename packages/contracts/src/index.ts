@@ -32,3 +32,4 @@ export * from './card.ts';
 export * from './evening.ts';
 export * from './plan.ts';
 export * from './tts.ts';
+export * from './resume.ts';

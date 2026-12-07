@@ -1,9 +1,9 @@
-import { ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema } from '@english-coach/contracts';
+import { ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema, StoragePathSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { makeTestApiClient } from '../test/fakes';
 import { createSupabaseApiClient } from './index';
 import supabaseSource from './index.ts?raw';
-import type { AuthLike } from './index';
+import type { AuthLike, ResumeBucketTarget } from './index';
 
 const USER_ID = '8c1f3b52-4d6e-4a7b-9c10-2e5d7f9a0b31';
 
@@ -325,5 +325,115 @@ describe('supabase api client: morning methods', () => {
     expect(fetchFake).toHaveBeenCalledTimes(3);
     expect(globalFetch).not.toHaveBeenCalled();
     globalFetch.mockRestore();
+  });
+});
+
+describe('supabase api client: resume methods (T-036)', () => {
+  const QID = '00000000-0000-4000-8000-0000000036a1';
+  const created = {
+    questions: [{ id: QID, category: 'intro', text: 'Tell me about yourself please now', citedExperience: 'x' }],
+    meta: { llmModel: 'gemini-3.5-flash-lite', provider: 'gemini' },
+  };
+  const upload = {
+    storagePath: StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`),
+    redactedText: 'redacted text',
+    originalFilename: 'resume.pdf',
+    piiRemoved: { phone: 1, email: 0, address: 0 },
+  };
+
+  function resumeClient(respond: (url: string, init: RequestInit | undefined) => Response, bucket?: ResumeBucketTarget) {
+    const fetchFake = vi.fn<typeof globalThis.fetch>((input, init) => Promise.resolve(respond(urlOf(input), init)));
+    const auth = fakeAuth({ getSession: vi.fn(() => Promise.resolve({ data: { session: { user: { id: USER_ID, email: 'a@example.com' } } }, error: null })) });
+    const client = createSupabaseApiClient(
+      auth,
+      { fetch: fetchFake, getAccessToken: () => Promise.resolve('fake-token') },
+      { functionsUrl: FUNCTIONS, restUrl: REST, publishableKey: 'pk-fake', ...(bucket === undefined ? {} : { resumeBucket: bucket }) },
+    );
+    return { client, fetchFake };
+  }
+
+  it('(AC-T36-13) (TC-16) createResume and deleteResume use only the injected fetch and token, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = resumeClient((_url, init) => (init?.method === 'DELETE' ? json(200, { deleted: true }) : json(200, created)));
+    const made = await client.createResume(upload);
+    const removed = await client.deleteResume();
+    expect(made.ok && made.value.questions[0]?.id).toBe(QID);
+    expect(removed).toEqual({ ok: true, value: null });
+    expect(fetchFake).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/resume`);
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer fake-token');
+    expect(fetchFake.mock.calls[1]?.[1]?.method).toBe('DELETE');
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T36-10) (TC-12) the POST body has only the four fields of ResumeUploadSchema', async () => {
+    const { client, fetchFake } = resumeClient(() => json(200, created));
+    await client.createResume(upload);
+    const sent = fetchFake.mock.calls[0]?.[1]?.body;
+    const body = JSON.parse(typeof sent === 'string' ? sent : '{}') as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['originalFilename', 'piiRemoved', 'redactedText', 'storagePath']);
+  });
+
+  it('(AC-T36-8) a failed generation keeps its error kind; a failed delete is db_failed', async () => {
+    const timeout = { error: { kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'slow', retryable: true } };
+    const failed = await resumeClient(() => json(504, timeout)).client.createResume(upload);
+    expect(!failed.ok && failed.error.kind).toBe('timeout');
+    const del = await resumeClient(() => json(500, { error: { kind: 'db_failed', message: 'x', retryable: true } })).client.deleteResume();
+    expect(!del.ok && del.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T36-8) uploadResumeFile puts the file under <user_id>/resume/<uuid>.<ext>; any storage failure is storage_failed', async () => {
+    const uploaded: string[] = [];
+    const okBucket: ResumeBucketTarget = {
+      upload: (path) => {
+        uploaded.push(path);
+        return Promise.resolve({ data: {}, error: null });
+      },
+      remove: () => Promise.resolve({ data: [], error: null }),
+    };
+    const good = await resumeClient(() => json(200, {}), okBucket).client.uploadResumeFile(new Blob(['x']), 'docx');
+    expect(good.ok && good.value).toMatch(new RegExp(`^${USER_ID}/resume/[0-9a-f-]{36}\\.docx$`));
+    expect(uploaded).toHaveLength(1);
+
+    const badBucket: ResumeBucketTarget = {
+      upload: () => Promise.resolve({ data: null, error: { message: 'boom' } }),
+      remove: () => Promise.reject(new Error('boom')),
+    };
+    const { client } = resumeClient(() => json(200, {}), badBucket);
+    const up = await client.uploadResumeFile(new Blob(['x']), 'pdf');
+    expect(!up.ok && up.error).toMatchObject({ kind: 'storage_failed', op: 'upload' });
+    const rm = await client.removeResumeFile(StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`));
+    expect(!rm.ok && rm.error).toMatchObject({ kind: 'storage_failed', op: 'delete' });
+  });
+
+  it('(AC-T36-9) getResume reads resume and the non-retired resume questions with the user token; no resume → null', async () => {
+    const { client, fetchFake } = resumeClient((url) =>
+      url.includes('/resume?')
+        ? json(200, [{ file_name: 'resume.pdf', pii_removed: { phone: 2, email: 1, address: 0 }, uploaded_at: '2026-12-03T04:00:00.123456+00:00' }])
+        : json(200, [{ id: QID, category: 'intro', text: 'Tell me about yourself please now', cited_experience: 'x' }]),
+    );
+    const view = await client.getResume();
+    expect(view.ok && view.value?.fileName).toBe('resume.pdf');
+    expect(view.ok && view.value?.questions[0]?.citedExperience).toBe('x');
+    expect(urlOf(fetchFake.mock.calls[1]?.[0])).toContain('retired=eq.false');
+    const none = await resumeClient(() => json(200, [])).client.getResume();
+    expect(none).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T36-13) (TC-16) the test factory has defaults for the new methods: internal and "not stubbed:"', async () => {
+    const results = await Promise.all([
+      makeTestApiClient().getResume(),
+      makeTestApiClient().deleteResume(),
+      makeTestApiClient().createResume(upload),
+      makeTestApiClient().uploadResumeFile(new Blob(['x']), 'pdf'),
+      makeTestApiClient().removeResumeFile(StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`)),
+    ]);
+    for (const r of results) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toMatch(/^not stubbed:/);
+    }
   });
 });

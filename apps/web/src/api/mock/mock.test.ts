@@ -244,3 +244,53 @@ describe('merge union (T-020-fix3)', () => {
     expect(!signed.ok && signed.error.message).toMatch(/^not stubbed:/);
   });
 });
+
+describe('mock api: resume (T-036)', () => {
+  const upload = {
+    storagePath: StoragePathSchema.parse(`${DEMO_USER_ID}/resume/abc.pdf`),
+    redactedText: 'text',
+    originalFilename: 'My Resume.pdf',
+    piiRemoved: { phone: 2, email: 1, address: 0 },
+  };
+
+  it('(AC-T36-7) (TC-9) default: no resume; createResume gives 15 questions and getResume then returns the new file name and counts', async () => {
+    const { client } = createMockApi('');
+    const before = await client.getResume();
+    expect(before).toEqual({ ok: true, value: null });
+    const made = await client.createResume(upload);
+    expect(made.ok && made.value.questions).toHaveLength(15);
+    const after = await client.getResume();
+    expect(after.ok && after.value?.fileName).toBe('My Resume.pdf');
+    expect(after.ok && after.value?.piiRemoved).toEqual({ phone: 2, email: 1, address: 0 });
+    const removed = await client.deleteResume();
+    expect(removed.ok).toBe(true);
+    expect(await client.getResume()).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T36-8) (TC-10) ?resume=fail fails the first generation only; ?resume=storage-fail and delete-fail likewise', async () => {
+    const gen = createMockApi('?resume=fail').client;
+    const first = await gen.createResume(upload);
+    expect(!first.ok && first.error.kind).toBe('timeout');
+    expect((await gen.createResume(upload)).ok).toBe(true);
+
+    const storage = createMockApi('?resume=storage-fail').client;
+    const up = await storage.uploadResumeFile(new Blob(['x']), 'pdf');
+    expect(!up.ok && up.error.kind).toBe('storage_failed');
+    expect((await storage.uploadResumeFile(new Blob(['x']), 'pdf')).ok).toBe(true);
+
+    const del = createMockApi('?resume=delete-fail').client;
+    expect((await del.getResume()).ok).toBe(true);
+    const failed = await del.deleteResume();
+    expect(!failed.ok && failed.error.kind).toBe('db_failed');
+    const still = await del.getResume();
+    expect(still.ok && still.value).not.toBeNull();
+    expect((await del.deleteResume()).ok).toBe(true);
+  });
+
+  it('(AC-T36-7) ?resume=has starts with a resume of 15 questions', async () => {
+    const { client } = createMockApi('?resume=has');
+    const view = await client.getResume();
+    expect(view.ok && view.value?.questions).toHaveLength(15);
+    expect((await client.deleteResume()).ok).toBe(true);
+  });
+});

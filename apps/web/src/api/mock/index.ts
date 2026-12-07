@@ -6,6 +6,7 @@ import {
   NtdSchema,
   ok,
   PlanDateSchema,
+  ResumeUploadSchema,
   SettingsPatchSchema,
   SettingsSchema,
   SlotStartSchema,
@@ -19,6 +20,7 @@ import type {
   DailyPlan,
   NoonToday,
   PlanDate,
+  ResumeView,
   Settings,
   SettingsPatch,
   SettingsResponse,
@@ -28,6 +30,7 @@ import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
 import { noonFixture } from './fixtures/noon';
+import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
 import type { NoonFixtureSize } from './fixtures/noon';
 
 export const MOCK_MARKER = '__EC_MOCK__';
@@ -164,6 +167,9 @@ export function createMockApi(search: string): ApiRuntime {
   const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
   const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
   const reviewed = loadReviewed(reviewKey);
+  const resumeVariant = resumeVariantOf(search);
+  let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
+  const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -238,6 +244,42 @@ export function createMockApi(search: string): ApiRuntime {
         }),
       ),
     ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 履歷（T-036）：資料只在記憶體；`?resume=` 決定初始狀態與哪一步第一次會失敗（見 fixtures/resume.ts）。
+    getResume: () => Promise.resolve(ok(resume)),
+    uploadResumeFile: () => {
+      if (resumeFailures.has('storage-fail')) {
+        resumeFailures.delete('storage-fail');
+        return Promise.resolve(err({ kind: 'storage_failed', op: 'upload', message: 'mock: resume upload failed' }));
+      }
+      return Promise.resolve(ok(StoragePathSchema.parse(`${DEMO_USER_ID}/resume/${'0'.repeat(8)}-0000-4000-8000-000000000000.pdf`)));
+    },
+    removeResumeFile: () => Promise.resolve(ok(null)),
+    createResume: (req) => {
+      if (resumeFailures.has('fail')) {
+        resumeFailures.delete('fail');
+        return Promise.resolve(
+          err({ kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'mock: question generation timed out' }),
+        );
+      }
+      const body = ResumeUploadSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const questions = mockResumeQuestions();
+      resume = {
+        fileName: body.data.originalFilename,
+        piiRemoved: body.data.piiRemoved,
+        uploadedAt: new Date().toISOString(),
+        questions,
+      };
+      return Promise.resolve(ok({ questions, meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }));
+    },
+    deleteResume: () => {
+      if (resumeFailures.has('delete-fail')) {
+        resumeFailures.delete('delete-fail');
+        return Promise.resolve(err({ kind: 'db_failed', message: 'mock: resume delete failed' }));
+      }
+      resume = null;
+      return Promise.resolve(ok(null));
+    },
     // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
     uploadEveningAudio: () => Promise.resolve(ok(null)),
     submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
