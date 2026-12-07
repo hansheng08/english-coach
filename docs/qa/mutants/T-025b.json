@@ -62,7 +62,7 @@
       "before": "meaningZh: card.meaningZh === null ? item.checked.meaningZh : null,",
       "after": "meaningZh: item.checked.meaningZh,",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-72) a card that already has meaning_zh or synonyms keeps them"
       ]
     },
     {
@@ -71,7 +71,7 @@
       "before": "synonyms: (card.synonyms ?? []).length === 0 ? [...item.checked.synonyms] : null,",
       "after": "synonyms: [...item.checked.synonyms],",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-72) a card that already has meaning_zh or synonyms keeps them"
       ]
     },
     {
@@ -198,7 +198,7 @@
       "before": "ENRICH_BATCH_TIMEOUT_MS = 20_000",
       "after": "ENRICH_BATCH_TIMEOUT_MS = 30_000",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-71) one call with the 20-second and 4096-token limits"
       ]
     },
     {
@@ -207,7 +207,7 @@
       "before": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096",
       "after": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 2_048",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-71) one call with the 20-second and 4096-token limits"
       ]
     },
     {
@@ -216,7 +216,7 @@
       "before": "if (input === undefined || seen.has(item.i)) continue;",
       "after": "if (input === undefined) continue;",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-71) a repeated i keeps only the first item"
       ]
     },
     {
@@ -225,7 +225,7 @@
       "before": "if (input === undefined || seen.has(item.i)) continue;",
       "after": "if (seen.has(item.i)) continue;",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-71) an i that was never sent is skipped"
       ]
     },
     {
@@ -234,7 +234,7 @@
       "before": "source_sentence: c.sourceSentence === null ? null : stripMarkers(c.sourceSentence),",
       "after": "source_sentence: c.sourceSentence,",
       "expectFail": [
-        "(AC-T25-21) (TC-32)"
+        "(AC-T25-45) (TC-71) markers inside source_sentence and meaning_zh are stripped"
       ]
     },
     {
@@ -270,7 +270,7 @@
       "before": "export const PREGENERATE_TTS_TIMEOUT_MS = 8000;",
       "after": "export const PREGENERATE_TTS_TIMEOUT_MS = 1000;",
       "expectFail": [
-        "(AC-T25-26) (TC-40)"
+        "(AC-T25-45) (TC-73) the pre-generation timeout constant is 8000 ms"
       ]
     },
     {
@@ -306,7 +306,7 @@
       "before": "if (count < 5 || count > 25) return null;",
       "after": "if (count < 4 || count > 25) return null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-68) plain_en: 4 and 26 words"
       ]
     },
     {
@@ -315,7 +315,7 @@
       "before": "if (count < 5 || count > 25) return null;",
       "after": "if (count < 5 || count > 26) return null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-68) plain_en: 4 and 26 words"
       ]
     },
     {
@@ -324,7 +324,7 @@
       "before": "if (t.includes('/') || /[\\r\\n]/.test(t)) return null;",
       "after": "if (t.includes('/')) return null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-68) plain_en: 4 and 26 words"
       ]
     },
     {
@@ -333,7 +333,7 @@
       "before": "const content = wordsOf(chunk).filter((w) => !FUNCTION_WORDS.has(w));",
       "after": "const content = wordsOf(chunk);",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-68) plain_en: 4 and 26 words"
       ]
     },
     {
@@ -351,7 +351,7 @@
       "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
       "after": "return length >= 1 && length <= 61 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-69) context_zh: empty, 61 chars"
       ]
     },
     {
@@ -360,7 +360,7 @@
       "before": "return length >= 1 && length <= 60 && HAN.test(t) && !ASCII_LETTER.test(t) ? t : null;",
       "after": "return length >= 1 && length <= 60 && !ASCII_LETTER.test(t) ? t : null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-69) context_zh: empty, 61 chars"
       ]
     },
     {
@@ -369,7 +369,7 @@
       "before": "if (raw.length !== 3) return null;",
       "after": "if (raw.length < 3) return null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-70) distractors: exactly 3"
       ]
     },
     {
@@ -378,7 +378,7 @@
       "before": "if (count < 1 || count > 6) return null;",
       "after": "if (count < 0 || count > 6) return null;",
       "expectFail": [
-        "(AC-T25-23) (TC-37)"
+        "(AC-T25-45) (TC-70) distractors: exactly 3"
       ]
     },
     {
@@ -396,7 +396,7 @@
       "before": "if (raw.length < 3 || raw.length > 6) return null;",
       "after": "if (raw.length < 3 || raw.length > 7) return null;",
       "expectFail": [
-        "(AC-T25-24) (TC-38)"
+        "(AC-T25-45) (TC-70) blocks: 2 or 7 fail"
       ]
     },
     {
@@ -405,7 +405,7 @@
       "before": "if (raw.length < 3 || raw.length > 6) return null;",
       "after": "if (raw.length < 2 || raw.length > 6) return null;",
       "expectFail": [
-        "(AC-T25-24) (TC-38)"
+        "(AC-T25-45) (TC-70) blocks: 2 or 7 fail"
       ]
     },
     {
@@ -423,7 +423,7 @@
       "before": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length === 1 ? blocks : null;",
       "after": "return blocks.filter((b) => wordsOf(b).join(' ') === wanted).length >= 1 ? blocks : null;",
       "expectFail": [
-        "(AC-T25-24) (TC-38)"
+        "(AC-T25-45) (TC-70) blocks: 2 or 7 fail"
       ]
     },
     {
