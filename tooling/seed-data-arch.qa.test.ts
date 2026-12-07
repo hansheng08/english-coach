@@ -23,9 +23,9 @@ beforeAll(async () => {
 const of = (rule: string, file: string) => violations.filter((v) => v.rule === rule && v.from === `${SRC}/${file}`).map((v) => v.to);
 
 describe('QA: seed-data dependency-cruiser rules (T-024)', () => {
-  it('(QA-60) the config text and the loaded rule list end with the two seed-data rules, in order, 17 in total', () => {
+  it('(QA-60) the config text and the loaded rule list end with the two seed-data rules, in order, 18 in total', () => {
     expect(depCruiserSource).toContain("name: 'adr018-01-seed-data-imports'");
-    expect(ruleNames).toHaveLength(17);
+    expect(ruleNames).toHaveLength(18);
     expect(ruleNames.slice(-2)).toEqual(['adr018-01-seed-data-imports', 'adr018-01t-seed-data-tests-imports']);
   });
 
