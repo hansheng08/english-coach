@@ -22,6 +22,7 @@ import {
   VoiceIdSchema,
   type AppError,
   type ArticleId,
+  type CardEnrichment,
   type CardId,
   type CardSourceType,
   type DailyPlan,
@@ -44,7 +45,8 @@ import { z } from 'zod';
 import type { SupabaseEnv } from '../config/env.ts';
 import type { NewsSource } from '../news/types.ts';
 import type { AuthContext } from './auth.ts';
-import { createUserClient, runDb, type PlanDbClient } from './client.ts';
+import { applyCardEnrichment } from './cards.ts';
+import { createUserClient, runDb, type DbResponse, type PlanDbClient } from './client.ts';
 
 /** `daily_plan` 的中午欄位原值（時間字串不經 `Date` 轉換；憑證＝`claimedAt` 原字串，§4.14.6）。 */
 export type StoredNoon = {
@@ -109,6 +111,8 @@ export type PlanCard = {
   readonly exampleEn: string | null;
   readonly meaningZh: string | null;
   readonly sourceType: CardSourceType;
+  /** 中午素材要送給 LLM 的同義替換；沒讀到就是空陣列（選填，以字面值建 `PlanCard` 的既有測試不必補）。 */
+  readonly synonyms?: readonly string[] | undefined;
 };
 
 /** 前一晚首答的診斷；形狀由呼叫端用 contracts 的 evening schema 解析（§4.6）。 */
@@ -150,6 +154,15 @@ export type PlanStore = {
   readonly insertArticle: (input: ArticleInsert) => Res<ArticleId>;
   readonly readFallbackArticle: (planned: NewsCategory) => Res<FallbackArticle | null>;
   readonly listCardCandidates: () => Res<readonly PlanCard[]>;
+  /**
+   * 種子補位（ARCHITECTURE §4.22.6）：只呼叫 rpc `top_up_seed_cards`（`p_user_id` 取自 store，`p_limit` 是 `limit`）；回插入成功的卡，依函式的順序（batch → id）。
+   * 回的張數少於 `limit` 不算失敗。回形狀不符 → `db_failed`。
+   */
+  readonly topUpSeedCards: (limit: number) => Res<readonly PlanCard[]>;
+  /** 還沒轉成卡、也沒被其他來源同一語塊佔用的種子數（rpc `count_unused_seeds`）；回的不是非負整數 → `db_failed`。 */
+  readonly countUnusedSeeds: () => Res<number>;
+  /** 逐張 `applyCardEnrichment`（只補空欄位）；回成功張數，單張失敗略過。沒有 `rpc` 時 `err`。 */
+  readonly enrichCards: (results: readonly { readonly cardId: CardId; readonly enrichment: CardEnrichment }[]) => Res<number>;
   readonly listQuestionCandidates: () => Res<readonly QuestionCandidate[]>;
   readonly readRewriteSource: (planDate: PlanDate) => Res<RewriteSource | null>;
 };
@@ -201,6 +214,7 @@ const CardRowSchema = z.object({
   priority_new: z.boolean(),
   created_at: z.string(),
   source_type: CardSourceTypeSchema,
+  synonyms: z.array(z.string()).nullable().optional(),
 });
 
 const QuestionRowSchema = z.object({
@@ -375,6 +389,34 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
     return ok({ plan: plan.value, claimedAt, noon, frozen });
   };
 
+  /** 一列 `card`（snake_case；多出的欄位如 `chunk_key` 忽略）→ `PlanCard`；形狀不符 → `db_failed`。 */
+  const planCardFrom = (row: unknown, op: string): Result<PlanCard, AppError> => {
+    const parsed = CardRowSchema.safeParse(row);
+    if (!parsed.success) return err(shapeError(op));
+    const r = parsed.data;
+    const schedule = CardScheduleSchema.safeParse({
+      state: r.state,
+      correctCount: r.correct_count,
+      intervalStep: r.interval_step,
+      dueDate: r.due_date,
+    });
+    const createdAtMs = Date.parse(r.created_at);
+    if (!schedule.success || Number.isNaN(createdAtMs)) return err(shapeError(op));
+    return ok({
+      candidate: { cardId: r.id, schedule: schedule.data, priorityNew: r.priority_new, createdAtMs },
+      chunk: r.chunk,
+      exampleEn: r.example_en,
+      meaningZh: r.meaning_zh,
+      sourceType: r.source_type,
+      synonyms: r.synonyms ?? [],
+    });
+  };
+
+  /** 沒有 `rpc` 的 client（舊式字面值）呼叫它時得到 `error`，不丟例外。 */
+  const rpcOf = (fn: string, args: Readonly<Record<string, unknown>>): PromiseLike<DbResponse<unknown>> =>
+    client.rpc?.(fn, args) ?? Promise.resolve({ data: null, error: { message: 'this client has no rpc' } });
+  const callRpc = (fn: string, args: Readonly<Record<string, unknown>>): Res<unknown> => runDb(fn, () => rpcOf(fn, args));
+
   return {
     insertPending: async ({ planDate, plannedCategory, claimedAt }) => {
       const rows = await selectRows(
@@ -398,7 +440,7 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
           .update({ status: 'pending', error: null, failure: null, claimed_at: claimedAt })
           .eq('user_id', userId)
           .eq('plan_date', planDate)
-          .or(`status.eq.failed,and(status.eq.pending,claimed_at.lt.${staleBefore})`)
+          .or(`status.eq.failed,and(status.eq.pending,claimed_at.lt."${staleBefore}")`)
           .select('plan_date'),
       );
       return rows.ok ? ok(rows.value.length > 0) : err(rows.error);
@@ -623,33 +665,49 @@ export function planStoreFrom(client: PlanDbClient, userId: UserId): PlanStore {
       const rows = await selectRows(
         'select card',
         mine('card')
-          .select('id, chunk, example_en, meaning_zh, state, correct_count, interval_step, due_date, priority_new, created_at, source_type')
+          .select('id, chunk, example_en, meaning_zh, synonyms, state, correct_count, interval_step, due_date, priority_new, created_at, source_type')
           .eq('user_id', userId)
           .or('state.eq.collected,state.eq.learning,state.eq.reviewing'),
       );
       if (!rows.ok) return err(rows.error);
       const cards: PlanCard[] = [];
       for (const row of rows.value) {
-        const parsed = CardRowSchema.safeParse(row);
-        if (!parsed.success) return err(shapeError('select card'));
-        const r = parsed.data;
-        const schedule = CardScheduleSchema.safeParse({
-          state: r.state,
-          correctCount: r.correct_count,
-          intervalStep: r.interval_step,
-          dueDate: r.due_date,
-        });
-        const createdAtMs = Date.parse(r.created_at);
-        if (!schedule.success || Number.isNaN(createdAtMs)) return err(shapeError('select card'));
-        cards.push({
-          candidate: { cardId: r.id, schedule: schedule.data, priorityNew: r.priority_new, createdAtMs },
-          chunk: r.chunk,
-          exampleEn: r.example_en,
-          meaningZh: r.meaning_zh,
-          sourceType: r.source_type,
-        });
+        const card = planCardFrom(row, 'select card');
+        if (!card.ok) return err(card.error);
+        cards.push(card.value);
       }
       return ok(cards);
+    },
+
+    topUpSeedCards: async (limit) => {
+      const res = await callRpc('top_up_seed_cards', { p_user_id: userId, p_limit: limit });
+      if (!res.ok) return err(res.error);
+      if (!Array.isArray(res.value)) return err(shapeError('top_up_seed_cards'));
+      const rows: readonly unknown[] = res.value;
+      const cards: PlanCard[] = [];
+      for (const row of rows) {
+        const card = planCardFrom(row, 'top_up_seed_cards');
+        if (!card.ok) return err(card.error);
+        cards.push(card.value);
+      }
+      return ok(cards);
+    },
+
+    countUnusedSeeds: async () => {
+      const res = await callRpc('count_unused_seeds', { p_user_id: userId });
+      if (!res.ok) return err(res.error);
+      const count = z.number().int().min(0).safeParse(res.value);
+      return count.success ? ok(count.data) : err(shapeError('count_unused_seeds'));
+    },
+
+    enrichCards: async (results) => {
+      if (client.rpc === undefined) return err({ kind: 'internal', message: 'this client has no rpc' });
+      let written = 0;
+      for (const { cardId, enrichment } of results) {
+        const applied = await applyCardEnrichment({ from: mine, rpc: rpcOf }, userId, cardId, enrichment);
+        if (applied.ok) written += 1;
+      }
+      return ok(written);
     },
 
     listQuestionCandidates: async () => {

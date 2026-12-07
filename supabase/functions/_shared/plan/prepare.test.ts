@@ -1,8 +1,11 @@
 import {
   err,
   ok,
+  normalizeTtsText,
   toApiErrorBody,
+  TtsSettingsSchema,
   UserIdSchema,
+  type TtsProvider,
   type LlmProvider,
   type AppError,
   type LlmRequest,
@@ -17,7 +20,16 @@ import { FEEDS, FIXTURE_NOW, fakeFetch, recordedWeb, type Route } from '../news/
 import { goodRaw } from '../news/test/rewrite-samples.ts';
 import { JUDGE_PROMPT } from '../news/rewrite.ts';
 import type { NewsSource } from '../news/types.ts';
-import { claimPlan, CLAIM_LEASE_SECONDS, preparePlan, runPrepare } from './prepare.ts';
+import { makeTestTtsStore } from '../db/test/fakes.ts';
+import { ttsObjectPath } from '../tts/cache.ts';
+import {
+  claimPlan,
+  CLAIM_LEASE_SECONDS,
+  noonFallbackFromLlmFailure,
+  preparePlan,
+  runPrepare,
+  toPlanLlmFailure,
+} from './prepare.ts';
 import {
   cardId,
   date,
@@ -96,7 +108,7 @@ function setup(opts: MemOptions & { readonly web?: Record<string, Route>; readon
   const llm = opts.script === 'none' ? null : scriptedLlm(opts.script ?? {});
   const deps = makeTestPlanDeps({
     store,
-    llm: llm === null ? err(perr('not_configured')) : ok({ llm: llm.llm, model: MODEL }),
+    llm: llm === null ? err(toPlanLlmFailure('resolve', perr('not_configured'))) : ok({ llm: llm.llm, model: MODEL }),
     fetch: web.fetch,
     now: () => NOW,
   });
@@ -387,18 +399,19 @@ describe('cards and noon items (§4.14.5)', () => {
     const done = s.state.noonFreezes[0];
     expect(done?.cardIds).toEqual([cardId(1), cardId(3)]);
     expect(done?.seedRemaining).toBeNull();
-    const writes = Object.keys(s.store).filter((k) => /card/i.test(k) && !/list/i.test(k));
-    expect(writes).toEqual([]);
+    // T-025b: the seed top up runs (22 free slots, then 23 after the postponed card leaves) but this store has no seeds, so no card is converted or enriched.
+    expect(s.state.topUps).toEqual([22, 23]);
+    expect(s.state.converted).toEqual([]);
+    expect(s.state.enrichWrites).toEqual([]);
   });
 
-  it('(AC-T25-9) (TC-17) noon items hold only the rule-made cloze_en; no LLM call is made', async () => {
+  it('(AC-T25-9) (TC-17) without an LLM the noon items hold only the rule-made cloze_en and no LLM call is made', async () => {
     const cards = [newCard(1)];
-    const s = setup({ fallback, cards });
+    const s = setup({ fallback, cards, script: 'none' });
     expectOk(await run(s));
     const item = s.state.noonFreezes[0]?.noonItems[0];
     expect(item).toMatchObject({ card_id: cardId(1), cloze_en: 'Rising costs ____ of chiplets.', plain_en: null, distractors: null });
-    expect(s.llm?.judged()).toBe(0);
-    expect(s.llm?.rewritten()).toBe(0);
+    expect(s.llm).toBeNull();
   });
 });
 
@@ -444,7 +457,7 @@ describe('runPrepare', () => {
 
   it('(AC-T55-9) (TC-14) a claimed plan with paid_not_allowed is failed/rewrite and never reads the old article; not_configured still does', async () => {
     const blocked = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
-    const deps = { ...blocked.deps, llm: err<ProviderError>(perr('paid_not_allowed')) };
+    const deps = { ...blocked.deps, llm: err(toPlanLlmFailure('resolve', perr('paid_not_allowed'))) };
     const plan = expectOk(await preparePlan(deps, USER, PLAN_DATE));
     expect(plan.status).toBe('failed');
     if (plan.status === 'failed') {
@@ -463,7 +476,7 @@ describe('runPrepare', () => {
   it('(AC-T55-3) (TC-6) a settings or usage error in llm is failed/internal with that error; no news is fetched', async () => {
     for (const kind of ['db_failed', 'internal'] as const) {
       const s = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
-      const deps = { ...s.deps, llm: err({ kind, message: 'x' }) };
+      const deps = { ...s.deps, llm: err(toPlanLlmFailure('settings', { kind, message: 'x' })) };
       const plan = expectOk(await preparePlan(deps, USER, PLAN_DATE));
       expect(plan.status).toBe('failed');
       if (plan.status === 'failed') {
@@ -550,7 +563,7 @@ describe('T-057 accounting, meta and fallback reason (§4.13.4)', () => {
 
   it('(AC-T57-5) (TC-7) a failed plan writes no provider_meta: fail() has no meta and nothing was recorded', async () => {
     const s = setup({ web: recordedWeb() });
-    const deps = { ...s.deps, llm: err<AppError>({ kind: 'db_failed', message: 'settings' }) };
+    const deps = { ...s.deps, llm: err(toPlanLlmFailure('settings', { kind: 'db_failed', message: 'settings' })) };
     const r = recorded({ ...s, deps });
     expect(expectOk(await preparePlan(r.deps, USER, PLAN_DATE)).status).toBe('failed');
     expect(s.state.completed).toEqual([]);
@@ -560,7 +573,7 @@ describe('T-057 accounting, meta and fallback reason (§4.13.4)', () => {
   it('(AC-T57-3) (TC-4) an existing ready plan is returned without looking at a broken llm cell', async () => {
     const first = setup({ web: recordedWeb(), fallback: ok(defaultFallback('semiconductor')) });
     expectOk(await run(first));
-    const deps = { ...first.deps, llm: err<AppError>({ kind: 'db_failed', message: 'settings' }), tts: err<AppError>({ kind: 'db_failed', message: 'settings' }) };
+    const deps = { ...first.deps, llm: err(toPlanLlmFailure('settings', { kind: 'db_failed', message: 'settings' })), tts: err<AppError>({ kind: 'db_failed', message: 'settings' }) };
     const again = expectOk(await runPrepare(deps, USER, PLAN_DATE));
     expect(again.existing).toBe(true);
     expect(again.plan.status).toBe('ready');
@@ -661,7 +674,7 @@ describe('noon list: lease, freeze, then complete (§4.14.6)', () => {
     expect(s.state.noonFails[0]?.failure.step).toBe('save');
   });
 
-  const newsFails = (s: ReturnType<typeof setup>) => ({ ...s.deps, llm: err<ProviderError>(perr('paid_not_allowed')) });
+  const newsFails = (s: ReturnType<typeof setup>) => ({ ...s.deps, llm: err(toPlanLlmFailure('resolve', perr('paid_not_allowed'))) });
 
   it('(AC-T61-9) (TC-14) daily-prep freezes the list before it writes the news failure, and the failure stays the news one', async () => {
     const s = setup({ web: recordedWeb(), cards: [newCard(1)] });
@@ -694,14 +707,170 @@ describe('noon list: lease, freeze, then complete (§4.14.6)', () => {
     expect(s.state.noonFails[0]?.failure.step).toBe('save');
   });
 
-  it('(AC-T61-12) (TC-20) every freeze on the plan path and the daily-prep path writes a null reason', async () => {
-    const plan = setup({ fallback, cards: [newCard(1)] });
+  it('(AC-T61-12) (TC-20) the plan path with nothing for the LLM to do writes a null reason; the daily-prep path writes the reason of its no-LLM cause', async () => {
+    const plan = setup({ fallback });
     expectOk(await run(plan));
     expect(plan.state.noonFreezes.map((f) => f.reason)).toEqual([null]);
     const prep = setup({ web: recordedWeb(), cards: [newCard(1)] });
     expectOk(await runPrepare(newsFails(prep), USER, PLAN_DATE, { noonBeforeFail: true }));
-    expect(prep.state.noonFreezes.map((f) => f.reason)).toEqual([null]);
+    expect(prep.state.noonFreezes.map((f) => f.reason)).toEqual(['no_consent']);
     const done = plan.state.row?.plan;
     expect(done?.status === 'ready' ? done.noonFallbackReason : 'x').toBeNull();
+  });
+});
+
+describe('T-025b: seeds only under the lease, the failing stage, category_skipped (§4.14.6, §11.2)', () => {
+  const fallback = ok(defaultFallback('semiconductor'));
+
+  it('(AC-T25-20) (TC-52) a plan path that cannot get the noon lease never converts a seed: topUpSeedCards 0 times, the plan fails at noon', async () => {
+    const s = setup({ fallback, seeds: [{ chunk: 'Seed one', batch: 1 }], overrides: { claimNoonLease: () => Promise.resolve(ok(null)) } });
+    const plan = expectOk(await run(s));
+    expect(plan.status === 'failed' ? plan.failure.step : null).toBe('noon');
+    expect(s.state.topUps).toEqual([]);
+    expect(s.state.converted).toEqual([]);
+  });
+
+  it('(AC-T25-41) (TC-57) PlanDeps.llm carries the stage next to the AppError, and the failed plan keeps the T-055 kind and step', async () => {
+    const stages = makeTestPlanDeps().llm;
+    expect(!stages.ok && stages.error.stage).toBe('resolve');
+    expect(!stages.ok && stages.error.error.kind).toBe('not_configured');
+    const cases: readonly [AppError, string, string][] = [
+      [perr('paid_not_allowed'), 'rewrite', 'paid_not_allowed'],
+      [{ kind: 'db_failed', message: 'x' }, 'internal', 'db_failed'],
+      [{ kind: 'internal', message: 'x' }, 'internal', 'internal'],
+    ];
+    for (const [error, step, kind] of cases) {
+      const s = setup({ web: recordedWeb(), fallback });
+      const plan = expectOk(await run({ ...s, deps: { ...s.deps, llm: err(toPlanLlmFailure(kind === 'db_failed' ? 'settings' : 'resolve', error)) } }));
+      expect(plan.status === 'failed' ? plan.failure.step : null).toBe(step);
+      expect(plan.status === 'failed' ? plan.failure.error.kind : null).toBe(kind);
+    }
+  });
+
+  it('(AC-T25-33) (TC-47) a provider error that sends the plan back to an older article keeps only the categories that really had no news', async () => {
+    const semiconductorFeeds = new Set<string>([FEEDS.semiEngineering.url, FEEDS.eeNews.url, FEEDS.semiDigest.url]);
+    const routes = Object.fromEntries(Object.entries(recordedWeb()).filter(([url]) => !semiconductorFeeds.has(url)));
+    const s = setup({ web: routes, script: { rewrite: err(perr('rate_limited')) }, fallback });
+    expect(expectOk(await run(s)).status).toBe('ready');
+    const done = s.state.completed[0];
+    expect(done?.isFallbackArticle).toBe(true);
+    expect(done?.categorySkipped).toEqual(['semiconductor']); // ai was found but its rewrite failed; software was never tried
+    const none = setup({ fallback });
+    expectOk(await run(none));
+    expect(none.state.completed[0]?.categorySkipped).toEqual(['semiconductor', 'ai', 'software']); // the existing TC-11 case is unchanged
+  });
+});
+
+describe('T-025b: pre-generated shadowing TTS (§4.12.1, §4.19, §4.13.4)', () => {
+  const SENTENCES = [
+    'The chip maker said demand for its newest packaging line keeps growing.',
+    'Engineers moved the test flow to a cheaper tool before the quarter ended.',
+    'Several vendors now share the same open interface for memory modules.',
+    'A small team rewrote the scheduler and cut the idle time by half.',
+    'Analysts expect the supply of advanced wafers to stay tight this year.',
+  ];
+  const VOICE = TtsSettingsSchema.parse({ voice: 'azure:en-US-AndrewNeural' }).voice; // not the default voice
+  const article = { ...defaultFallback('semiconductor'), sentences: SENTENCES };
+
+  function ttsSetup(over: { readonly failText?: string; readonly cachedTexts?: readonly string[]; readonly uploadFails?: boolean } = {}) {
+    const s = setup({ fallback: ok(article) });
+    const synthesized: string[] = [];
+    const uploaded: string[] = [];
+    const found: string[] = [];
+    const records: ProviderCallRecord[] = [];
+    const cached = new Set<string>();
+    const provider: TtsProvider = {
+      id: 'azure-speech',
+      capability: 'tts',
+      tier: 'free',
+      displayName: 'Fake TTS',
+      synthesize: (text, voice) => {
+        synthesized.push(`${voice}|${text}`);
+        return Promise.resolve(
+          text === over.failText
+            ? err(perr('timeout'))
+            : ok({ audio: new Uint8Array([1, 2, 3]), mime: 'audio/mpeg' as const, durationMs: 1000 }),
+        );
+      },
+    };
+    const store = makeTestTtsStore({
+      find: (path) => {
+        found.push(path);
+        return Promise.resolve(ok(cached.has(path) ? { bytes: 100 } : null));
+      },
+      upload: (path) => {
+        uploaded.push(path);
+        return Promise.resolve(over.uploadFails === true ? err({ kind: 'storage_failed', op: 'upload', message: 'x' }) : ok(null));
+      },
+    });
+    const deps = {
+      ...s.deps,
+      tts: ok(provider),
+      ttsVoice: VOICE,
+      ttsStore: store,
+      recordCall: (r: ProviderCallRecord) => {
+        records.push(r);
+        return Promise.resolve(ok(null));
+      },
+    };
+    return { s, deps, synthesized, uploaded, found, records, cached, VOICE, markCached: async (texts: readonly string[]) => {
+      for (const t of texts) cached.add(await ttsObjectPath(USER, VOICE, normalizeTtsText(t)));
+    } };
+  }
+
+  it('(AC-T25-26) (TC-40) two cached, two synthesized and one timed-out sentence: four tts_path values, three synthesize calls, two uploads, three recordCall rows, paths use pick.tts.voice, meta names the sent pair, plan ready', async () => {
+    const t = ttsSetup({ failText: SENTENCES[4] ?? '' });
+    await t.markCached([SENTENCES[0] ?? '', SENTENCES[1] ?? '']);
+    const plan = expectOk(await preparePlan(t.deps, USER, PLAN_DATE));
+    expect(plan.status).toBe('ready');
+    const done = t.s.state.completed[0];
+    const paths = done?.shadowItems.map((i) => i.tts_path) ?? [];
+    expect(paths.filter((p) => p !== null)).toHaveLength(4);
+    expect(done?.shadowItems.map((i) => i.tts_path === null)).toEqual([false, false, false, false, true]);
+    for (const item of done?.shadowItems ?? []) {
+      if (item.tts_path !== null) expect(item.tts_path).toBe(await ttsObjectPath(USER, VOICE, normalizeTtsText(item.text)));
+    }
+    expect(t.synthesized).toHaveLength(3);
+    expect(t.synthesized.every((line) => line.startsWith(`${VOICE}|`))).toBe(true);
+    expect(t.uploaded).toHaveLength(2);
+    expect(t.records.filter((r) => r.capability === 'tts')).toHaveLength(3); // cache hits are not recorded
+    expect(t.records.filter((r) => r.capability === 'tts').map((r) => r.errorKind)).toEqual([null, null, 'timeout']);
+    expect(done?.meta).toMatchObject({ ttsProvider: 'azure-speech', ttsVoice: VOICE });
+  });
+
+  it('(AC-T25-26) (TC-40) everything cached: no synthesize, no provider_call, tts names are null; a failing upload leaves only that tts_path null', async () => {
+    const all = ttsSetup();
+    await all.markCached(SENTENCES);
+    expect(expectOk(await preparePlan(all.deps, USER, PLAN_DATE)).status).toBe('ready');
+    expect(all.synthesized).toEqual([]);
+    expect(all.records.filter((r) => r.capability === 'tts')).toEqual([]);
+    expect(all.s.state.completed[0]?.meta).toMatchObject({ ttsProvider: null, ttsVoice: null });
+    expect(all.s.state.completed[0]?.shadowItems.every((i) => i.tts_path !== null)).toBe(true);
+
+    const broken = ttsSetup({ uploadFails: true });
+    expect(expectOk(await preparePlan(broken.deps, USER, PLAN_DATE)).status).toBe('ready');
+    expect(broken.s.state.completed[0]?.shadowItems.every((i) => i.tts_path === null)).toBe(true);
+    expect(broken.synthesized).toHaveLength(5); // no retry
+  });
+
+  it('(AC-T25-26) (TC-40) a tts cell that holds an error skips the whole pre-generation and the plan is still ready', async () => {
+    const t = ttsSetup();
+    const plan = expectOk(await preparePlan({ ...t.deps, tts: err(perr('not_configured')) }, USER, PLAN_DATE));
+    expect(plan.status).toBe('ready');
+    expect(t.found).toEqual([]);
+    expect(t.synthesized).toEqual([]);
+    expect(t.s.state.completed[0]?.shadowItems.every((i) => i.tts_path === null)).toBe(true);
+    expect(t.s.state.completed[0]?.meta).toMatchObject({ ttsProvider: null, ttsVoice: null });
+  });
+});
+
+describe('T-025b: both entries and the retry path use the two shared functions (§4.14.6)', () => {
+  it('(AC-T25-38) (TC-54) toPlanLlmFailure marks the stage and noonFallbackFromLlmFailure classifies it; settings beats usage, which beats resolve', () => {
+    const failure = toPlanLlmFailure('settings', { kind: 'db_failed', message: 'x' });
+    expect(failure).toEqual({ error: { kind: 'db_failed', message: 'x' }, stage: 'settings' });
+    expect(noonFallbackFromLlmFailure(failure)).toBe('settings_read_failed');
+    expect(noonFallbackFromLlmFailure(toPlanLlmFailure('usage', { kind: 'db_failed', message: 'x' }))).toBe('usage_read_failed');
+    expect(noonFallbackFromLlmFailure(toPlanLlmFailure('resolve', perr('paid_not_allowed')))).toBe('no_consent');
+    expect(noonFallbackFromLlmFailure(toPlanLlmFailure('resolve', perr('not_configured')))).toBe('resolve_failed');
   });
 });

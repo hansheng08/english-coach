@@ -18,6 +18,19 @@ function reference<T>(items: readonly T[], n: number, seed: number): T[] {
   return indexes.slice(0, k).flatMap((i) => items.slice(i, i + 1));
 }
 
+describe('prng as the noon shuffle uses it (T-025b, ARCHITECTURE §4.10)', () => {
+  it('(AC-T25-28) (TC-42) mulberry32(1) gives fixed first five values, sampleWithSeed is deterministic and without repeats, seedFromString is stable', () => {
+    expect(take(mulberry32(1), 5)).toEqual([0.6270739405881613, 0.002735721180215478, 0.5274470399599522, 0.9810509674716741, 0.9683778982143849]);
+    const items = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const first = sampleWithSeed(items, 4, 7);
+    expect(first).toEqual([1, 2, 10, 8]);
+    expect(sampleWithSeed(items, 4, 7)).toEqual(first);
+    expect(new Set(first).size).toBe(4);
+    expect(seedFromString('a')).toBe(3826002220);
+    expect(seedFromString('a')).toBe(seedFromString('a'));
+  });
+});
+
 describe('mulberry32', () => {
   it('(AC-T50-1) (TC-1) same seed gives the same sequence and values stay in [0, 1)', () => {
     expect(take(mulberry32(42), 20)).toEqual(take(mulberry32(42), 20));

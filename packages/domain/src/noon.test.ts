@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CardIdSchema, PlanDateSchema, type CardState, type NoonItem } from '@english-coach/contracts';
-import { buildNoonItem, recallPrompt, selectNoonMode, type NoonCardFields } from './noon.ts';
+import { CardIdSchema, PlanDateSchema, type CardState, type NoonItem, type NoonMaterialItem } from '@english-coach/contracts';
+import { buildNoonItem, recallPrompt, selectNoonMode, shuffleBlocks, type NoonCardFields, type NoonCardInput } from './noon.ts';
 
 const CARD_ID = CardIdSchema.parse('11111111-1111-4111-8111-111111111111');
 const PLAN_DATE = PlanDateSchema.parse('2026-11-28');
@@ -109,5 +109,109 @@ describe('buildNoonItem (T-025a: no LLM material)', () => {
       blocks: null,
       shuffled_order: null,
     });
+  });
+});
+
+describe('shuffleBlocks (ARCHITECTURE §4.14.4)', () => {
+  const BLOCKS = ['We asked the vendor to', 'drive adoption', 'of chiplets', 'this quarter.'];
+
+  it('(AC-T25-24) (TC-38) fixed input gives a fixed order (mulberry32(seedFromString(cardId + planDate)) Fisher–Yates, values computed from the §4.10/§4.14.4 algorithm)', () => {
+    expect(shuffleBlocks(BLOCKS, CARD_ID, PLAN_DATE)).toEqual([3, 2, 1, 0]);
+    expect(shuffleBlocks(BLOCKS, CARD_ID, PlanDateSchema.parse('2026-11-29'))).toEqual([1, 0, 3, 2]);
+    expect(shuffleBlocks(BLOCKS, CARD_ID, PLAN_DATE)).toEqual(shuffleBlocks(BLOCKS, CARD_ID, PLAN_DATE));
+  });
+
+  it('(AC-T25-24) (TC-38) all blocks the same text gives null; the text sequence never equals the original even with repeated blocks', () => {
+    expect(shuffleBlocks(['the', 'the', 'the'], CARD_ID, PLAN_DATE)).toBeNull();
+    expect(shuffleBlocks(['the', 'the'], CARD_ID, PLAN_DATE)).toBeNull();
+    const repeated = ['a', 'b', 'a'];
+    const order = shuffleBlocks(repeated, CARD_ID, PLAN_DATE);
+    expect(order).toEqual([1, 2, 0]);
+    expect(order?.map((i) => repeated[i])).not.toEqual(repeated);
+    expect([...(order ?? [])].sort()).toEqual([0, 1, 2]);
+  });
+});
+
+describe('buildNoonItem with an LLM item (ARCHITECTURE §4.14.2)', () => {
+  const EXAMPLE = 'We asked the vendor to drive adoption of chiplets this quarter.';
+  const card = (over: Partial<NoonCardInput> = {}): NoonCardInput => ({
+    cardId: CARD_ID,
+    chunk: 'drive adoption',
+    state: 'reviewing',
+    exampleEn: EXAMPLE,
+    meaningZh: '推動採用',
+    synonyms: ['boost uptake'],
+    ...over,
+  });
+  const good: NoonMaterialItem = {
+    i: 0,
+    plain_en: 'The team pushed the supplier to get more people using the new chips.',
+    distractors: ['move acceptance', 'run adoption', 'ride uptake'],
+    context_zh: '請供應商在本季讓更多人採用這款晶片',
+    blocks: ['We asked the vendor to', 'drive adoption', 'of chiplets', 'this quarter.'],
+  };
+
+  it('(AC-T25-24) (TC-38) a good item fills every field and writes the shuffleBlocks order into shuffled_order', () => {
+    const r = buildNoonItem(card(), good, PLAN_DATE);
+    expect(r).toEqual({
+      card_id: CARD_ID,
+      plain_en: good.plain_en,
+      cloze_en: 'We asked the vendor to ____ of chiplets this quarter.',
+      distractors: good.distractors,
+      context_zh: good.context_zh,
+      blocks: good.blocks,
+      shuffled_order: [3, 2, 1, 0],
+    });
+  });
+
+  it('(AC-T25-23) (TC-37) a failing field is null and the other fields stay: distractors holding a synonym, context_zh with English letters', () => {
+    const r = buildNoonItem(card(), { ...good, distractors: ['boost uptake', 'run adoption', 'ride uptake'], context_zh: '請 vendor 在本季採用' }, PLAN_DATE);
+    expect(r.distractors).toBeNull();
+    expect(r.context_zh).toBeNull();
+    expect(r.plain_en).toBe(good.plain_en);
+    expect(r.blocks).toEqual(good.blocks);
+    expect(r.shuffled_order).toEqual([3, 2, 1, 0]);
+  });
+
+  it('(AC-T25-23) (TC-37) plain_en with a content word of the chunk, a slash, or a wrong word count is null', () => {
+    for (const plain of ['We asked them to drive up the use of the chips this quarter.', 'The team pushed the supplier / to get more people using chips.', 'Too short here.']) {
+      expect(buildNoonItem(card(), { ...good, plain_en: plain }, PLAN_DATE).plain_en).toBeNull();
+    }
+  });
+
+  it('(AC-T25-24) (TC-38) blocks that do not rebuild the example, or give the chunk twice or not as one block, make blocks and shuffled_order null together', () => {
+    const bad: readonly (readonly string[])[] = [
+      ['We asked', 'the vendor to drive', 'adoption of chiplets', 'this quarter.'], // the chunk is split over two blocks
+      ['We asked the vendor to', 'drive adoption', 'of chiplets'], // the sentence is not rebuilt
+      ['We asked', 'the vendor to', 'drive adoption'], // not rebuilt (too short)
+      ['a', 'b'], // fewer than 3 blocks
+    ];
+    for (const blocks of bad) {
+      const r = buildNoonItem(card(), { ...good, blocks: [...blocks] }, PLAN_DATE);
+      expect(r.blocks).toBeNull();
+      expect(r.shuffled_order).toBeNull();
+    }
+  });
+
+  it('(AC-T25-24) (TC-38) blocks that cannot be shuffled into a different text give null blocks and null shuffled_order', () => {
+    const same = buildNoonItem(card({ chunk: 'the', exampleEn: 'the the the' }), { ...good, blocks: ['the', 'the', 'the'] }, PLAN_DATE);
+    expect(same.blocks).toBeNull();
+    expect(same.shuffled_order).toBeNull();
+  });
+
+  it('(AC-T25-23) (TC-37) a card without an example gets null in every LLM-dependent field; no llm item gives the T-025a shape', () => {
+    const none = buildNoonItem(card({ exampleEn: null }), good, PLAN_DATE);
+    expect(none).toEqual({ card_id: CARD_ID, plain_en: null, cloze_en: null, distractors: null, context_zh: null, blocks: null, shuffled_order: null });
+    const plain = buildNoonItem(card(), undefined, PLAN_DATE);
+    expect(plain).toMatchObject({ plain_en: null, distractors: null, context_zh: null, blocks: null, shuffled_order: null });
+    expect(plain.cloze_en).toBe('We asked the vendor to ____ of chiplets this quarter.');
+  });
+
+  it('(AC-T25-23) (TC-37) distractors need a cloze sentence, exactly three, and no repeat or chunk', () => {
+    expect(buildNoonItem(card({ exampleEn: 'We asked the vendor about chiplets this quarter please.' }), good, PLAN_DATE).distractors).toBeNull();
+    expect(buildNoonItem(card(), { ...good, distractors: ['a b', 'c d'] }, PLAN_DATE).distractors).toBeNull();
+    expect(buildNoonItem(card(), { ...good, distractors: ['a b', 'A  B', 'c d'] }, PLAN_DATE).distractors).toBeNull();
+    expect(buildNoonItem(card(), { ...good, distractors: ['Drive adoption', 'c d', 'e f'] }, PLAN_DATE).distractors).toBeNull();
+    expect(buildNoonItem(card(), { ...good, distractors: ['one two three four five six seven', 'c d', 'e f'] }, PLAN_DATE).distractors).toBeNull();
   });
 });
