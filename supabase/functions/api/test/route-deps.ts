@@ -1,5 +1,5 @@
 import { err, ok, type AppError, type Result } from '@english-coach/contracts';
-import { makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
+import { makeTestCardDb, makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
 import type { EveningStore } from '../../_shared/db/evening-store.ts';
 import type { ResumeStore } from '../../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../../_shared/db/reviews.ts';
@@ -62,6 +62,7 @@ export function makeTestRouteDeps(overrides?: Partial<RouteDeps>): RouteDeps {
     settingsStore: () => makeTestSettingsStore(),
     eveningStore: () => makeTestEveningStore(),
     resumeStore: () => makeTestResumeStore(),
+    cardDb: () => makeTestCardDb(),
     log: () => undefined,
     ...overrides,
   };

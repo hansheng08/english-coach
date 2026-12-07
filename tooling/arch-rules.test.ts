@@ -139,6 +139,12 @@ const CASES: Case[] = [
     good: ['supabase/functions/_shared/news/good-zod.ts', 'supabase/functions/_shared/news/ingest.test.ts'],
   },
   {
+    rule: 'adr027-01-ai-imports-contracts-domain-zod-only',
+    adr: '#1 (T-027a)',
+    bad: ['supabase/functions/_shared/ai/lookup.ts'],
+    good: ['supabase/functions/_shared/ai/good-imports.ts'],
+  },
+  {
     rule: 'adr018-01-seed-data-imports',
     adr: '#1 (ADR-018)',
     bad: ['packages/seed-data/src/bad-fs.ts', 'packages/seed-data/src/bad-fs-plain.ts', 'packages/seed-data/src/bad-zod.ts'],
@@ -153,8 +159,8 @@ const CASES: Case[] = [
 ];
 
 describe('dependency-cruiser rules (ADR-008, revision 1)', () => {
-  it('(AC-T18-21) (TC-38) (AC-T18-25) (TC-44) (AC-T24-14) (TC-22) ADR-008: the config defines exactly the 17 named rules (TC-24: #18, #19 added by T-015; #20 added by T-023; adr001r1 added by T-018; adr018-01 and adr018-01t added by T-024)', () => {
-    expect(ruleNames).toHaveLength(17);
+  it('(AC-T18-21) (TC-38) (AC-T18-25) (TC-44) (AC-T24-14) (TC-22) ADR-008: the config defines exactly the 18 named rules (TC-24: #18, #19 added by T-015; #20 added by T-023; adr001r1 added by T-018; adr018-01 and adr018-01t added by T-024; adr027-01 added by T-027a)', () => {
+    expect(ruleNames).toHaveLength(18);
     expect(ruleNames).toEqual(CASES.map((c) => c.rule));
     expect(ruleNames[10]).toBe('adr001r1-no-test-libs-in-web-production');
     expect(ruleNames.slice(-2)).toEqual(['adr018-01-seed-data-imports', 'adr018-01t-seed-data-tests-imports']);
@@ -227,6 +233,14 @@ describe('dependency-cruiser rules (ADR-008, revision 1)', () => {
     ]);
     expect(violations.filter((v) => v.from === `${news}/good-zod.ts`)).toEqual([]);
     expect(violations.filter((v) => v.from === `${news}/ingest.test.ts`)).toEqual([]);
+  });
+
+  it('(AC-T27-9) (TC-11) _shared/ai: config import is reported; zod and domain imports are not', () => {
+    const ai = 'supabase/functions/_shared/ai';
+    expect(hits('adr027-01-ai-imports-contracts-domain-zod-only', `${ai}/lookup.ts`).map((v) => v.to)).toEqual([
+      'supabase/functions/_shared/config/env.ts',
+    ]);
+    expect(violations.filter((v) => v.from === `${ai}/good-imports.ts`)).toEqual([]);
   });
 
   it('ADR-008 #4 (rev 1): "npm:" specifiers are recorded as the raw string', () => {

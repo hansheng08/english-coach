@@ -437,3 +437,74 @@ describe('supabase api client: resume methods (T-036)', () => {
     }
   });
 });
+
+describe('supabase api client: card methods (T-027a)', () => {
+  const CID = CardIdSchema.parse(CARD_ID);
+  const card = {
+    id: CARD_ID,
+    chunk: 'take ownership',
+    meaningZh: null,
+    exampleEn: null,
+    synonyms: [],
+    sourceSentence: null,
+    sourceType: 'manual',
+    schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+    priorityNew: false,
+    ttsPath: null,
+    generatedBy: null,
+    createdAt: '2026-11-29T00:00:00.000Z',
+    masteredAt: null,
+  };
+  const errorBody = (kind: string, extra: Record<string, unknown> = {}) => ({ error: { kind, message: kind, retryable: false, ...extra } });
+
+  it('(AC-T27-15) (TC-12) createCard posts to /cards and parses { card, alreadyCollected }', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, { card, alreadyCollected: true }));
+    const r = await client.createCard({ chunk: 'take ownership', sourceType: 'manual' });
+    expect(r.ok && r.value.alreadyCollected).toBe(true);
+    expect(r.ok && r.value.card.id).toBe(CARD_ID);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/cards`);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ chunk: 'take ownership', sourceType: 'manual' }));
+  });
+
+  it('(AC-T27-15) (TC-12) lookupSelection posts to /cards/lookup and parses the meaning and meta', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, { meaningZh: '負責', meta: { llmModel: 'gemini-3.5-flash-lite', provider: 'gemini' } }));
+    const r = await client.lookupSelection({ selection: 'ownership', sentence: 'We take ownership.' });
+    expect(r.ok && r.value.meaningZh).toBe('負責');
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/cards/lookup`);
+  });
+
+  it('(AC-T27-15) (TC-12) enrichCard posts to /cards/<id>/enrich and parses the card', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, card));
+    const r = await client.enrichCard(CID);
+    expect(r.ok && r.value.id).toBe(CARD_ID);
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/cards/${CARD_ID}/enrich`);
+    expect(fetchFake.mock.calls[0]?.[1]?.method).toBe('POST');
+  });
+
+  it('(AC-T27-15) (TC-12) 400, 404 and an unexpected body map to AppError results', async () => {
+    const bad = noonClient(() => json(400, errorBody('validation', { issues: [{ path: 'chunk', message: 'bad' }] })));
+    const r1 = await bad.client.createCard({ chunk: 'take ownership', sourceType: 'manual' });
+    expect(!r1.ok && r1.error.kind).toBe('validation');
+    const missing = noonClient(() => json(404, errorBody('not_found')));
+    const r2 = await missing.client.enrichCard(CID);
+    expect(!r2.ok && r2.error).toMatchObject({ kind: 'not_found', entity: 'card' });
+    const odd = noonClient(() => json(200, { nope: 1 }));
+    expect((await odd.client.createCard({ chunk: 'take ownership', sourceType: 'manual' })).ok).toBe(false);
+    expect((await odd.client.lookupSelection({ selection: 'a', sentence: 'b' })).ok).toBe(false);
+    expect((await odd.client.enrichCard(CID)).ok).toBe(false);
+  });
+
+  it('(AC-T27-15) (TC-12) makeTestApiClient: the three new methods are not stubbed by default', async () => {
+    const results = await Promise.all([
+      makeTestApiClient().createCard({ chunk: 'take ownership', sourceType: 'manual' }),
+      makeTestApiClient().lookupSelection({ selection: 'a', sentence: 'b' }),
+      makeTestApiClient().enrichCard(CID),
+    ]);
+    const names = ['createCard', 'lookupSelection', 'enrichCard'];
+    results.forEach((r, i) => {
+      expect(!r.ok && r.error).toEqual({ kind: 'internal', message: `not stubbed: ${names[i] ?? ''}` });
+    });
+  });
+});

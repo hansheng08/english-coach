@@ -294,3 +294,32 @@ describe('mock api: resume (T-036)', () => {
     expect((await client.deleteResume()).ok).toBe(true);
   });
 });
+
+describe('mock api: cards (T-027a)', () => {
+  it('(AC-T27-15) (TC-12) createCard twice with the same chunk (different case and hyphen) returns the same card and alreadyCollected true', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const first = await client.createCard({ chunk: 'Take ownership', sourceType: 'manual' });
+    const second = await client.createCard({ chunk: 'take-ownership', sourceType: 'manual', meaningZh: '不該寫入' });
+    expect(first.ok && first.value.alreadyCollected).toBe(false);
+    expect(second.ok && second.value.alreadyCollected).toBe(true);
+    expect(second.ok && second.value.card.id).toBe(first.ok ? first.value.card.id : null);
+    expect(second.ok && second.value.card.meaningZh).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T27-15) (TC-12) createCard rejects an invalid request; lookupSelection returns a fixed fake; enrichCard fills only empty fields', async () => {
+    const { client } = createMockApi('');
+    const bad = await client.createCard({ chunk: 'news without sentence', sourceType: 'news' });
+    expect(!bad.ok && bad.error.kind).toBe('validation');
+    const looked = await client.lookupSelection({ selection: 'a', sentence: 'b' });
+    expect(looked.ok && looked.value.meaningZh).not.toBe('');
+    const made = await client.createCard({ chunk: 'zebra crossing ahead', sourceType: 'manual', meaningZh: '自己的意思' });
+    if (!made.ok) throw new Error('create failed');
+    const enriched = await client.enrichCard(made.value.card.id);
+    expect(enriched.ok && enriched.value.meaningZh).toBe('自己的意思');
+    expect(enriched.ok && enriched.value.synonyms.length).toBeGreaterThan(0);
+    expect(enriched.ok && enriched.value.exampleEn).not.toBeNull();
+  });
+});
