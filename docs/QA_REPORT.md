@@ -107,3 +107,24 @@ QA 擁有的工作文件。每個進 QA 的 PR 追加一節，不覆寫舊內容
 - 非阻擋備註（不構成缺陷）：① `classifyGroqError` 多了選用的第二個參數 `apiKey`。② `AzureSpeechConfig` 型別宣告等號後面少一個空白。③ 真實回應格式由 A-002 驗證。
 - 缺陷：無。
 - 待補驗 AC：本單無。真實回應格式由 A-002 驗證（任務單「不在本單」）。
+
+## PR #259：T-036 履歷上傳與面試題（含 T-036-fix1、T-036-fix2、T-036-fix3）（2026-12-06 16:34 台北時間；G3 合併 2026-12-07 10:55）
+
+- PR：https://github.com/hansheng08/english-coach/pull/259（`task/T-036`，有畫面的前端＋後端＋資料庫 PR）
+- head SHA：`1803b61c0e63f498ac8bc4bfe8a8cc9988466764`（Claude T-036-fix3 `3278f7cd4d51b259449e0252bea0474e12408c28`＋合併 `main` 的 `40a907b3c983180e99f029c821179bc51d9ce84d`；QA 檔以 `[QA]` commit `a1afa1d40ef8619445d7cb8aabf387b7b98d7cfe` 加上，只含 QA 擁有檔）。合併進 main 的 merge commit 為 `89a4c230a1a10a420d910d62e110c26e99ae449c`。
+- CI run：https://github.com/hansheng08/english-coach/actions/runs/47624666085（`pull_request`，同 head，mode full，2026-12-06 15:48:30–16:25:40 台北時間，`## ci-ok: PASS`，`Skipped (not verified): none`）。Vitest 329 個檔、3203 個測試全過；db-test `OK 16 file(s), 505 test(s)`；e2e 160／160；taskcheck：`scope-check: OK`、`ac-coverage: OK`、`report-lint: OK`（T-036、T-036-fix1、T-036-fix2、T-036-fix3），突變 92／92 KILLED。驗收留言：https://github.com/hansheng08/english-coach/pull/259#issuecomment-7454459359
+- 結論：通過。AC-T36-1～AC-T36-10、AC-T36-12～AC-T36-23 通過。AC-T36-11 無法驗證：憲章 §15.9 的 UI 檢查尚未接進 CI（O-022）；E2E TC-13 只覆蓋「有履歷」與刪除確認兩個狀態（360、412、768、1280、1440 五個寬度），需 Hansheng 開預覽網址在手機與電腦上看。
+- 先前退件：
+  - D-1（刪原檔失敗後重試永遠 404、原檔留在雲端）已由 T-036-fix2 修正：依 ARCHITECTURE v1.29 §4.9 第 4 點改成退休 → 刪原檔 → 刪列，物件已不存在視為成功。
+  - D-2（E2E TC-9 的測試 PDF 沒有個資）已由 T-036-fix3 關閉：測資改含虛構電話與 Email，並新增全 0 案例；產品程式未改。
+- QA 探針：`packages/contracts/src/resume.qa.test.ts`、`supabase/functions/_shared/ai/resume-questions.qa.test.ts`、`supabase/functions/_shared/db/resume-store.qa.test.ts`、`supabase/functions/api/resume.qa.test.ts`、`supabase/functions/api/resume-delete-retry.qa.test.ts`、`apps/web/src/api/supabase/resume.qa.test.ts`、`apps/web/src/features/resume/ResumePage.qa.test.ts`、`apps/web/src/features/resume/ResumePage-delete-retry.qa.test.ts`（QA-T36-1～19、QA-T36-R1a、R1b、R2）。
+- 突變：`docs/qa/mutants/T-036.json` 92 筆（M1～M83 沿用，M52 因 fix2 改寫重新定位、不放寬；M84～M92 針對 fix2 的刪除順序與「物件已不存在」判斷），PR run 的 taskcheck 92／92 KILLED。SQL 的突變不在清單（Vitest 執行器跑不到），由 pgTAP 負責。
+- 非阻擋備註（不構成缺陷）：
+  - 部分文案不在 `resume.md`（載入中、讀不到履歷、錯誤卡標題、「舊的履歷與題目沒有變。」、「重新上傳」等），任務單允許文案待 Designer，已集中在 `apps/web/src/features/resume/text.ts`。
+  - `generateResumeQuestions` 多一個 `model` 參數：使用者選的模型確實送到 LLM（QA-T36-8、11）。
+  - `ApiClient` 多 `removeResumeFile`：用組成根注入的 bucket，`fakes.ts` 有預設值。
+  - `file_name`、`pii_removed` 有預設值，資料庫接受空檔名與負數／小數計數（只有 API 擋）：影響僅限本人繞過 API 改自己的列；建議 Architect 後續加 `char_length(file_name) > 0` 與非負整數檢查。
+  - `createResumeStore` 把 Storage 錯誤的 `statusCode` 交出來的轉接沒有單元測試（只靠讀程式）；Storage 刪不存在物件時回不回錯仍未驗證（ARCH v1.29 亦標未驗證），兩種都當成功。訊息含 `not found` 一律視為成功，是任務單 AC-T36-19 指定的規則。
+  - 換新履歷時刪舊檔失敗、或 `POST /resume` 失敗後刪剛上傳的檔失敗，會留下孤兒檔；任務單明文接受（只記 log）。
+- 缺陷：無（D-1、D-2 已修正）。
+- 待補驗 AC：AC-T36-11（預覽網址與憲章 §15.9 UI 檢查，屬 O-022）。
