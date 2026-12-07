@@ -2,8 +2,12 @@ import { createClient } from '@supabase/supabase-js';
 import {
   ApiErrorBodySchema,
   CardIdSchema,
+  CardLookupRequestSchema,
+  CardLookupResponseSchema,
   CardSchema,
   CheckinRecordSchema,
+  CreateCardRequestSchema,
+  CreateCardResponseSchema,
   DailyPlanSchema,
   err,
   EveningAnswerRequestSchema,
@@ -27,8 +31,12 @@ import type {
   ArticleId,
   Card,
   CardId,
+  CardLookupRequest,
+  CardLookupResponse,
   CheckinEvent,
   CheckinRecord,
+  CreateCardRequest,
+  CreateCardResponse,
   DailyPlan,
   EveningAnswerRequest,
   EveningAnswerResponse,
@@ -364,6 +372,28 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
         records.push(parsed.data);
       }
       return ok<readonly CheckinRecord[]>(records);
+    },
+    async createCard(req: CreateCardRequest) {
+      const body = CreateCardRequestSchema.safeParse(req);
+      if (!body.success) return err(internal('create card request has an unexpected shape'));
+      const json = await postApi('/cards', body.data);
+      if (!json.ok) return json;
+      const parsed = CreateCardResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<CreateCardResponse>(parsed.data) : err(internal('create card response has an unexpected shape'));
+    },
+    async lookupSelection(req: CardLookupRequest) {
+      const body = CardLookupRequestSchema.safeParse(req);
+      if (!body.success) return err(internal('lookup request has an unexpected shape'));
+      const json = await postApi('/cards/lookup', body.data);
+      if (!json.ok) return json;
+      const parsed = CardLookupResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<CardLookupResponse>(parsed.data) : err(internal('lookup response has an unexpected shape'));
+    },
+    async enrichCard(id: CardId) {
+      const json = await send(`${functionsUrl}/cards/${id}/enrich`, { method: 'POST' }, '/cards/:id/enrich');
+      if (!json.ok) return json;
+      const parsed = CardSchema.safeParse(json.value);
+      return parsed.success ? ok<Card>(parsed.data) : err(internal('enrich response has an unexpected shape'));
     },
     async markArticleRead(id: ArticleId) {
       const r = await send(

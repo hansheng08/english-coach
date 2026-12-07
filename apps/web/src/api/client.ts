@@ -3,8 +3,12 @@ import type {
   ArticleId,
   Card,
   CardId,
+  CardLookupRequest,
+  CardLookupResponse,
   CheckinEvent,
   CheckinRecord,
+  CreateCardRequest,
+  CreateCardResponse,
   DailyPlan,
   EveningAnswerRequest,
   EveningAnswerResponse,
@@ -82,6 +86,12 @@ export interface ApiClient {
   createResume(req: ResumeUpload): Promise<Result<ResumeUploadResponse, AppError>>;
   /** DELETE /resume（§4.9 第 4 點）。 */
   deleteResume(): Promise<Result<null, AppError>>;
+  /** POST /cards（§4.22.5）：不呼叫 AI；新建與重複都回 `{ card, alreadyCollected }`（重複時是既有那張）。 */
+  createCard(req: CreateCardRequest): Promise<Result<CreateCardResponse, AppError>>;
+  /** POST /cards/lookup（§5.8.2）：反白任意詞句時才呼叫；回中文意思與使用的模型。 */
+  lookupSelection(req: CardLookupRequest): Promise<Result<CardLookupResponse, AppError>>;
+  /** POST /cards/:id/enrich（§4.17）：只補卡片上空的欄位；已補齊時直接回卡片。 */
+  enrichCard(id: CardId): Promise<Result<Card, AppError>>;
   /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
   markArticleRead(id: ArticleId): Promise<Result<null, AppError>>;
   /** `news_article.published_at`（ISO 字串）。 */

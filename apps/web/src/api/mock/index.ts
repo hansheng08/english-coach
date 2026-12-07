@@ -1,6 +1,9 @@
 import {
   AnswerIdSchema,
+  CardIdSchema,
+  CardLookupRequestSchema,
   CheckinEventSchema,
+  CreateCardRequestSchema,
   DEFAULT_TTS_VOICE,
   err,
   NtdSchema,
@@ -25,7 +28,7 @@ import type {
   SettingsPatch,
   SettingsResponse,
 } from '@english-coach/contracts';
-import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
+import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
@@ -223,6 +226,52 @@ export function createMockApi(search: string): ApiRuntime {
       return Promise.resolve(ok(null));
     },
     listCheckins: (planDate) => Promise.resolve(ok(checkins.filter((r) => r.planDate === planDate))),
+    // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
+    createCard: (req) => {
+      const body = CreateCardRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const key = chunkKey(body.data.chunk);
+      const existing = [...cards.values()].find((c) => chunkKey(c.chunk) === key);
+      if (existing !== undefined) return Promise.resolve(ok({ card: existing, alreadyCollected: true }));
+      const id = CardIdSchema.parse(`00000000-0000-4000-8000-${String(0x1000 + cards.size).padStart(12, '0')}`);
+      const card: Card = {
+        id,
+        chunk: body.data.chunk,
+        meaningZh: body.data.meaningZh ?? null,
+        exampleEn: body.data.exampleEn ?? null,
+        synonyms: [...(body.data.synonyms ?? [])],
+        sourceSentence: body.data.sourceSentence ?? null,
+        sourceType: body.data.sourceType,
+        schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+        priorityNew: false,
+        ttsPath: null,
+        generatedBy: null,
+        createdAt: new Date().toISOString(),
+        masteredAt: null,
+      };
+      cards.set(id, card);
+      return Promise.resolve(ok({ card, alreadyCollected: false }));
+    },
+    lookupSelection: (req) => {
+      const body = CardLookupRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      return Promise.resolve(
+        ok({ meaningZh: '（預覽）假的中文意思', meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }),
+      );
+    },
+    enrichCard: (id) => {
+      const card = cards.get(id);
+      if (card === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock card not found' }));
+      const next: Card = {
+        ...card,
+        exampleEn: card.exampleEn ?? `Mock example: ${card.chunk} in a sentence for the preview.`,
+        meaningZh: card.meaningZh ?? '（預覽）假的中文意思',
+        synonyms: card.synonyms.length === 0 ? ['mock synonym one', 'mock synonym two'] : card.synonyms,
+        generatedBy: card.generatedBy ?? settings.llm.model,
+      };
+      cards.set(id, next);
+      return Promise.resolve(ok(next));
+    },
     markArticleRead: () => Promise.resolve(ok(null)),
     getArticlePublishedAt: () =>
       Promise.resolve(ok(scenario === 'fallback-article' ? MOCK_FALLBACK_PUBLISHED_AT : new Date().toISOString())),
