@@ -11,7 +11,7 @@
 | [../pwa.md](../pwa.md) | `notice-offline.html`、`notice-offline-cold.html`、`notice-update.html`、`preview-banner.html`、`preview-banner-unknown.html`、`pwa-icons.html` | 斷線、新版、預覽假資料提示；manifest 與圖示 |
 | [prep.md](prep.md) | `home-prep-pending.html`、`home-prep-failed.html`、`home-prep-failed-evening.html`（晚上小標、名單已凍結）、`home-prep-failed-noon-missing.html`（早上、中午名單沒凍結）、`home-prep-failed-evening-noon-missing.html`（晚上、中午名單沒凍結）、`news-fallback.html`、`news-fallback-reason.html`（供應商原因＋名稱一行，§4） | 素材準備中／沒備好／改用舊文章；計畫失敗且中午名單沒凍結；時段列用字（§3） |
 | [errors.md](errors.md) | `error-quota.html`、`error-paid-cap.html`；麥克風說明 `mic-help.html`、用不到麥克風 `news-mic-unavailable.html`（§4）；語音額度用完 `news-audio-failed.html`（§3） | 錯誤卡；免費額度用完、付費上限用完；麥克風被拒（早晚共用） |
-| [dashboard.md](dashboard.md) | `records.html`；載入中 `records-loading.html`、失敗 `records-error.html` | 紀錄：儀表板＋打卡日曆；載入與失敗 |
+| [dashboard.md](dashboard.md) | `records.html`；載入中 `records-loading.html`、失敗 `records-error.html`（T-045 前的子頁切換） | 紀錄：儀表板＋打卡日曆；載入與失敗 |
 | [growth.md](growth.md) | `growth.html`；`log.html` → `log-detail.html` | 紀錄：成長曲線；練習紀錄 |
 | [resume.md](resume.md) | `resume-empty.html` → `resume-generating.html` → `resume.html`（短檔名、混合計數；`#del` 刪除確認）→ `resume-deleted.html`；`resume-long-name.html`、`resume-pii-zero.html`、`resume-pii-one.html`；設定長檔名 `settings-resume-long.html`、還沒上傳 `settings-resume-empty.html` | 履歷上傳、題目、刪除；檔名與去個資計數（T-036） |
 | [settings.md](settings.md) | `settings.html`；錯誤狀態 `settings-error.html`；履歷列還沒上傳 `settings-resume-empty.html`、長檔名 `settings-resume-long.html` | 設定：外觀、時段、複習間隔、供應商、付費、履歷、帳號 |

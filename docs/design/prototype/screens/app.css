@@ -845,6 +845,9 @@ button.mk[aria-expanded="true"]{box-shadow:0 0 0 2px var(--color-gold-text)}
 .item .skipbtn[aria-busy=true]:hover{background:none}
 .item .meta.err{color:var(--color-bad);display:flex;gap:6px;align-items:flex-start}
 .item .meta.err svg{flex:none;margin-top:2px}
+/* 紀錄子頁切換：T-045 前停用的項目 */
+.subnav a[aria-disabled=true]{color:var(--color-ink-2);font-weight:500;cursor:default;gap:4px}
+.subnav-hint{font-size:.8125rem;color:var(--color-ink-2);margin-top:-4px}
 /* v1.9.1（PM-25）：查詢結果的來源小字、格式／長度提示、語音沒有載入 */
 .lk-res{display:grid;gap:2px}
 .lk-meta{font-size:.75rem;line-height:1.4;color:var(--color-ink-2)}
