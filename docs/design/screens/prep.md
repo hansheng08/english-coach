@@ -60,6 +60,51 @@
 - 焦點卡的標題仍是「今天的素材還在準備」「今天的素材沒備好」（§1）；本節的字只用在時段列。
 - 產品畫面的 `<h1>` 是問候語，不採用原型頁的 `<title>`（例：「今天：素材準備中」）。
 
+## 4. 改用舊文章的原因一行（T-058）｜AC-01、AC-25、ARCH v1.29 §4.13.4、§5.9.2、§11.2 第 3 步
+原型：`news-fallback.html`（既有：三類都沒有新文章，`fallbackReason` 為 null）、`news-fallback-reason.html`（新增：供應商原因＋名稱一行）。名稱一行見 `morning.md`「本次備料名稱一行」。**狀態：待 PM §15.6 對照。**
+
+### 位置與層級（手機＋電腦同一位置）
+- 放在**既有的改用舊文章說明框（`.note-soft`，類別列下方、原文連結上方）裡面**，接在標題下方成為框內第二段。不另開一個框，不放首頁。
+- 框的樣式不變：`sunken` 底、資訊圖示（`ink-2`）、標題粗體 600。框內文字 .875rem（既有 `.note-soft` 的大小，介於 `--font-size-body` 與 `--font-size-callout` 之間，沒有獨立 token）、行高 1.5、顏色 `--color-ink`（和既有說明相同層級）。第二段與標題間 4px。
+- `role="note"`（沿用既有），不用 `role="alert"`：改用舊文章不是錯誤狀態（§5.9.1），不打斷閱讀。
+- 不可點、沒有按鈕、沒有動畫。
+
+### 三種組合
+| `isFallbackArticle` | `fallbackReason` | 說明框標題 | 說明框第二段 |
+|---|---|---|---|
+| false | null | 不顯示說明框（一般文章；換類說明照舊在類別列旁） | — |
+| true | null（三類都沒有新文章，AC-01） | 既有：「今天沒有新文章，這是 {M/D} 的文章」（讀不到日期：「今天沒有新文章」） | 既有：「AI、軟體工程、半導體產業三類今天都沒有新文章，改用最近一篇還沒讀過的文章。」 |
+| true | 有值（供應商錯誤讓計畫改用舊文章） | 既有標題不變 | **換成原因句**：「今天的文章是舊的，因為{原因}。」（§5.9.2 範本）。**不再寫**「三類…都沒有新文章」，因為這時不一定是三類都沒有 |
+
+- 名稱 null 不影響說明框；說明框有無也不影響名稱一行（`morning.md`）。
+- `fallbackReason` 有值但 `isFallbackArticle` 為 false：依 §4.13.4 不應發生（不確定，見下）。建議不顯示說明框。
+
+### 原因句（`planFailureMessage(fallbackReason)` 的輸入是 `fallbackReason`）
+{供應商}＝`fallbackReason.error.provider` 的顯示名稱；沒有 `provider` 時寫「服務」。
+
+| `fallbackReason.error.kind` | 原因句 | 和 `planFailureMessage` 現有輸出的關係 |
+|---|---|---|
+| `quota_exhausted` | 今天的文章是舊的，因為{供應商}的免費額度用完了（語言模型）。 | 拿掉重送時間與「不會自動改用其他或付費供應商。」：當天計畫已就緒、不會重備（§4.13.4 PM 規則 4），寫「可重送」會誤導 |
+| `rate_limited` | 今天的文章是舊的，因為{供應商}暫時太忙。 | 新句（現有程式回「發生未預期的錯誤。」）；不寫秒數 |
+| `unavailable` | 今天的文章是舊的，因為{供應商}暫時無法使用。 | 新句；§5.0.4 範本 |
+| `timeout`（`timeout_sec` 有值） | 今天的文章是舊的，因為{供應商}超過 {n} 秒沒有回應。 | 既有句前加「今天的文章是舊的，因為」；秒數來自 `timeout_sec` |
+| `timeout`（`timeout_sec` 為 null） | 今天的文章是舊的，因為{供應商}沒有回應。 | 同上 |
+| `invalid_response` | 今天的文章是舊的，因為 AI 回傳的內容格式不對。 | 新句；不寫「已重試 1 次」 |
+| `not_configured` | 今天的文章是舊的，因為{供應商}還沒設定金鑰。 | 新句；§5.0.4 範本 |
+| `auth` | 今天的文章是舊的，因為{供應商}的金鑰無效或沒有權限。 | 新句；不寫「請 Hansheng 檢查 Supabase secrets」 |
+| `region_blocked` | 今天的文章是舊的，因為{供應商}不支援目前的伺服器地區。 | 新句；§5.0.4 範本 |
+| 其他（`db_failed`、`internal`、`storage_failed`…） | 今天的文章是舊的，因為發生未預期的錯誤。 | 既有通用句 |
+| `paid_not_allowed` | 不顯示原因句（只留既有標題） | §4.13.4：`paid_not_allowed` 不退回舊文章，不會出現在 `fallbackReason`（不確定） |
+| `news_unavailable` | 用上面 `fallbackReason` 為 null 那一列的既有說明 | §5.9.2：只在連舊文章都沒有時出現，計畫會是 `failed`（不確定） |
+
+- 語氣：平靜、短、不怪使用者；不寫錯誤代碼、HTTP 狀態或英文錯誤訊息；`fallbackReason.step` 不顯示。
+- 中英文交界補半形空格（「因為 Gemini 的免費額度…」）。
+
+### 無障礙
+- 說明框 `role="note"`；標題與原因句是兩段文字，讀起來是「今天沒有新文章，這是 11/24 的文章。今天的文章是舊的，因為…」。
+- 圖示裝飾，`aria-hidden`。
+- 360 寬自然換行，不橫向捲動。對比：`--color-ink` 在 `--color-sunken` 上 ≥4.5:1。
+
 ## 資料事實（Architect 回覆 2026-12-02；當時 ARCH 正文未改）
 
 - `status` 為 `failed` 時，`POST /plan/today` 只回 `{ status:'failed', planDate, failure:{step,error,timeout_sec,failed_at} }`。沒有 `article`、`tonightQuestion`、`cardIds`、`meta`、`fallbackReason`。
@@ -79,3 +124,6 @@
 7. ~~`slotAt` 已是晚上時用哪張沒備好卡、小標是否寫死「早上 · 07:30」~~ 已決定（PM 2026-12-02 C）：任何時段都用同一張「今天的素材沒備好」卡，小標跟 `slotAt`，不寫死早上。見 `home-prep-failed-evening.html`。本單收窄：這只適用計畫沒備好、且目前時段不是「中午＋名單沒凍結」。
 8. ~~簡化版一句的資料欄位~~ 已由 ARCH v1.23（PR #206，已合併，merge `5d42c3e`）回答：讀 `noonFallbackReason`，對表與優先順序見 `noon.md` §0b。
 9. 計畫準備中、同時中午名單也在計算中：沒有專屬原型頁，用字依 §3 推得（Designer，PM 2026-12-05 15:02；不確定，無原型可對）。
+10. （T-058）`fallbackReason` 有值但 `isFallbackArticle` 為 false、或 `fallbackReason.error.kind` 為 `paid_not_allowed`／`news_unavailable`：依 ARCH §4.13.4 不應發生。本規格建議不顯示原因句（保留既有標題或不顯示框），待 Architect／TechLead 確認。
+11. （T-058）原因句裡 `quota_exhausted` 是否要保留「不會自動改用其他或付費供應商。」→ 本規格拿掉（當天計畫不重備），待 PM 確認。
+12. （T-058）`rate_limited`、`unavailable`、`invalid_response`、`auth`、`region_blocked`、`not_configured` 的原因句是新寫的（前端 `planFailureMessage` 目前對這些 kind 回「發生未預期的錯誤。」），T-058 要在 `error-messages.ts` 補上；只用於 `fallbackReason` 這一行，不改計畫沒備好卡的既有句。
