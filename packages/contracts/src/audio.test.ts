@@ -46,7 +46,7 @@ describe('parseWav16kMono (§5.0.5)', () => {
   it('UNDECIDED: a data chunk larger than the file is clamped to the bytes that exist', () => {
     const bytes = makeWav({ seconds: 1 });
     const truncated = bytes.slice(0, 44 + 16_000); // 只剩 0.5 s 的資料，但標頭仍寫 1 s
-    expect(expectOk(parseWav16kMono(truncated)).durationMs).toBe(500);
+    expect(expectErr(parseWav16kMono(truncated)).kind).toBe('validation');
   });
 
   it('UNDECIDED: WAVE_FORMAT_EXTENSIBLE (format tag 0xFFFE) is rejected as non-PCM', () => {
@@ -86,5 +86,120 @@ describe('parseWav16kMono (§5.0.5)', () => {
     const e = expectErr(parseWav16kMono(makeWav({ channels: 2 })));
     expect(e.issues).toHaveLength(1);
     expect(e.message.length).toBeGreaterThan(0);
+  });
+});
+
+// ---- T-030：§4.18.1 chunk 規則、門檻、正規化、參數（AC-T30-12～15） ----
+
+function u32(n: number): Uint8Array {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0, n, true);
+  return b;
+}
+
+function text(s: string): Uint8Array {
+  return Uint8Array.from(Array.from(s, (c) => c.charCodeAt(0)));
+}
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+function chunk(id: string, payload: Uint8Array, declared?: number): Uint8Array {
+  return concat(text(id), u32(declared ?? payload.length), payload);
+}
+
+const FMT = makeWav({ seconds: 0 }).slice(12, 36); // 'fmt ' chunk（含標頭）
+const SECOND = new Uint8Array(32_000); // 1 s 靜音
+
+function riff(...chunks: Uint8Array[]): Uint8Array {
+  const body = concat(text('WAVE'), ...chunks);
+  return concat(text('RIFF'), u32(body.length), body);
+}
+
+describe('parseWav16kMono chunk 與門檻（T-030）', () => {
+  it('(AC-T30-12) (TC-22) ignores valid chunks before fmt, between fmt and data, and after data', () => {
+    const wav = expectOk(
+      parseWav16kMono(
+        riff(chunk('LIST', new Uint8Array(10)), FMT, chunk('JUNK', new Uint8Array(4)), chunk('data', SECOND), chunk('LIST', new Uint8Array(6))),
+      ),
+    );
+    expect(wav.durationMs).toBe(1000);
+    expect(wav.bytes.length).toBe(44 + 32_000);
+    expect(String.fromCharCode(...wav.bytes.subarray(36, 40))).toBe('data');
+  });
+
+  it('(AC-T30-12) (TC-23) rejects invalid chunk ids, understated data size followed by a tail, and bad sizes', () => {
+    const understated = (tail: Uint8Array): Uint8Array => riff(FMT, chunk('data', SECOND), tail);
+    expect(expectErr(parseWav16kMono(understated(new Uint8Array(960_000)))).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(understated(new Uint8Array(960_000).fill(0x7f)))).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(understated(chunk('    ', new Uint8Array(2))))).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(riff(FMT, chunk('data', SECOND, 64_000)))).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(riff(FMT, chunk('data', new Uint8Array(32_001))))).kind).toBe('validation');
+  });
+
+  it('(AC-T30-12) (TC-24) allows an odd last chunk without padding only at the end of the file', () => {
+    const odd = chunk('LIST', new Uint8Array(5));
+    expect(expectOk(parseWav16kMono(riff(FMT, chunk('data', SECOND), odd))).durationMs).toBe(1000);
+    // 1 個位元組就是合法 padding；padding 之後再多出的位元組構不成 chunk → 400
+    expect(expectOk(parseWav16kMono(riff(FMT, chunk('data', SECOND), odd, new Uint8Array(1)))).durationMs).toBe(1000);
+    expect(expectErr(parseWav16kMono(riff(FMT, chunk('data', SECOND), odd, new Uint8Array(2)))).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(riff(FMT, chunk('data', SECOND), new Uint8Array(6)))).kind).toBe('validation');
+  });
+
+  it('(AC-T30-13) (TC-25) compares dataBytes, not rounded milliseconds', () => {
+    const at = (n: number): Uint8Array => riff(FMT, chunk('data', new Uint8Array(n)));
+    expect(expectOk(parseWav16kMono(at(9_600), 30_000, 300)).durationMs).toBe(300);
+    expect(expectErr(parseWav16kMono(at(9_584), 30_000, 300)).kind).toBe('validation');
+    expect(expectOk(parseWav16kMono(at(960_000), 30_000, 300)).durationMs).toBe(30_000);
+    expect(expectErr(parseWav16kMono(at(960_002), 30_000, 300)).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(at(0), 30_000, 300)).kind).toBe('validation');
+    expect(expectErr(parseWav16kMono(at(960_002))).kind).toBe('validation');
+    expect(expectOk(parseWav16kMono(at(320))).durationMs).toBe(10);
+  });
+
+  it('(AC-T30-12) (TC-27) 0xFFFFFFFF means data runs to the end of the file', () => {
+    const open = (rest: Uint8Array): Uint8Array => riff(FMT, concat(text('data'), u32(0xffff_ffff), rest));
+    expect(expectOk(parseWav16kMono(open(SECOND))).durationMs).toBe(1000);
+    expect(expectErr(parseWav16kMono(open(new Uint8Array(32_001)))).kind).toBe('validation');
+    const list = chunk('LIST', new Uint8Array(8));
+    const wav = expectOk(parseWav16kMono(open(concat(SECOND, list))));
+    expect(wav.bytes.length).toBe(44 + 32_000 + list.length);
+  });
+
+  it('(AC-T30-14) (TC-28) normalizes: only RIFF/fmt/data with correct size fields', () => {
+    const wav = expectOk(
+      parseWav16kMono(riff(chunk('LIST', new Uint8Array(4)), FMT, chunk('data', SECOND), chunk('JUNK', new Uint8Array(320_000)))),
+    );
+    expect(wav.durationMs).toBe(1000);
+    expect(wav.bytes.length).toBe(44 + 32_000);
+    const v = new DataView(wav.bytes.buffer, wav.bytes.byteOffset, wav.bytes.byteLength);
+    expect(v.getUint32(4, true)).toBe(wav.bytes.length - 8);
+    expect(v.getUint32(40, true)).toBe(32_000);
+  });
+
+  it('(AC-T30-13) (TC-29) (AC-T30-15) bad parameters return err with the parameter path and never throw', () => {
+    const bytes = makeWav({});
+    const paths = (max?: number, min?: number): string[] =>
+      expectErr(parseWav16kMono(bytes, max, min)).issues.map((i) => i.path);
+    expect(paths(undefined, 299.5)).toEqual(['minDurationMs']);
+    expect(paths(Number.NaN)).toEqual(['maxDurationMs']);
+    expect(paths(undefined, -1)).toEqual(['minDurationMs']);
+    expect(paths(300, 500)).toEqual(['minDurationMs']);
+    expect(paths(Number.POSITIVE_INFINITY)).toEqual(['maxDurationMs']);
+  });
+
+  it('(AC-T30-15) (TC-30) parameters are checked before the WAV bytes', () => {
+    const junk = new Uint8Array([1, 2, 3]);
+    const paths = (max: number, min: number): string[] => expectErr(parseWav16kMono(junk, max, min)).issues.map((i) => i.path);
+    expect(paths(-1, 299.5)).toEqual(['minDurationMs', 'maxDurationMs']);
+    expect(paths(300, 500)).toEqual(['minDurationMs']);
+    expect(paths(30_000, -1)).toEqual(['minDurationMs']);
   });
 });

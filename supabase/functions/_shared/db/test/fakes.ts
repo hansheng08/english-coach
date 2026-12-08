@@ -5,6 +5,7 @@ import type { DbClient, DbResponse } from '../client.ts';
 import type { PlanStore } from '../plan-store.ts';
 import type { ResumeDbClient } from '../resume-store.ts';
 import type { SettingsStore } from '../settings-store.ts';
+import type { ShadowStore } from '../shadow-store.ts';
 import type { TtsStore } from '../tts-store.ts';
 import type { UserDb } from '../user-db.ts';
 
@@ -66,6 +67,16 @@ export function makeTestTtsStore(overrides?: Partial<TtsStore>): TtsStore {
     upload: () => notStubbed('upload'),
     signedUrl: () => notStubbed('signedUrl'),
     recordCall: () => notStubbed('recordCall'),
+    ...overrides,
+  };
+}
+
+/** 測試用 ShadowStore：沒覆寫的方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`（ARCHITECTURE §5.1.1）。 */
+export function makeTestShadowStore(overrides?: Partial<ShadowStore>): ShadowStore {
+  return {
+    readShadowItem: () => notStubbed('readShadowItem'),
+    uploadAudio: () => notStubbed('uploadAudio'),
+    insertAttempt: () => notStubbed('insertAttempt'),
     ...overrides,
   };
 }
