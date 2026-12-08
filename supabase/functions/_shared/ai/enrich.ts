@@ -1,4 +1,4 @@
-// 單張補齊（ARCHITECTURE §4.17、§5.8.3）。LlmProvider 由呼叫端注入。批次版 enrichBatch 屬 T-025b，不在這裡。
+// 單張與批次補齊（ARCHITECTURE §4.17、§5.8.3）。LlmProvider 由呼叫端注入。
 // checkEnrichItem 與寫回函式不依賴 HTTP：T-025b 的 daily-prep 共用同一個實作。
 import { checkExampleEn, checkMeaningZh, checkSynonyms } from '@english-coach/domain';
 import { err, ok, type AppError, type LlmModelId, type LlmProvider, type ProviderError, type Result } from '@english-coach/contracts';
@@ -66,6 +66,61 @@ const stripMarkers = (text: string): string => {
   while (out.includes(ENRICH_START) || out.includes(ENRICH_END)) out = out.split(ENRICH_START).join(' ').split(ENRICH_END).join(' ');
   return out;
 };
+
+export const ENRICH_BATCH_TIMEOUT_MS = 20_000;
+export const ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096;
+
+export const ENRICH_BATCH_PROMPT = `${ENRICH_PROMPT}
+You get several cards at once: a JSON array between ${ENRICH_START} and ${ENRICH_END}, each element {"i": number, "chunk": "...", "source_sentence": "..." | null, "meaning_zh": "..." | null}.
+Reply with JSON only: {"items": [{"i": <the same i>, "example_en": "...", "meaning_zh": "...", "synonyms": ["...", "..."]}]}. One item per card, the "i" copied unchanged. The rules above apply to every item.`;
+
+export type EnrichBatchInput = EnrichInput & { readonly i: number };
+
+/** 批次輸出只檢查形狀（理由同 §4.14.3：1 張不合格不該讓整批重來）；內容規則逐張用 `checkEnrichItem`。 */
+const EnrichBatchResponseSchema = z.object({
+  items: z.array(z.object({ i: z.number().int(), example_en: z.string(), meaning_zh: z.string().optional(), synonyms: z.array(z.string()) })),
+});
+
+export type EnrichBatchItem = { readonly i: number; readonly checked: CheckedEnrichItem };
+
+/**
+ * 批次補齊（§5.8.3，daily-prep 用）：一次呼叫；回應逐張對回 `i`。沒送出的 `i`、重複的 `i`（第二個以後）、內容不合格的都不在結果裡（維持原樣）。
+ * 呼叫失敗回該 `ProviderError`；不重試（adapter 已處理格式重試）。
+ */
+export async function enrichBatch(
+  llm: LlmProvider,
+  inputs: readonly EnrichBatchInput[],
+  model: LlmModelId,
+): Promise<Result<readonly EnrichBatchItem[], ProviderError>> {
+  const payload = JSON.stringify(
+    inputs.map((c) => ({
+      i: c.i,
+      chunk: c.chunk,
+      source_sentence: c.sourceSentence === null ? null : stripMarkers(c.sourceSentence),
+      meaning_zh: c.meaningZh === null ? null : stripMarkers(c.meaningZh),
+    })),
+  );
+  const r = await llm.generate({
+    model,
+    system: ENRICH_BATCH_PROMPT,
+    prompt: `${ENRICH_START}\n${payload}\n${ENRICH_END}`,
+    schema: EnrichBatchResponseSchema,
+    maxOutputTokens: ENRICH_BATCH_MAX_OUTPUT_TOKENS,
+    timeoutMs: ENRICH_BATCH_TIMEOUT_MS,
+  });
+  if (!r.ok) return err(r.error);
+  const byIndex = new Map(inputs.map((c) => [c.i, c]));
+  const seen = new Set<number>();
+  const out: EnrichBatchItem[] = [];
+  for (const item of r.value.items) {
+    const input = byIndex.get(item.i);
+    if (input === undefined || seen.has(item.i)) continue;
+    seen.add(item.i);
+    const checked = checkEnrichItem(input.chunk, item);
+    if (checked.ok) out.push({ i: item.i, checked: checked.value });
+  }
+  return ok(out);
+}
 
 /** 一次 LLM 呼叫＋內容檢查；不合格（理論上 schema 已擋）回 `invalid_response`。 */
 export async function enrichCard(

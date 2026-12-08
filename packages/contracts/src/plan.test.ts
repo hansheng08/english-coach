@@ -8,6 +8,7 @@ import {
   NoonFallbackReasonSchema,
   NoonItemSchema,
   NoonItemsSchema,
+  NoonMaterialResponseSchema,
   NoonTodayRequestSchema,
   NoonTodaySchema,
   PLAN_FAILURE_STEPS,
@@ -285,6 +286,17 @@ describe('plan contracts', () => {
     const withoutKey = DailyPlanSchema.safeParse(keyless);
     expect(withoutKey.success && withoutKey.data.status === 'ready' ? withoutKey.data.noonFallbackReason : 'x').toBeNull();
     expectTypeOf<NoonFallbackReasonParsed>().toEqualTypeOf<NoonFallbackReason | 'unknown' | null>();
+  });
+
+  it('(AC-T25-23) (TC-36) NoonMaterialResponseSchema checks the shape only and is not strict: extra keys pass, missing or mistyped keys fail', () => {
+    const item = { i: 0, plain_en: 'p', distractors: ['a', 'b', 'c'], context_zh: '情境', blocks: ['x', 'y', 'z'] };
+    expect(NoonMaterialResponseSchema.safeParse({ items: [item, { ...item, i: 1, thoughtSignature: 's' }], extra: 1 }).success).toBe(true);
+    expect(NoonMaterialResponseSchema.safeParse({ items: [] }).success).toBe(true);
+    expect(NoonMaterialResponseSchema.safeParse({ items: [{ ...item, distractors: 'a' }] }).success).toBe(false);
+    expect(NoonMaterialResponseSchema.safeParse({ items: [{ i: 0, plain_en: 'p' }] }).success).toBe(false);
+    expect(NoonMaterialResponseSchema.safeParse({ items: [{ ...item, i: 1.5 }] }).success).toBe(false);
+    // The content rules (counts, wording) are not in the schema: an item with two distractors still has the right shape.
+    expect(NoonMaterialResponseSchema.safeParse({ items: [{ ...item, distractors: ['a', 'b'] }] }).success).toBe(true);
   });
 
   it('(AC-T25-1) (TC-1) AnswerFailureSchema accepts a valid failure and rejects attempt 0', () => {

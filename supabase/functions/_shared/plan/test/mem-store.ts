@@ -3,6 +3,7 @@ import {
   ArticleIdSchema,
   CardIdSchema,
   DailyPlanSchema,
+  err,
   NewsSettingsSchema,
   ok,
   PlanDateSchema,
@@ -19,6 +20,7 @@ import {
   type QuestionId,
   type Result,
 } from '@english-coach/contracts';
+import { chunkKey } from '@english-coach/domain';
 import type { CompleteInput, FallbackArticle, NoonList, PlanCard, PlanStore, StoredNoon, StoredPlan } from '../../db/plan-store.ts';
 import { makeTestPlanStore } from '../../db/test/fakes.ts';
 import type { NewsSource } from '../../news/types.ts';
@@ -48,11 +50,20 @@ export type MemState = {
   calls: string[];
   articles: Parameters<PlanStore['insertArticle']>[0][];
   fallbackAsked: NewsCategory[];
+  /** `topUpSeedCards` 每次收到的 `limit`、轉成的種子卡（依轉換順序）、`enrichCards` 每次收到的寫回清單。 */
+  topUps: number[];
+  converted: PlanCard[];
+  enrichWrites: Parameters<PlanStore['enrichCards']>[0][];
 };
+
+/** 記憶體版的種子（`seed_chunk`）：同 key 判斷用 `chunkKey`（只給測試）。 */
+export type MemSeed = { readonly chunk: string; readonly batch: number; readonly meaningZh?: string; readonly exampleEn?: string };
 
 export type MemOptions = {
   readonly sources?: readonly NewsSource[];
   readonly cards?: readonly PlanCard[];
+  /** 種子庫（沒給＝沒有種子：`topUpSeedCards` 回 `[]`、`countUnusedSeeds` 回錯，讓 `seed_remaining` 維持 null）。 */
+  readonly seeds?: readonly MemSeed[];
   readonly questions?: Awaited<ReturnType<PlanStore['listQuestionCandidates']>>;
   readonly fallback?: Awaited<ReturnType<PlanStore['readFallbackArticle']>>;
   readonly rewriteSource?: Awaited<ReturnType<PlanStore['readRewriteSource']>>;
@@ -130,6 +141,17 @@ export function memStore(opts: MemOptions = {}): { store: PlanStore; state: MemS
     calls: [],
     articles: [],
     fallbackAsked: [],
+    topUps: [],
+    converted: [],
+    enrichWrites: [],
+  };
+  /** 這位使用者已佔用的語塊 key：既有的卡加上已轉成的種子卡（照 `top_up_seed_cards` 的 `not exists`）。 */
+  const takenKeys = (): Set<string> => new Set([...(opts.cards ?? []), ...state.converted].map((c) => chunkKey(c.chunk)));
+  const unusedSeeds = (): MemSeed[] => {
+    const taken = takenKeys();
+    return [...(opts.seeds ?? [])]
+      .filter((s) => !taken.has(chunkKey(s.chunk)))
+      .sort((a, b) => a.batch - b.batch || (a.chunk < b.chunk ? -1 : a.chunk > b.chunk ? 1 : 0));
   };
   const store = makeTestPlanStore({
     readNewsSettings: () => Promise.resolve(ok(NewsSettingsSchema.parse({}))),
@@ -202,6 +224,27 @@ export function memStore(opts: MemOptions = {}): { store: PlanStore; state: MemS
       return Promise.resolve(opts.fallback ?? ok(null));
     },
     listCardCandidates: () => Promise.resolve(ok(opts.cards ?? [])),
+    topUpSeedCards: (limit) => {
+      state.topUps.push(limit);
+      const made = unusedSeeds()
+        .slice(0, limit)
+        .map((s, i) =>
+          planCard(9000 + state.converted.length + i, { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null }, {
+            chunk: s.chunk,
+            exampleEn: s.exampleEn ?? `A seed example for ${s.chunk}.`,
+            meaningZh: s.meaningZh ?? '種子',
+            sourceType: 'seed',
+            createdAtMs: Date.parse('2026-11-28T00:00:00Z'),
+          }),
+        );
+      state.converted.push(...made);
+      return Promise.resolve(ok(made));
+    },
+    countUnusedSeeds: () => Promise.resolve(opts.seeds === undefined ? err(dbFailed()) : ok(unusedSeeds().length)),
+    enrichCards: (results) => {
+      state.enrichWrites.push(results);
+      return Promise.resolve(ok(results.length));
+    },
     listQuestionCandidates: () => Promise.resolve(opts.questions ?? ok([])),
     readRewriteSource: () => Promise.resolve(opts.rewriteSource ?? ok(null)),
     ...opts.overrides,
