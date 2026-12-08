@@ -1,0 +1,852 @@
+{
+  "task": "T-030",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "return Number.isInteger(value) && value >= 0;",
+      "after": "return Number.isInteger(value) && value >= -1;",
+      "expectFail": [
+        "(AC-T30-13) (TC-29)",
+        "(AC-T30-15) (TC-30)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "return Number.isInteger(value) && value >= 0;",
+      "after": "return Number.isFinite(value) && value >= 0;",
+      "expectFail": [
+        "(AC-T30-13) (TC-29)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (!maxOk) issues.push({ path: 'maxDurationMs', message: 'maxDurationMs must be a non-negative integer' });",
+      "after": "if (!maxOk) issues.push({ path: 'minDurationMs', message: 'maxDurationMs must be a non-negative integer' });",
+      "expectFail": [
+        "(AC-T30-15) (TC-30)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "issues.push({ path: 'minDurationMs', message: 'minDurationMs must not be greater than maxDurationMs' });",
+      "after": "issues.push({ path: 'maxDurationMs', message: 'minDurationMs must not be greater than maxDurationMs' });",
+      "expectFail": [
+        "(AC-T30-13) (TC-29)",
+        "(AC-T30-15) (TC-30)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (minOk && maxOk && minDurationMs > maxDurationMs) {",
+      "after": "if (minOk && maxOk && minDurationMs >= maxDurationMs) {",
+      "expectFail": [
+        "(AC-T30-13) (TC-29)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (paramError !== null) return err(paramError);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-13) (TC-29)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "const paramError = checkParams(maxDurationMs, minDurationMs);",
+      "after": "const paramError = bytes.length < 12 ? null : checkParams(maxDurationMs, minDurationMs);",
+      "expectFail": [
+        "(AC-T30-15) (TC-30)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "return (bytes[offset] ?? 0) !== 0x20;",
+      "after": "return true;",
+      "expectFail": [
+        "(AC-T30-12) (TC-23)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (!isChunkId(bytes, offset)) return invalid('invalid chunk id');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-23)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (b < 0x20 || b > 0x7e) return false;",
+      "after": "if (b < 0x21 || b > 0x7e) return false;",
+      "expectFail": [
+        "(AC-T30-12) (TC-22)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (bytes.length - offset < 8) return invalid('truncated chunk header');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-24)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (size > remaining) return invalid('chunk is larger than the file');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-23)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (size > remaining) return invalid('data chunk is larger than the file');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-23)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (size % BYTES_PER_SAMPLE !== 0) return invalid('data size is not a multiple of the block size');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-23)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (dataBytes % BYTES_PER_SAMPLE !== 0) return invalid('data size is not a multiple of the block size');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-12) (TC-27)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "dataBytes = remaining;",
+      "after": "dataBytes = 0;",
+      "expectFail": [
+        "(AC-T30-12) (TC-27)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "const UNKNOWN_DATA_SIZE = 0xffff_ffff;",
+      "after": "const UNKNOWN_DATA_SIZE = 0xffff_fffe;",
+      "expectFail": [
+        "(AC-T30-12) (TC-27)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt === null) return invalid('fmt chunk must come before data');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "offset = size % 2 === 1 && end < bytes.length ? end + 1 : end;",
+      "after": "offset = end;",
+      "expectFail": [
+        "(AC-T30-12) (TC-24)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "offset = size % 2 === 1 && end < bytes.length ? end + 1 : end;",
+      "after": "offset = end + 1;",
+      "expectFail": [
+        "(AC-T30-12) (TC-22)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "offset = size % 2 === 1 && end < bytes.length ? end + 1 : end;",
+      "after": "offset = size % 2 === 0 && end < bytes.length ? end + 1 : end;",
+      "expectFail": [
+        "(AC-T30-12) (TC-22)",
+        "(AC-T30-12) (TC-24)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.audioFormat !== 1) return invalid('not PCM audio');",
+      "after": "if (fmt.audioFormat !== 1 && fmt.audioFormat !== 3) return invalid('not PCM audio');",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.blockAlign !== BYTES_PER_SAMPLE) return invalid('blockAlign is not 2');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.byteRate !== BYTE_RATE) return invalid('byteRate is not 32000');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.sampleRate !== SAMPLE_RATE) return invalid('sample rate is not 16 kHz');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.channels !== 1) return invalid('audio is not mono');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (fmt.bitsPerSample !== 16) return invalid('not 16-bit audio');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (dataBytes === null) return invalid('missing data chunk');",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (dataBytes < minDurationMs * BYTES_PER_MS)",
+      "after": "if (dataBytes <= minDurationMs * BYTES_PER_MS)",
+      "expectFail": [
+        "(AC-T30-13) (TC-25)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "if (dataBytes > maxDurationMs * BYTES_PER_MS)",
+      "after": "if (dataBytes >= maxDurationMs * BYTES_PER_MS)",
+      "expectFail": [
+        "(AC-T30-13) (TC-25)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "const BYTES_PER_MS = BYTE_RATE / 1000;",
+      "after": "const BYTES_PER_MS = BYTE_RATE / 1001;",
+      "expectFail": [
+        "(AC-T30-13) (TC-25)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "const durationMs = Math.round((dataBytes / BYTE_RATE) * 1000);",
+      "after": "const durationMs = Math.floor((dataBytes / BYTE_RATE) * 1000);",
+      "expectFail": [
+        "(AC-T29-3)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "v.setUint32(4, 36 + dataBytes, true);",
+      "after": "v.setUint32(4, dataBytes, true);",
+      "expectFail": [
+        "(AC-T30-14) (TC-28)",
+        "(AC-T30-14) (TC-26)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "v.setUint32(40, dataBytes, true);",
+      "after": "v.setUint32(40, dataBytes + 2, true);",
+      "expectFail": [
+        "(AC-T30-14) (TC-28)",
+        "(AC-T30-14) (TC-26)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "normalized.set(data, HEADER_BYTES);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-14) (TC-28)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "const data = bytes.subarray(dataStart, dataStart + dataBytes);",
+      "after": "const data = bytes.subarray(dataStart);",
+      "expectFail": [
+        "(AC-T30-12) (TC-22)",
+        "(AC-T30-14) (TC-28)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "packages/contracts/src/audio.ts",
+      "before": "sameBytes(bytes.subarray(0, HEADER_BYTES), header)",
+      "after": "true",
+      "expectFail": [
+        "(AC-T30-14) (TC-28)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "packages/contracts/src/audio.ts",
+      "before": " || tag(bytes, 8) !== 'WAVE'",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (bytes.length > SHADOW_AUDIO_MAX_BYTES)",
+      "after": "if (bytes.length >= SHADOW_AUDIO_MAX_BYTES)",
+      "expectFail": [
+        "(AC-T30-11) (TC-16)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (bytes.length > SHADOW_AUDIO_MAX_BYTES)",
+      "after": "if (bytes.length > SHADOW_AUDIO_MAX_BYTES + 1)",
+      "expectFail": [
+        "(AC-T30-11) (TC-16)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "mime !== '' && mime !== UNSPECIFIED_MIME && !ACCEPTED_MIME.has(mime)",
+      "after": "false",
+      "expectFail": [
+        "(AC-T30-11) (TC-17)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "mime !== '' && mime !== UNSPECIFIED_MIME && !ACCEPTED_MIME.has(mime)",
+      "after": "mime !== '' && !ACCEPTED_MIME.has(mime)",
+      "expectFail": [
+        "(AC-T30-11) (TC-17)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "(file.type.split(';')[0] ?? '').trim().toLowerCase()",
+      "after": "(file.type).trim().toLowerCase()",
+      "expectFail": [
+        "(AC-T30-11) (TC-17)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "parseWav16kMono(bytes, SHADOW_AUDIO_MAX_DURATION_MS, SHADOW_AUDIO_MIN_DURATION_MS)",
+      "after": "parseWav16kMono(bytes, SHADOW_AUDIO_MAX_DURATION_MS)",
+      "expectFail": [
+        "(AC-T30-13) (TC-25)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "parseWav16kMono(bytes, SHADOW_AUDIO_MAX_DURATION_MS, SHADOW_AUDIO_MIN_DURATION_MS)",
+      "after": "parseWav16kMono(bytes, SHADOW_AUDIO_MIN_DURATION_MS, SHADOW_AUDIO_MAX_DURATION_MS)",
+      "expectFail": [
+        "(AC-T30-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "({ path: 'audio', message: i.message })",
+      "after": "({ path: 'wav', message: i.message })",
+      "expectFail": [
+        "(AC-T30-11) (TC-18)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (all.length > 1)",
+      "after": "if (all.length > 2)",
+      "expectFail": [
+        "(AC-T30-1) (TC-15)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (typeof file === 'string') return",
+      "after": "if (false) return",
+      "expectFail": [
+        "(AC-T30-1) (TC-15)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "i.code === 'unrecognized_keys'",
+      "after": "false",
+      "expectFail": [
+        "(AC-T30-1) (TC-15)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "toTaipeiPlanDate(deps.now())",
+      "after": "toTaipeiPlanDate(new Date(deps.now().getTime() - 28_800_000))",
+      "expectFail": [
+        "(AC-T30-1) (TC-19)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (meta.value.planDate !== today.value) issues.push",
+      "after": "if (meta.value.planDate !== today.value && false) issues.push",
+      "expectFail": [
+        "(AC-T30-1) (TC-19)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "const issues: ValidationIssue[] = [...audio.issues, ...meta.issues];",
+      "after": "const issues: ValidationIssue[] = [...meta.issues, ...audio.issues];",
+      "expectFail": [
+        "(AC-T30-1) (TC-15)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (item.value === null) return failure({ kind: 'plan_not_ready', message: 'shadow item is not ready' });",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "const referenceText = stripBreaks(item.value.text);",
+      "after": "const referenceText = item.value.text;",
+      "expectFail": [
+        "(AC-T30-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (!parsedSettings.success) return failure({ kind: 'internal', message: 'stored settings are invalid' });",
+      "after": "if (!parsedSettings.success) return failure({ kind: 'db_failed', message: 'stored settings are invalid' });",
+      "expectFail": [
+        "(AC-T30-10) (TC-21)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (settings.pronunciation.scoring) {",
+      "after": "if (!settings.pronunciation.scoring) {",
+      "expectFail": [
+        "(AC-T30-4) (TC-6)",
+        "(AC-T30-6) (TC-8)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "export const ASSESS_TIMEOUT_MS = 8000;",
+      "after": "export const ASSESS_TIMEOUT_MS = 5000;",
+      "expectFail": [
+        "(AC-T30-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M58",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "export const SHADOW_STT_TIMEOUT_MS = 25_000;",
+      "after": "export const SHADOW_STT_TIMEOUT_MS = 20_000;",
+      "expectFail": [
+        "(AC-T30-6) (TC-8)"
+      ]
+    },
+    {
+      "id": "M59",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "{ language: 'en', wordTimestamps: true, timeoutMs: SHADOW_STT_TIMEOUT_MS }",
+      "after": "{ language: 'en', wordTimestamps: false, timeoutMs: SHADOW_STT_TIMEOUT_MS }",
+      "expectFail": [
+        "(AC-T30-6) (TC-8)"
+      ]
+    },
+    {
+      "id": "M60",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "deps.providers.resolve('pronunciation', settings, used.value)",
+      "after": "deps.providers.resolve('pronunciation', settings, 0)",
+      "expectFail": [
+        "(AC-T30-10) (TC-14)"
+      ]
+    },
+    {
+      "id": "M61",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "deps.providers.resolve('stt', settings, used.value)",
+      "after": "deps.providers.resolve('stt', settings, used.value + 1)",
+      "expectFail": [
+        "(AC-T30-10) (TC-14)"
+      ]
+    },
+    {
+      "id": "M62",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (!assessed.ok) return failure(assessed.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M63",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "errorKind: assessed.ok ? null : assessed.error.kind,",
+      "after": "errorKind: null,",
+      "expectFail": [
+        "(AC-T30-9) (TC-13)"
+      ]
+    },
+    {
+      "id": "M64",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "errorKind: transcript.ok ? null : transcript.error.kind,",
+      "after": "errorKind: null,",
+      "expectFail": [
+        "(AC-T30-9) (TC-13)",
+        "(AC-T30-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M65",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (!transcript.ok) return failure(transcript.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M66",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (t.timing !== 'words') return failure(noTiming);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-6) (TC-20)"
+      ]
+    },
+    {
+      "id": "M67",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (t.text.trim() !== '' && t.words.length === 0) return failure(noTiming);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-6) (TC-20)"
+      ]
+    },
+    {
+      "id": "M68",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "/shadow/${planDate}/",
+      "after": "/shadows/${planDate}/",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M69",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "${String(itemIndex)}-${crypto.randomUUID()}.wav",
+      "after": "${String(itemIndex + 1)}-${crypto.randomUUID()}.wav",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M70",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (!uploaded.ok) return failure(uploaded.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-8) (TC-12)"
+      ]
+    },
+    {
+      "id": "M71",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "return failure({ kind: 'db_failed', message: 'insert shadow_attempt failed' });",
+      "after": "return failure({ kind: 'internal', message: 'insert shadow_attempt failed' });",
+      "expectFail": [
+        "(AC-T30-8) (TC-12)"
+      ]
+    },
+    {
+      "id": "M72",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "pronProvider: scored.pronProvider,\n    passed: score.value.unlocked,\n  });",
+      "after": "pronProvider: scored.pronProvider,\n    passed: false,\n  });",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)",
+        "(AC-T30-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M73",
+      "file": "supabase/functions/api/shadow.ts",
+      "before": "if (issues.length > 0 || audio.value === null || meta.value === null) return invalidRequest(issues);",
+      "after": "if (audio.value === null || meta.value === null) return invalidRequest(issues);",
+      "expectFail": [
+        "(AC-T30-1) (TC-19)"
+      ]
+    },
+    {
+      "id": "M74",
+      "file": "packages/contracts/src/shadow.ts",
+      "before": "itemIndex: z.number().int().min(0).max(4),",
+      "after": "itemIndex: z.number().int().min(0).max(5),",
+      "expectFail": [
+        "(AC-T30-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M75",
+      "file": "packages/contracts/src/shadow.ts",
+      "before": ".strict();",
+      "after": ";",
+      "expectFail": [
+        "(AC-T30-1) (TC-15)"
+      ]
+    },
+    {
+      "id": "M76",
+      "file": "supabase/functions/api/router.ts",
+      "before": "'POST /shadow/attempts': postShadowAttempt,",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M77",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "if (!found.ok) return err(found.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-3) (TC-21)"
+      ]
+    },
+    {
+      "id": "M78",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "if (Number.isInteger(durationMs) && durationMs > 0) {",
+      "after": "if (true) {",
+      "expectFail": [
+        "(AC-T30-3) (TC-21)"
+      ]
+    },
+    {
+      "id": "M79",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "if (!audio.ok) return err(audio.error);",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-3) (TC-5)"
+      ]
+    },
+    {
+      "id": "M80",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "errorKind: audio.ok ? null : audio.error.kind,",
+      "after": "errorKind: null,",
+      "expectFail": [
+        "(AC-T30-9) (TC-13)"
+      ]
+    },
+    {
+      "id": "M81",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "if (!recorded.ok) deps.log(`tts recordCall kind=${recorded.error.kind}`);",
+      "after": "",
+      "expectFail": [
+        "(AC-T21-15)"
+      ]
+    },
+    {
+      "id": "M82",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "return ok({ durationMs: audio.value.durationMs, cached: false, ttsProvider: provider.value.id });",
+      "after": "return ok({ durationMs: audio.value.durationMs, cached: true, ttsProvider: provider.value.id });",
+      "expectFail": [
+        "(AC-T30-3) (TC-5)"
+      ]
+    },
+    {
+      "id": "M83",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "return ok({ durationMs, cached: true, ttsProvider: deps.settings.tts.provider });",
+      "after": "return ok({ durationMs, cached: false, ttsProvider: deps.settings.tts.provider });",
+      "expectFail": [
+        "(AC-T30-3) (TC-4)"
+      ]
+    },
+    {
+      "id": "M84",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "deps.providers.resolve('tts', deps.settings, used.value)",
+      "after": "deps.providers.resolve('tts', deps.settings, used.value + 1)",
+      "expectFail": [
+        "(AC-T20-6)"
+      ]
+    },
+    {
+      "id": "M85",
+      "file": "supabase/functions/_shared/tts/ensure.ts",
+      "before": "const uploaded = await deps.store.upload(input.path, audio.value.audio, audio.value.mime);\n  if (!uploaded.ok) return err(uploaded.error);",
+      "after": "const uploaded = await deps.store.upload(input.path, audio.value.audio, audio.value.mime);",
+      "expectFail": [
+        "(AC-T21-6)"
+      ]
+    },
+    {
+      "id": "M86",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": ".eq('status', 'ready')",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M87",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": ".eq('user_id', userId)",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M88",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "return ok(parsed.data[itemIndex] ?? null);",
+      "after": "return ok(parsed.data[0] ?? null);",
+      "expectFail": [
+        "(AC-T30-2) (TC-3)",
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M89",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "{ contentType: 'audio/wav', upsert: false }",
+      "after": "{ contentType: 'audio/wav', upsert: true }",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M90",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "{ contentType: 'audio/wav', upsert: false }",
+      "after": "{ contentType: 'audio/mpeg', upsert: false }",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M91",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "passed: row.passed,",
+      "after": "passed: !row.passed,",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M92",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "user_id: userId,",
+      "after": "user_id: row.audioPath,",
+      "expectFail": [
+        "(AC-T30-8) (TC-11)"
+      ]
+    },
+    {
+      "id": "M93",
+      "file": "supabase/functions/_shared/db/shadow-store.ts",
+      "before": "if (res.value.error !== null) return err(uploadFailed());",
+      "after": "",
+      "expectFail": [
+        "(AC-T30-8) (TC-12)"
+      ]
+    }
+  ]
+}
