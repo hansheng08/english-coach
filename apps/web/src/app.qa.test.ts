@@ -9,6 +9,7 @@ import { setSystemDark } from '../test/setup';
 import { App } from './App';
 import { ApiProvider } from './api';
 import type { ApiRuntime, AuthSession } from './api';
+import { makeTestApiClient } from './api/test/fakes';
 
 // QA probes for T-018 AC-T18-6、AC-T18-9、AC-T18-11 (login.md 規則、theme.md).
 const USER = UserIdSchema.parse('00000000-0000-4000-8000-000000000002');
@@ -29,11 +30,11 @@ function runtime(opts: {
 }): ApiRuntime {
   return {
     preview: null,
-    client: {
+    client: makeTestApiClient({
       getSession: () => Promise.resolve(opts.session ?? ok(null)),
       signInWithPassword: opts.signIn ?? (() => Promise.resolve(ok(SESSION))),
       signOut: () => Promise.resolve(ok(undefined)),
-    },
+    }),
   };
 }
 

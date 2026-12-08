@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import type { ApiClient, AuthSession } from '../../api';
+import { makeTestApiClient } from '../../api/test/fakes';
 import { LoginPage } from './LoginPage';
 
 // QA probes for T-052 AC-T52-2～5（login.md 錯誤狀態的順序、焦點、清除）。
@@ -36,7 +37,7 @@ afterEach(() => {
 const setOnline = (online: boolean) => vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
 
 function renderLogin(signIn: ApiClient['signInWithPassword']) {
-  const client: ApiClient = { getSession: () => Promise.resolve(ok(null)), signInWithPassword: signIn, signOut: () => Promise.resolve(ok(undefined)) };
+  const client = makeTestApiClient({ getSession: () => Promise.resolve(ok(null)), signInWithPassword: signIn, signOut: () => Promise.resolve(ok(undefined)) });
   const router = createElement(MemoryRouter, { initialEntries: ['/login'] }, createElement(LoginPage));
   render(createElement(ApiProvider, { runtime: { client, preview: null }, children: router }));
   const email = screen.getByLabelText<HTMLInputElement>('Email');

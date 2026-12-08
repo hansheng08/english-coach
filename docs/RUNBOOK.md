@@ -1,6 +1,6 @@
 # RUNBOOK
 
-- 版本：v0.10（2026-11-25，O-014：Claude 用量上限 `outcome=usage_limit` 與 `usage_limit_*` 欄位（§1.5）、post-check 從 GitHub 重抓 main 並排除 main 上的 commit（§6.2）、假金鑰寫法（§6.1）。v0.9：2026-11-24，O-008：`taskcheck` job 與 run-task 的 Task lint 接線，見 §4。v0.8：O-007：Verify 改用 `gh api`＋`gh run list`、不再 `git fetch`；Notify 區分 `verify_failed`；`claude-code-action` 釘 SHA。v0.7：O-006 `--max-turns` 200 與 T-003 run 45314135320 實測）
+- 版本：v0.12（2026-12-01，O-036：派工 Validate 在 Claude 前擋住前置未完成、TASKS 缺列、同任務重複派工，並送失敗通知（§3.1）。v0.11（2026-11-30，O-034：run-task 可在任務單旗標為「是」時把 origin/main 合併進既有任務分支（§3.1）；Claude 不取得 `git merge`。v0.10：2026-11-25，O-014：Claude 用量上限 `outcome=usage_limit` 與 `usage_limit_*` 欄位（§1.5）、post-check 從 GitHub 重抓 main 並排除 main 上的 commit（§6.2）、假金鑰寫法（§6.1）。v0.9：2026-11-24，O-008：`taskcheck` job 與 run-task 的 Task lint 接線，見 §4。v0.8：O-007：Verify 改用 `gh api`＋`gh run list`、不再 `git fetch`；Notify 區分 `verify_failed`；`claude-code-action` 釘 SHA。v0.7：O-006 `--max-turns` 200 與 T-003 run 45314135320 實測）
 - 擁有者：SRE
 - 專案：hansheng08/english-coach
 - 本文件記錄維運時怎麼查、怎麼排除問題。關卡文件與發佈清單不在這裡。
@@ -100,7 +100,7 @@ GitHub 的 `ubuntu-latest` runner 已內建 Docker，不必再裝。`ci.yml` 用
 
 ### 2.2 job 做什麼（腳本：`.github/scripts/db-job-verify.sh`）
 
-1. `supabase start -x studio,imgproxy,logflare,vector,mailpit,realtime,postgres-meta,supavisor`（排除用不到的服務以省時間；不可排除 `gotrue`、`kong`、`edge-runtime`）。
+1. 經 `.github/scripts/supabase-start.sh --workdir … -x studio,imgproxy,logflare,vector,mailpit,realtime,postgres-meta,supavisor` 啟動（排除用不到的服務以省時間；不可排除 `gotrue`、`kong`、`edge-runtime`）。暫時性失敗會在同一個 job 內重試，見 §2.5（O-031）。
 2. `supabase db reset`。有 `supabase/tests/` 才跑 `supabase test db`（RLS 測試仍等 T-004）。
 3. 背景執行 `supabase functions serve --no-verify-jwt`（與 ADR-010 的 `verify_jwt = false` 一致，讓請求進到函式內驗證），dummy `--env-file` 使用 ADR-010 的名稱（`GEMINI_API_KEY`、`GROQ_API_KEY`、`AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION`、`APP_ALLOWED_ORIGINS` 等），**不是** GitHub secret。
 4. 對 `GET {API_URL}/functions/v1/api/health`（ADR-010、ARCHITECTURE §5.1）做 curl（最多約 30 次、每次 timeout 5 s）：
@@ -124,7 +124,7 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 ### 2.3 失敗時怎麼看
 
 - **job 被略過（skipped）**：不是 PR，或兩個 `config.toml` 都不存在。O-003 之後探針應讓 `has_supabase=true`。
-- **`docker info` 或 `supabase start` 失敗**：映像拉取逾時、或排除的服務名稱拼錯。對照 `supabase start --help` 的 `-x` 清單。
+- **`docker info` 或 `supabase start` 失敗**：映像拉取逾時、或排除的服務名稱拼錯。對照 `supabase start --help` 的 `-x` 清單。綁埠或映像來源的暫時性錯誤先看 `supabase-start:` 證據行與診斷群組（§2.5）。
 - **health 一直連不上**：看該步驟上傳／印出的 `functions-serve.log` 末段；常見是函式編譯失敗或 contracts 路徑不對。
 - **無 JWT 不是 401、或 ANON_KEY 變成 200**：閘道 `verify_jwt` 可能仍開著，或函式沒做 `requireUser`。確認 `config.toml` 有 `[functions.api] verify_jwt = false`，且 serve 有 `--no-verify-jwt`。
 - **`disable_signup=true` 或 signup 被拒檢查失敗**：設定檔 `[auth] enable_signup` 不是 `false`（產品設定或探針）。依 Q-01 改回 `false`，不要為了讓 CI 綠燈而打開註冊。
@@ -151,6 +151,65 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 **ADR-009 (2) 仍為 UNCONFIRMED（未驗證）。** 2026-11-24 08:22 Hansheng 修訂憲章 v5 §0.1：先維持未驗證、不另建專用測試專案、**不擋 T-003 開工**；等之後建立正式免費 Supabase 專案（尚無正式資料時）再實測一次部署（需要的雲端資源或 Secret 仍比照 G4 經 Hansheng 核准）；若屆時打包失敗，依 ADR-009 備案把 contracts／domain 搬到 `supabase/functions/_shared/`。 CLI 3.2.0 的 `functions deploy` 是 remote only、沒有 `--dry-run`，CI 不得部署。目前找不到本機 eszip，腳本以 serve 成功 import／掛載 contracts 作為本機等效，並在日誌標明尚未直接證明「部署包」含 contracts。
 
 要關閉 UNCONFIRMED，需等到下列之一：未來 CLI 提供本機打包或 dry-run，且產物能證明含 contracts；或上述正式免費專案上、經 Hansheng 核准的一次部署能直接證明部署包含 contracts。**T-018 的前端 Vite／`apps/web`／`bundle` job 不算**，不能用來結案 (2)。在此之前 T-003 可繼續做 ADR-009 (3) 與產品骨架。
+
+
+### 2.5 `supabase start` 重試與診斷（O-031）
+
+`e2e`、`taskcheck`、`db` 三處啟動本機 Supabase 一律經過 `.github/scripts/supabase-start.sh`（`db` 由 `db-job-verify.sh` 呼叫，帶 `--workdir`）。失敗分類與「要不要重試、等幾秒」只由 `tooling/supabase-start-policy.mjs` 決定（`node … classify`／`decide`），shell 不另寫分類（`ci-workflow-check` 凍結：腳本內不得出現任何失敗關鍵字，三個呼叫點的旗標與現況相同，`ci.yml` 與 `.github/scripts/*.sh` 不得再直接 `supabase start`）。`claude-run-task.yml` 在 Claude 之前的 `supabase start` 不在 O-031 範圍（由 `claude-permission-check` M34 凍結），仍是單次啟動。
+
+**根因判斷（假設，設計不依賴它）**
+
+- 事實：失敗都是 `failed to bind host port 0.0.0.0:<埠>/tcp: address already in use`。54322（`supabase_db_english-coach`）4 次：run 45945740535（`db`）、46090463476 第 1 次嘗試（`db`）、46095403592（`e2e`）、46098320260（`e2e`）。另外 #146 的 run 46166949622 第 1 次嘗試、`e2e` job 141046714048（2026-11-29 00:48 台北時間）是 `supabase_inbucket_english-coach` 綁 **54324** 失敗。
+- **更正**：O-031 任務單背景寫「只出現在第一個要綁埠的資料庫容器」已過時；同一類衝突也會落在 54320～54329 的其他埠（上例 54324 是 inbucket／mailpit）。這與下面的假設一致（範圍內任一埠都可能被占），重試與整段預留的設計不受影響。
+- 每個 job 是獨立 VM（`docker info` 顯示 `Containers: 0`），不是兩個 job 搶同一台機器的埠。`error from registry: Rate exceeded` 在成功的 job 也有，CLI 3.2.0 會自動改試其他映像來源，不是直接原因。
+- 假設：ephemeral 來源埠範圍（預設 32768～60999）包含 54320～54329，大量映像下載連線的來源埠偶然占到要綁的埠。驗證方式見下面「診斷怎麼讀」。
+
+**重試規則**（定義在 `docs/tasks/O-031.md`「定義」，數字只在策略模組）
+
+- 最多 3 次嘗試（含第一次）；只有 `port-bind`、`registry` 重試；第 1 次失敗後等 10 秒、第 2 次後等 20 秒。
+- 每次失敗都先印診斷；`port-bind`／`registry` 再跑 `supabase stop --no-backup` 清理（本機 CI 資料庫，刪 volume 沒關係）。`stop` 失敗只記 `::warning`，原本的啟動失敗照樣算數。
+- 清理後若 54320～54329 仍有**非 Docker** 行程在 LISTEN，不再重試（重試也沒用）。沒有 `sudo` 看不到行程名稱時，任何 LISTEN 都當成非 Docker（fail-closed）。
+- `fatal`（設定錯誤、健康檢查逾時、遷移失敗、判斷不了的）只嘗試 1 次。第 3 次失敗、`fatal`、埠被占都非 0 結束；只有某次 `supabase start` 結束碼 0 才算成功。
+- 第一次嘗試前把 54320～54329 加進 `net.ipv4.ip_local_reserved_ports`（`sudo -n sysctl -w`，保留 runner 原有值，印讀回值）。這是預防不是驗證；做不到只發 `::warning` 並繼續。
+- 輸出先經與 `db-job-verify.sh` 相同的金鑰遮蔽（`supabase-start-test.sh` 比對兩邊的 sed 規則）。不新增 job、`ci-budget.json` 的 `ci.yml` 上限維持 7、三個 job 的 `timeout-minutes` 不變（最壞多約 30 秒等待加兩次重啟）。
+
+**證據行與診斷怎麼讀**
+
+- 每次嘗試一行、結束一行總結，都以 `supabase-start:` 開頭：
+  - `supabase-start: attempt 1: exit 1 kind=port-bind -> retry in 10s`
+  - `supabase-start: attempt 2: exit 0`
+  - `supabase-start: OK on attempt 2`（或 `supabase-start: FAILED: after 3 attempt(s), kind=port-bind: attempts exhausted`）
+- 診斷在 `supabase-start diagnostics (attempt N, kind K)` 摺疊群組裡，只印埠號、狀態、行程名稱、容器名稱與狀態、ephemeral 範圍，不印環境變數：
+  - 「sockets on 54320-54329」：`ss` 列出這段埠的所有連線。失敗的埠出現 `ESTAB`／`TIME-WAIT`、對端是 `:443`，就是來源埠占用，**支持**假設；出現 `LISTEN` 且行程不是 `docker-proxy`，是別的服務占埠（腳本會停止重試）。
+  - 「containers」：`docker ps -a` 的名稱與狀態，看是哪個 Supabase 容器沒起來。
+  - 「ephemeral port range / reserved ports」：第一行是 ephemeral 範圍，第二行是預留值。預留值已含 `54320-54329` 卻仍綁埠失敗，假設就**被削弱**，要回報幕僚長另查。
+- 統計「靠重試救回」的次數：在 `e2e`、`db`、`taskcheck` 的日誌搜尋 `supabase-start: OK on attempt 2` 與 `supabase-start: OK on attempt 3`，出現一次算救回一次；`supabase-start: FAILED:` 是重試也沒救回。同時記下前一行 `kind=`，區分 `port-bind` 與 `registry`。
+
+**`db` job 的 Node**：腳本要用 `node` 執行策略模組。`supabase/setup-cli` v3.2.0 會確認 runner 有 Node 20 以上，沒有才自己安裝，所以 `db` job 不另加 `setup-node`；`ci-workflow-check` 鎖住「`setup-cli` 在 `db-job-verify.sh` 之前」。若之後 setup-cli 不再保證 Node，腳本會 `node not found` 直接失敗（fail-closed），屆時在同一個 `db` job 加已釘 SHA 的 `actions/setup-node`，不新增 job、不調高逾時。
+
+**CLI 仍釘 3.2.0，不選的方案**
+
+- 映像快取（`docker save` 打包還原）：載入大型 tarball 的時間預期接近重新拉取（未實測）；快取只能由 main 產生，main 的 push 不啟動 Supabase；占用 10 GB 配額；失敗原因也不是拉取。
+- 改 `SUPABASE_INTERNAL_IMAGE_REGISTRY`：設了之後只剩單一候選，反而失去 GHCR 與 Docker Hub 的自動備援。
+- 升級 CLI：3.3.0、3.4.0 的 release notes 看不出與本問題有關，3.4.0 還改了預設啟動方式，風險另案評估。
+
+**更正（O-038，2026-12-02）：占用者是 runner 自己，同一 job 內重試救不回**
+
+- 事實（PR #187 的 PR run 46677906196，第 1 次嘗試，`taskcheck` job 142754451214，台北時間 12/01 23:26～23:27）：預留埠已生效（`supabase-start: reserved ports now: 54320-54329`），3 次嘗試都是 `failed to bind host port 0.0.0.0:54322/tcp: address already in use`，總結行 `supabase-start: FAILED: after 3 attempt(s), kind=port-bind: attempts exhausted`。三次診斷都是同一條連線（runner 私有 IP 以 `<runner IP>` 代替）：`ESTAB 0 725 [::ffff:<runner IP>]:54322 [::ffff:140.82.112.21]:443 users:(("Runner.Worker",pid=1924,fd=135))`；沒有容器、沒有 LISTEN。
+- 判斷：GitHub runner 程式 `Runner.Worker` 連到 GitHub（`:443`）的長連線，來源埠恰好是 54322，在預留埠生效前就建立（預留只影響之後分配的來源埠），並持續整段重試。「清理後仍有非 Docker 行程」只看 LISTEN，所以 ESTAB 占用不會提早停止。O-031 合併後到 12/02 的 PR run 中，120 個啟動 job 靠重試救回 0 個。
+- 處理：不清掉 54322（關掉 runner 自己的連線可能中斷日誌上傳與 job 心跳）；改由 `ci-autorerun.yml` 換新 runner 重跑一次（下一段）。根本解是把本機埠移出 ephemeral 範圍，要改 `supabase/`，另走 Architect 與 Hansheng。
+
+**自動重跑（O-038，`ci-autorerun.yml`）**
+
+- 觸發：`ci` 完成（`workflow_run`）。job 只在同 repo、`pull_request`、結論 `failure`、`run_attempt == 1` 時執行，所以最多自動重跑 1 次；第 2 次嘗試再紅就照「CI 試錯上限」人工處理。不是必過檢查，不影響 `ci-ok`。
+- 判斷只在 `tooling/ci-autorerun.mjs`：至少一個 job 在三個啟動步驟之一失敗且日誌有 `supabase-start: FAILED: … kind=port-bind` 總結行；其他沒成功的 job 只能是 `ci-ok`（或 `e2e` 已標記時的 `taskcheck`）；每個沒成功的 job 日誌都讀得到。腳本 `.github/scripts/ci-autorerun.sh` 只讀 API、組輸入、照結果呼叫一次 `rerun-failed-jobs`，日誌不印出。
+- 權限：頂層 `permissions: {}`；job 只有 `contents: read`（checkout main）、`actions: write`（讀 jobs 與日誌、重跑）；不 checkout PR、`persist-credentials: false`、不用 secret。`ci-workflow-check` 凍結這些條件。
+- 證據行（job 日誌與 job summary）：`ci-autorerun: run <id> attempt 1: rerun (taskcheck)` 或 `ci-autorerun: run <id> attempt <n>: skip (<原因>)`。API 或判斷失敗時 job 紅燈（`ci-autorerun: FAILED: …`），不會重跑。
+- **人工重跑**：在 run 頁面按 **Re-run failed jobs**（或 Re-run all jobs）。**不要只重跑 `ci-ok`**：只重跑 `ci-ok` 時，失敗的 `taskcheck` 沿用舊結果，`ci-ok` 仍紅（run 46677906196 第 2 次嘗試）。
+- **未驗證**：`GITHUB_TOKEN` 以上述權限呼叫 `rerun-failed-jobs` 能否建立第 2 次嘗試。workflow 只在 main 上才會被觸發，只能在合併後第一次真實綁埠失敗時確認（run 出現第 2 次嘗試、觸發者為 `github-actions[bot]`）。被拒時腳本非 0（job 紅燈可見），改為人工 Re-run failed jobs，不另找權杖，回報幕僚長。
+- 統計：搜尋 `ci-autorerun:` 證據行的 rerun／skip 次數與原因，和上面「靠重試救回」一起回報。
+
+**接線 PR run 驗證項**：`sudo -n sysctl` 在 GitHub 託管 runner 是否成功（看讀回值那行或 `::warning`）；`sudo -n ss` 能否顯示行程名稱；`db` job 的 `node` 可用。三項都在接線 PR 的 CI 日誌確認，失敗時的處理已寫在上面（警告繼續／無行程名稱視為非 Docker／加 `setup-node`）。
 
 
 ## 3. 執行環境能力表（寫任務單前先對照）
@@ -185,8 +244,27 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 | 寫入 `.claude/`（含 `.claude/skills/run-task/SKILL.md`） | 未驗證；預期不能做 | Claude Code 官方文件（permission modes → Protected paths）：寫入 `.claude/` 在 `default`／`acceptEdits` 會跳確認，無人值守的 run 無法回答。因此 O-004～O-006、O-009 的 `.claude/` 變更都由 SRE 在 box 上改 |
 | `git add`／`git commit`／`git push -u origin <分支>` 從頭就分成三次單獨的 Bash 呼叫 | 能做（已驗證：真實 run-task） | O-009 run [45426570786](https://github.com/hansheng08/english-coach/actions/runs/45426570786)：三條指令各自一次 tool call，push 成功、`Detect denied-command resplit…` 步驟 success。同一次 run 唯一的被拒是 `git fetch origin && git checkout -b task/O-009 origin/main && ls tooling tooling/fixtures`（`ls` 被擋）；之後單獨送 `git checkout -b task/O-009 origin/main`，detect-resplit 只看 `git push` 與 `cat`／`grep`／`head`／`ls`／`sed`，所以沒判定。O-009 起 SKILL 第 2 步要求 fetch 與建分支也各自單獨送 |
 | 指令被擋後拆開重送（例如複合 `git push` 被拒後再送單獨 `git push`） | 不能做；被偵測到則 `run_task_summary` 失敗 | `detect-resplit.mjs`；憲章 v5 §13 第 12 條。`git status` 等附帶允許指令不當作拆送 |
+| workflow 在既有任務分支上合併 `origin/main`（O-034） | 能做（box 測試已驗證；Actions 上**待第一次真實帶旗標的派工實測驗證**）。條件：任務單有「## 合併 origin/main」且內文恰好一行「是」，且遠端已有該任務分支。Claude 本身不能執行 `git merge` | 步驟 `Merge origin/main into existing task branch` 從 O-033 信任副本執行 `run-task-merge-main.sh`，用本 job 權杖把 main 抓到 `refs/run-task/merge-main`（不移動 `refs/heads/main`／`origin/main`），在 `PRE_HEAD` 掛上具名分支後 `git merge --no-edit`。無旗標或尚無遠端分支則略過。衝突時步驟成功離開、留下 `MERGE_HEAD`，把 hint 寫進 prompt；Claude 用明確路徑 `git add` 與 `git commit --no-edit` 或 `-m` 收尾，不得 `git merge`／`merge --abort`、不得把 HEAD 重設回遠端舊尖端。衝突落在 QA 擁有路徑、抓 main 失敗、或遠端分支存在但 HEAD 已在 `main`／`master` 上，步驟失敗且不進 Claude。`persist-credentials` 仍為 `false` |
 
 **權限規則怎麼驗（O-005、O-006）**：`.github/scripts/claude-permission-check.mjs` 讀真實的 `.claude/settings.json`、`claude-run-task.yml`、run-task SKILL，用「deny > ask > allow；`./x` 只比對根目錄、`**/x` 含根目錄的任何深度、`*` 不跨 `/`、`**` 跨 `/`；Bash 規則整條比對、`*` 為任意字元」的模型判斷；並檢查 `--max-turns` 必須是 200，以及 SKILL 含明確路徑 `git add` 與內建工具提醒。CI `ci-guard` job（O-015 前是 `pushguard` job）每次都跑它與 `claude-permission-check.test.mjs`（含把規則故意改壞、斷言 exit 1 的突變測試）。這是**對設定檔的靜態檢查**；Claude Code 執行時的實際比對器行為，除本節已引用的 T-003 run 45314135320 觀察外，其餘仍標未實測。
+
+**派工編號與驗證順序（O-032）**：派工編號須整串符合 `^[TQOAP]-[0-9]{3}[a-z]?(-fix[1-9][0-9]*)?$`（可帶一個小寫字母尾碼，例如 `T-025a`、`T-025a-fix1`；分支為 `task/<基底編號>` 或 `fix/Q-<nnn>` 加可選小寫字母），`claude-run-task.yml` 第一步 checkout（無 `if`、`persist-credentials: false`）、第二步是 O-033 的 Snapshot、第三步才由 `run-task-validate-id.sh`（編號只經 `env` 傳入、不回顯原始值）驗證，驗證失敗時其後非 `always()` 步驟全部略過、Notify 仍送 `claude-task-finished`（`outcome=failure`），Actions 上待合併後第一次派 `T-025a` 實測驗證。
+
+**守門腳本來源（O-033）**：`claude-run-task.yml` 第二步 `Snapshot trusted scripts` 在任何切換之前，把派工當下的 main（第一步 checkout 的預設分支）的 `.github/scripts/` 與 `tooling/` 複製到 `$RUNNER_TEMP/trusted`（根已存在或複製失敗即失敗）；`Check out existing task branch` 之後的守門步驟（合併 origin/main、usage limit 偵測、Verify push、post-check、resplit／run-task 留言、Notify）只從這份副本執行，`TOOLING_DIR` 也指向它，所以 task 分支上的 `.github/scripts`、`tooling` 對守門沒有影響，舊分支不必為了守門更新而 rebase；`claude-permission-check.mjs`（`tooling/trusted-scripts.mjs`）凍結此規則。已知殘餘：`.claude/**`（pushguard、settings）仍來自分支；`pnpm install` 與 Vitest 執行的是分支內容（受測對象）；Claude 步驟可執行 `pnpm check`，本機制防過期與誤改，不防惡意的任意程式執行。Actions 上待合併後第一次派到從舊 main 分出的既有分支（例如 `T-035b`）實測驗證。
+
+**合併 origin/main（O-034）**：任務單有 `## 合併 origin/main` 且內文恰好一行「是」時，workflow 在切到既有任務分支之後、啟動 Claude 之前，從 `$RUNNER_TEMP/trusted` 執行 `run-task-merge-main.sh`。沒有該旗標、或遠端還沒有任務分支（第一次派工，仍在 dispatch 的 main）則略過，絕不把 main 合併進 main。衝突時步驟不失敗，留下工作區給 Claude 用既有的明確路徑 `git add` 與 `git commit --no-edit` 或 `-m` 收尾；Claude 不取得 `git merge`（settings deny 仍為 `Bash(git merge*)`，pushguard 也拒 merge，prompt 仍寫「不合併」並在衝突時附加 hint）。QA 擁有路徑出現未合併檔、抓 main 失敗、或其他非衝突的 merge 失敗，步驟失敗、不進 Claude。post-check 對 merge commit 的計檔規則沿用 O-014：`git log --name-status -M --diff-merges=dense-combined "${HEAD_SHA}" "^${PRE_HEAD}" "^${FRESH_MAIN}"`，列出結果與**所有**父提交都不同的檔（衝突決議，以及雙方都改且自動合併的檔），不是「只計衝突檔」；整份從 main 帶過來、與任務分支父提交相同的檔不會列入。此能力尚未在 Actions 真實派工驗證；第一個實作對象預計是 T-020-fix3。這是在既有 `claude-run-task` job 裡新增 1 個步驟（重抓 main＋merge，約數秒），不新增 job。
+
+**派工 Validate 擋關（O-036）**：`claude-run-task.yml` 拆成兩個 job。`gate` 沒有 concurrency，在 Claude 啟動前檢查三件事：`docs/TASKS.md` 主表必須有本單可解析的列（修正單可沿用父單列）、依賴欄列出的編號狀態須以「完成」開頭、「任務單已合併」不算（O-042：派工修正單 `X-fixN` 時，依賴欄裡全等於父單 `X`〔去掉最後一段 `-fixN`〕的編號不擋，不論父單狀態；其餘未完成依賴，包括較早的 `X-fix1`、`T-061a` 對 `T-061-fix1` 這類只是前綴相似的編號，仍為 `prereq_unmerged`；非修單不略過任何依賴）、同一任務不得已有進行中或排隊中的 run。比對名稱凍結為 `run-name: run-task <編號>`（對 API 的 `name` 或 `display_title` 完全相等），較小的 run id 勝出。列出 run 用既有的 `actions: read` 與 `github.token`。被擋時走既有 Notify，送 `claude-task-finished`、`outcome` 仍是 `failure`，並帶 `validate_reason`（`invalid_id`／`missing_tasks_row`／`prereq_unmerged`／`duplicate_run`／`tasks_table_invalid`）；gate 通過時不送完成事件。為了符合 CL-2 仍保留頂層 concurrency，但 group 改為依 `github.run_id` 區分，避免依任務排隊而讓 gate 開不了；原本依任務編號的 group 移到 `run-task` job（`cancel-in-progress: false` 不變），避免兩份 Claude 並行。O-032／O-033 對 `run-task` job 的步驟順序不變（此 job 仍寫在 workflow 前段）。此能力尚未在 Actions 真實派工驗證；合併後需一次故意缺列或重複派工的演練。每次派工新增 1 個短 job，GitHub 以 job 進位，約增加 1 分鐘；被擋的派工只跑 gate，不跑最多 60 分鐘的 Claude job。
+
+**未推送工作的救援（O-043）**：T-036 run 47047833244 的 Claude 把一半工作交給背景子代理後結束對話（headless 不等背景子代理），工作樹沒有 commit 也沒有 push，runner 結束後全部遺失（`branch_missing`）。兩層處理：
+- 預防：`Run Claude Code` 的 env 設 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"`，`claude_args` 加 `--disallowedTools "Agent(run_in_background:true)"`；前景 `Agent` 仍在 `--allowedTools`。兩者在真實 run 上的效果**未驗證**：接線後第一次派工看 execution JSON 的 `subagent_stats` 與 `permission_denials`。
+- 保底：`Salvage unpushed work`（`Verify push triggered CI` 之後、post-check 之前）只在 Claude 步驟或 Verify 已失敗時執行，從 `$RUNNER_TEMP/trusted` 跑 `run-task-salvage.sh`。腳本唯讀（不改工作樹、index、HEAD、refs；不 push、不 fetch、不用 token；不碰 `.git/`）。工作樹乾淨且 HEAD 等於 PRE_HEAD 時 `saved=false`、不上傳；否則由 `Upload salvage artifact` 上傳 artifact **`run-task-salvage-<task>-<run_id>`**（保留 7 天）。`outcome`／`verify_reason` 不變，Notify 照樣回報失敗。
+- artifact 內容：`manifest.txt`（task、branch、pre_head、head、commits、`commits_format`、各檔大小與 sha256、略過的路徑）、`status.txt`、`commits.patch`（PRE_HEAD..HEAD 的本機 commit；線性時為 format-patch，含 merge 或不是 PRE_HEAD 後代時為二進位 diff，`commits_format=diff`）、`worktree.patch`（已 staged 與未 staged 的追蹤檔變更）、`untracked.tar.gz`（未追蹤且未被忽略的檔）。檔名符合 `.env*`、`*.pem`、`*.key`、`id_rsa*` 的未追蹤檔不進 tarball，只列在 `omitted_sensitive`；巢狀 repo 只列在 `omitted_nested_repo`；未追蹤檔合計超過 25 MiB 時不產生 tarball，路徑列在 `untracked_omitted_too_large`。
+- 套回（box 上的 SRE，或依憲章由幕僚長指定的人）：`gh run download <run_id> -n run-task-salvage-<task>-<run_id>`；在乾淨的 clone 從 manifest 的 `pre_head` 建 `task/<id>`（遠端已有分支就從遠端分支）；有 `commits.patch` 時 `commits_format=format-patch` 用 `git am`，`diff` 用 `git apply --index --binary` 後 commit；再 `git apply --binary worktree.patch`、在 repo 根目錄 `tar -xzf untracked.tar.gz`；核對 `manifest.txt` 的 sha256 與 `status.txt`，commit 後推 `task/<id>`（`.github/**` 以外的檔，推送者依憲章 §5）。之後重派同一張單，Claude 會接在既有分支 head 上繼續（O-026）。
+- 成本：成功的 run 兩步都略過；失敗的 run 多約 10 到 20 秒（未實測）。job 數不變。
+- 未驗證：job 逾時（`timeout-minutes`）被取消時 `always()` 步驟能否跑完；保底改推 `wip/*` 分支需要權限與 ruleset 實測，未採用。
+
+
 
 ### 3.2 box 上的 SRE（共享 Linux；2026-11-24 09:55 Asia/Taipei 重新實測）
 
@@ -377,3 +455,89 @@ gh version 2.103.0 (2026-10-21)
   - 安全：頂層 `permissions: {}`；job 只有 `contents: read`、`actions: read`、`statuses: write`；checkout 預設分支（不帶 `ref`）、`persist-credentials: false`；不用 secret；fork 的 run 不處理。`ci-workflow-check.mjs` 凍結以上各點（SU-M1～SU-M12）。
   - **合併前無法實測**：`workflow_run` 只在 workflow 檔已在預設分支時觸發，等合併後下一次自然發生「push 紅、PR 綠」再確認；不要為了測試故意製造紅燈。push run 重跑變綠時不會觸發（push 綠不跑），舊的 success 註記會留著，但內容仍是事實（當時的紅燈已被取代）。
 - 測試：`ci-guard-mode-test.sh`（新增 O1～O18、4 個 O-028 突變）、`ci-ok.test.mjs`（TC-16、CK-M10～M12）、`ci-supersede-test.sh`（S1～S13、4 個突變）、`ci-workflow-check.test.mjs`（SU-M1～SU-M12；ci-guard-mode.sh 每個 `git diff` 都要 `--no-renames`）；`tooling/o028.test.mjs` 讓 ac-coverage 看到 AC-O28-8／9。
+
+### 6.9 O-039：PR 的 `ci` 跑完（含重跑）送 `ci-finished` 給幕僚長（best effort）
+
+- **做什麼**：`ci.yml` 的 `ci-ok` job 最後一步 `Notify Grok: ci-finished (best effort)`，只在 `pull_request` 事件且 PR 的 head 在本 repo 時執行（`if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository`；push、`workflow_dispatch`、fork 都略過）。腳本 `.github/scripts/ci-finished.sh` 只用 `jq` 與 `curl`，POST 到既有 webhook，secret 名稱沿用 `GROK_CHIEF_WEBHOOK_URL`、`GROK_CHIEF_WEBHOOK_KEY`（只在這一步的 `env`）。Re-run 時 `ci-ok` 也會重跑，所以每次嘗試各送一次（實測 run 46677906196 的第 2、3 次嘗試都有新的 `ci-ok` 執行）。不新增 workflow 或 job，`ci-budget.json` 不變（`ci.yml` 仍是 7 個 job）。
+- **payload**（`Content-Type: application/json`、`Authorization: Bearer`；恰好 9 個欄位，下例為佔位值）：
+  ```json
+  {"event": "ci-finished", "pr": "123", "branch": "task/T-000",
+   "head_sha": "0123456789abcdef0123456789abcdef01234567",
+   "run_id": 1234567890, "run_attempt": 1,
+   "conclusion": "failure", "ci_ok_result": "failure",
+   "run": "https://github.com/<owner>/<repo>/actions/runs/1234567890"}
+  ```
+  | 欄位 | 型別 | 來源與規則 |
+  |---|---|---|
+  | `event` | string | 固定 `ci-finished` |
+  | `pr` | string | `github.event.pull_request.number`（與 `pr-merged` 同為字串） |
+  | `branch` | string | `github.head_ref`，只當資料 |
+  | `head_sha` | string | `github.event.pull_request.head.sha`（PR 的 head，不是合併用的 `github.sha`） |
+  | `run_id`、`run_attempt` | integer | `github.run_id`、`github.run_attempt` |
+  | `conclusion` | string | `ci-ok` 當下的判斷：`success`、`failure`、`cancelled`（`Decide` 成功為 `success`；否則 `needs` 有 `cancelled` 為 `cancelled`；其他為 `failure`）。**不是** API 之後讀到的最終結論；不要在幾秒內再查 API 比對 |
+  | `ci_ok_result` | string | `Decide` 步驟的 `outcome`：`success`、`failure`、`cancelled`；`Decide` 沒有執行（checkout 或 setup-node 先失敗）為 `missing`，此時 `conclusion` 不會是 `success` |
+  | `run` | string | `<server>/<repo>/actions/runs/<run_id>` |
+- **失敗不擋合併（失敗開放的受控例外）**：這一步有 `continue-on-error: true`，上一行是帶理由的 `# o004-allow:`。webhook 非 2xx、`curl` 失敗（最多 2 次，每次連線 5 秒、總時間 10 秒，中間等 2 秒）、secret 沒設定或輸入不合法時，腳本印 `::warning::ci-finished: not sent (<原因>)`、在 job summary 寫 `ci-finished: NOT sent (<原因>)` 並 exit 1；這一步變紅但 `ci-ok` 維持原本的結果。原因文字固定，不含 URL、金鑰或 webhook 回應。成功時印並寫入 `ci-finished: run <id> attempt <n> pr <n> conclusion <c> ci-ok <r>: sent (HTTP <code>)`。
+  - 取捨：失敗只留警告、不再「不靜默」地讓 job 紅燈（紅燈會擋必過檢查 `ci-ok`）。因此 webhook 長期壞掉可能沒人注意；偵測方式是「PR 的 `ci` 已完成卻沒收到 `ci-finished`」（由幕僚長的 routine 決定）。
+  - `ci-workflow-check` 的規則：`ci.yml` 全檔恰好一個 `continue-on-error`，它屬於這一步、這一步是 `ci-ok` 的最後一步、前一行有帶理由的 `o004-allow:`；`Decide` 有 `id: decide`、沒有 `if`／`continue-on-error` 且在通知之前；`ci-ok` 沒有 `outputs`、沒有 job `needs` 它、沒有運算式讀通知結果；`secrets.` 全檔只出現這一步的兩個名稱；`fail-open-lint.mjs` 沒有改，允許方式是既有的註解。
+- **secret 範圍**：`pull_request` 事件使用的 workflow 檔是 PR 合併後的內容，同 repo 的分支本來就能在任何 PR 觸發的 workflow 讀到 secret（`notify-grok.yml` 的 `pull_request: closed` 也是），本單沒有新增這個能力；殘留風險是能改 `ci.yml` 或腳本的人可以外送金鑰，防線是審查與 Claude 改不了 `.github/`。fork 的 PR 拿不到 secret，且被同 repo 條件略過；Dependabot 的 PR 沒有這兩個 secret，只會出現警告。
+- **成本（repo 是 private，分鐘計入方案額度）**：步驟在既有的 `ci-ok` 內。2026-12-02 實測 11/22 起 274 個 PR run、285 個 `ci-ok` 執行：最短 4 秒、中位數 7 秒、p90 12 秒、最長 20 秒，全部各計 1 分鐘；加 1～30 秒都沒有任何一個跨過整分鐘（0／285），webhook 完全連不上時最壞約 +22 秒（約 42 秒）仍小於 60 秒。新增分鐘約 0；與 v1.0 的獨立 `workflow_run`（約 500～1000 分鐘／月）相比不再新增。
+- **與 O-038 的關係**：O-038 在 `kind=port-bind` 重跑失敗的 job，第 1 次嘗試的 `ci-ok` 先送 `failure`，之後第 2 次嘗試再送一次；用 `run_attempt` 區分。兩者互不讀取、互不依賴。
+- **未驗證**：`continue-on-error` 的步驟失敗時 job 真的維持綠燈（依 GitHub 文件語意；測試只覆蓋腳本與靜態規則）；`secrets.GROK_CHIEF_WEBHOOK_URL`／`KEY` 在 `pull_request` run 是否可用（第一次 PR run 看 `sent (HTTP 2xx)` 或 `webhook URL secret is not set`）；整個 run 被取消時 `always()` 的步驟是否照跑（16 個被取消的 run 的 `Decide` 有跑，步驟層沒有直接實測）；webhook 對 `ci-finished` 的回應碼與 routine 的處理（幕僚長）。
+
+### 6.10 O-040：post-check 的 ac-coverage 檢查（與 CI 的 push 模式同一組輸入）
+
+**為什麼有這一節**：同型失敗至少 4 次，都是 push CI 的 `taskcheck` 報 `CV-MISSING`（AC／TC 編號沒有出現在任何通過的測試名稱）。
+- T-018-fix3（push run 45866298797）：AC-T18-16～19 只由 e2e 覆蓋，push 不跑 e2e，當時沒有「延到 PR」的判法（O-027 才補）；TC-24 沒有名稱同時帶兩個編號的測試。
+- T-032（push run 46105189589，TASKS v1.118「標記陷阱」）：AC／TC 寫成「不退步」「只補欄位」，沒有任何測試名稱帶編號。
+- O-034（QA-35）：測試是 shell CASE 與 `node:test`，ac-coverage 只認 Vitest、TAP、Playwright 的名稱，19 個編號缺號。
+- T-060（push run 46871668344）：AC-T60-6／TC-10 要求「既有測試名稱不改」，沒有人寫名稱帶 `(AC-T60-6) (TC-10)` 的測試。
+
+**post-check 做什麼、不做什麼**：`run-task-post-check.sh` 在 Vitest JSON 確認非空之後、`verify-summary` 之前，用同一份 `$RESULTS` 跑 `ac-coverage.mjs`，不重跑 Vitest。它擋不住那次推送：`claude-run-task.yml` 的順序是 Claude 步驟（SKILL 步驟 6，Claude 自己 `git push`）、`Verify push triggered CI`、post-check，所以 post-check 在推送之後才跑；它的作用是在同一個 run 裡用和 CI 相同的輸入判一次，紅燈走既有的 `post_check_failed` 通知與留言。真正「推送前擋下」是 O-041 的 `pnpm check:ac`（Claude 自查）。
+
+**輸入一致規則**：post-check、`taskcheck.sh`（push 模式、e2e 略過）與 O-041 的自查傳給 ac-coverage 的旗標與順序逐字相同：`--branch <分支> --results <Vitest JSON> --tasks-dir <main 的 docs/tasks>`，有 `supabase/config.toml` 時每個 pgTAP 檔一個 `--tap`（依檔名排序；先 `pnpm db:test --tap-dir`，測試用 `DB_TEST_CMD` 取代），最後 `--e2e-skipped --event push`，永遠不傳 `--playwright`。任務單取自 `BASE_REF`（post-check 重抓的 main）的 `docs/tasks`，不是分支樹。檢查方式：`run-task-post-check-test.sh` 對同一個 fixture 跑 `taskcheck.sh` 與 post-check，記錄 ac-coverage 的 argv，去掉暫存路徑後必須相同（有／無 TAP 各一組），並對 post-check 做 9 個突變；`claude-permission-check` 確認 `pnpm check:ac` 被 settings 與 workflow 允許。
+
+**失敗名稱怎麼看**（`run-task-post-check: FAILED:` 那一行）：
+- `ac-coverage`：ac-coverage 本身回非 0；它的 `CV-MISSING`／`CV-FAILED` 原文在同一個 step 的日誌裡，修法是補一個名稱同時帶 `(AC-…)` 與 `(TC-…)`、且真的檢查該條件的測試。
+- `ac-coverage-input`：輸入不可用，沒有跑 ac-coverage（`BRANCH` 不是 `task/<id>`／`fix/Q-<nnn>`、`BASE_REF` 沒有任務單、有 `supabase/config.toml` 卻沒有 `.tap`）；不會被略過。
+- `db-test`：`pnpm db:test --tap-dir` 失敗；若仍有 `.tap`，ac-coverage 照跑，兩個名稱都會列出。
+
+**成本（private repo）**：新增耗時都在 `claude-run-task` 的 `run-task` job 的 post-check 步驟。ac-coverage 只讀一個 JSON 與任務單，預估約 1 秒；有 `supabase/config.toml` 時多跑 `db:test`，預估 10～30 秒（不確定，taskcheck 該步驟共約 157 秒、含 Vitest，無法分開量）。進位後約 0～55 分鐘／月（2026-11-02 起 30 天有 109 次，job 318～901 秒）。job 數不變，`ci-budget.json` 不改。實測值待接線 PR 的第一次真實 run 回填。
+
+**未驗證**：實際多出的秒數；post-check 用 fresh main、CI push 用 origin/main，只有 main 的任務單在同一個 run 期間被改動時才會不同，沒有實測；Actions 上的真實 run-task 還沒跑過這個步驟。
+
+### 6.11 O-047：taskcheck 的 vitest 失敗要看得出是哪個測試，並保存 JSON 與 log
+
+**為什麼有這一節**：PR #236 的 push run 47488757477、PR #235 的 PR run 47489104817（第 2 次嘗試）在 `taskcheck` 只印 `vitest run failed (exit 1)`。當時只用 `--reporter=json`，它不印失敗的測試名，遇到 unhandled error 時連 JSON 也看不出來（`success` 為 true）；`taskcheck` job 也沒有 upload 步驟，`taskcheck-vitest.json` 沒保存。
+
+**現在的行為**（`.github/scripts/taskcheck.sh` 與 `ci.yml`）：
+- vitest 以 `--reporter=default --reporter=json --outputFile.json=<檔>` 執行，預設輸出同時進 job log 與 `$RUNNER_TEMP/taskcheck-vitest.log`；退出碼取 vitest 本身的（`PIPESTATUS[0]`），不是 `tee` 的。
+- vitest 非 0 時 `taskcheck.sh` 呼叫 `tooling/vitest-fail-summary.mjs`（O-046），再以 exit 1 結束；摘要工具找不到或自己失敗也是 exit 1，不會讓 job 變綠。成功時不呼叫它。
+- `ci.yml` 的 `taskcheck` 步驟有 `id: taskcheck`；其後的 `Upload vitest failure artifacts` 在 `always() && steps.taskcheck.outcome == 'failure'` 時執行（taskcheck 後段的檢查失敗也會上傳），只上傳 `taskcheck-vitest.json` 與 `taskcheck-vitest.log` 兩個固定檔，保留 7 天，檔案不存在只警告。
+
+**三類失敗怎麼看**（job log 的 `vitest-fail-summary:` 行）：
+- `TEST_FAILED <檔> > <測試名>`：有測試失敗，下一行是錯誤第一行（最多列 20 筆）；照測試名修；若 JSON 顯示失敗但沒有列出測試（suite 層級，例如 hook 逾時），行尾是 `(suite)` 與原因。
+- `UNHANDLED_ERROR vitest exit <n>, report shows no failed test`：JSON 沒有失敗測試，但 vitest 以非 0 結束（unhandled error 或 teardown 錯誤）；後面附 log 的 `Unhandled Errors` 區塊（最多 25 行），看那段找來源。
+- `NO_REPORT <原因>`：沒有可讀的 JSON（vitest 在寫報告前就死了、找不到 `pnpm` 或 vitest）；後面附 log 最後 20 行。
+
+**取 artifact**：名稱是 `taskcheck-vitest-<run_id>-<run_attempt>`（例如第 2 次嘗試是 `-2`）。`gh run download <run_id> -n taskcheck-vitest-<run_id>-<run_attempt> -D <目錄>`，或在 run 頁面的 Artifacts 區下載。內容只有那兩個檔；log 是 vitest 的測試輸出（預期不含 secret，沒有逐行驗證），不要把整份貼進任務單或報告，只貼失敗的測試名與錯誤第一行。
+
+**不自動重試**（Hansheng 決定）：O-038 的 `ci-autorerun.yml` 只處理 `supabase-start` 的 port-bind，不處理 vitest 失敗。同一個原因再紅就照「CI 試錯上限」停下回報；人工重跑照 §2 的作法按 **Re-run failed jobs**（不要只重跑 `ci-ok`）。
+
+**成本**：不新增 job；成功時多一個被略過的步驟（0 分鐘）；失敗時多一次上傳（預估數秒）。預設 reporter 的輸出較多，執行時間預期不變。
+
+**未驗證**（只能在 runner 上驗）：
+- `if-no-files-found: warn` 在兩個檔都不存在時只警告、步驟不失敗：待第一次 taskcheck 在 vitest 之前失敗時確認。
+- 同一個 run 的第 2 次嘗試，artifact 名稱含 `run_attempt`，不與第 1 次衝突：待第一次重跑後確認。
+- `--outputFile.json=` 搭配兩個 reporter 在 runner 上的行為（box 上 vitest 5.1.1 已驗證）：待第一次 PR run 確認。
+- `if: always() && steps.taskcheck.outcome == 'failure'` 在 taskcheck 步驟失敗時會執行：依 GitHub 文件，本 repo 未實測。
+- log 大小與 7 天保留量：未量。
+
+## 7. 正式部署與回滾（O-037）
+- 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
+- 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
+- 執行者是 Hansheng 本人：各網站設定與自己電腦上的 Supabase CLI。box 上的 SRE 與任何 Bot 都沒有、也不得取得正式環境的金鑰、資料庫密碼、Deploy Hook 或 Cloudflare 登入；只看 Hansheng 回報的「完成」與是否通過。
+- 目前沒有自動發佈 workflow。已決定（Hansheng 2026-11-30 21:58）：接線前由 Hansheng 用 Supabase CLI 手動發佈，前端在 G4 後用 Deploy Hook 發佈、正式網址不加 Cloudflare Access；憲章 §9 的「G4 合併後 CI 自動發佈」另開 O 單接線（編號待開），在那之前不設任何發佈用 GitHub secret。
+- ADR-009 (2) 依同一決定在第 1 階段最後提早驗證（`docs/DEPLOY_SPEC.md` H-E：只部署 `api` 並打 health，不套用 migration）。
+- 正式環境出問題時：先照 `docs/DEPLOY_SPEC.md` §7 回滾，再回報幕僚長；資料庫沒有自動倒退，改走修正 migration 單。
+- T-061a／T-061b 發版順序（ARCHITECTURE v1.23 §4.14.6，依據 PR #206，尚未合併；細節與確認方法在 `docs/DEPLOY_SPEC.md` §6.1）：T-061b 的第二支 migration 要等 T-061a 已合併、已部署、且新版已確認在線之後才能套用（也才能合併到 main）。條件 ② 讀 `supabase functions list`（或 Dashboard）上 `api` 與 `daily-prep` 的更新時間。順序錯了會讓當天計畫無法變成 `ready`（錯誤 `23514`）；恢復先立刻部署 T-061a 的函式，不行再由 TechLead 開單用向前 migration 只拿掉 check ③。

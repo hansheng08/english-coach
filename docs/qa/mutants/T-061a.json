@@ -1,0 +1,539 @@
+{
+  "task": "T-061a",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "          .eq('claimed_at', input.claimedAt)\n          .not('noon_prepared_at', 'is', null)\n",
+      "after": "          .eq('claimed_at', input.claimedAt)\n",
+      "expectFail": [
+        "(QA-5)",
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "          .is('noon_prepared_at', null)\n          .or(`noon_claimed_at",
+      "after": "          .or(`noon_claimed_at",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "`noon_claimed_at.is.null,noon_claimed_at.lt.${staleBefore}`",
+      "after": "`noon_claimed_at.is.null`",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "return typeof lease === 'string' ? ok(lease) :",
+      "after": "return typeof lease === 'string' ? ok(noonClaimedAt) :",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            noon_claimed_at: null,\n          })\n          .eq('user_id', userId)\n          .eq('plan_date', planDate)\n          .is('noon_prepared_at', null)\n          .eq('noon_claimed_at', lease)\n",
+      "after": "            noon_claimed_at: null,\n          })\n          .eq('user_id', userId)\n          .eq('plan_date', planDate)\n          .is('noon_prepared_at', null)\n",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            noon_fallback_reason: reason,",
+      "after": "            noon_fallback_reason: null,",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            noon_failure: null,\n            noon_fallback_reason: reason,",
+      "after": "            noon_fallback_reason: reason,",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "            noon_fallback_reason: reason,\n            noon_claimed_at: null,",
+      "after": "            noon_fallback_reason: reason,",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": ".update({ noon_failure: failure, noon_claimed_at: null })",
+      "after": ".update({ noon_failure: failure })",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "          .update({ noon_failure: failure, noon_claimed_at: null })\n          .eq('user_id', userId)\n          .eq('plan_date', planDate)\n          .is('noon_prepared_at', null)\n          .eq('noon_claimed_at', lease)\n",
+      "after": "          .update({ noon_failure: failure, noon_claimed_at: null })\n          .eq('user_id', userId)\n          .eq('plan_date', planDate)\n          .is('noon_prepared_at', null)\n",
+      "expectFail": [
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "      noonFallbackReason: reason.data,",
+      "after": "      noonFallbackReason: null,",
+      "expectFail": [
+        "(AC-T61-6) (TC-10)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "      noon_claimed_at: row['noon_claimed_at'] ?? null,",
+      "after": "      noon_claimed_at: null,",
+      "expectFail": [
+        "(QA-5)",
+        "(AC-T61-6)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    if (noon.preparedAt === null) return ok({ noon, frozen: null });",
+      "after": "    if (noon.preparedAt === null || noon.preparedAt !== null) return ok({ noon, frozen: null });",
+      "expectFail": [
+        "(AC-T61-6)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "seed_remaining, provider_meta, fallback_reason, noon_prepared_at, noon_claimed_at, noon_failure, noon_fallback_reason';",
+      "after": "seed_remaining, provider_meta, fallback_reason, noon_prepared_at, noon_claimed_at, noon_failure';",
+      "expectFail": [
+        "(AC-T61-6) (TC-10) QA: readPlan selects"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": ".update({ status: 'pending', error: null, failure: null, claimed_at: claimedAt })",
+      "after": ".update({ status: 'pending', error: null, failure: null, claimed_at: claimedAt, noon_claimed_at: null })",
+      "expectFail": [
+        "(AC-T25-6) (TC-23)",
+        "(AC-T61-6) (TC-9)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/db/plan-store.ts",
+      "before": "    if (!list.success) return err(shapeError('select daily_plan'));\n",
+      "after": "    if (!list.success) return ok({ noon, frozen: null });\n",
+      "expectFail": [
+        "(AC-T61-6) QA: a frozen row whose card_ids"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "if (card.sourceType !== 'news' || !isNewCard(card)) {",
+      "after": "if (card.sourceType !== 'news') {",
+      "expectFail": [
+        "(AC-T61-7) (TC-11)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "    if (createdOn.value !== planDate) kept.push(card);",
+      "after": "    kept.push(card);",
+      "expectFail": [
+        "(AC-T61-7) (TC-11)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "  const staleBefore = new Date(nowMs - NOON_LEASE_SECONDS * 1000).toISOString();",
+      "after": "  const staleBefore = new Date(nowMs).toISOString();",
+      "expectFail": [
+        "(AC-T61-8) (TC-12)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "    seedRemaining: computed.value.seedRemaining,\n    reason: null,",
+      "after": "    seedRemaining: computed.value.seedRemaining,\n    reason: 'no_consent',",
+      "expectFail": [
+        "(AC-T61-12) (TC-20)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "    await deps.store.failNoon({ planDate, lease: held, failure: toNoonFailure(deps.now(), f) });\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T61-10) (TC-17)",
+        "(AC-T61-8) (TC-13)",
+        "(AC-T61-9) (TC-15)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "giveUp(failing('save', frozen.error))",
+      "after": "giveUp(failing('cards', frozen.error))",
+      "expectFail": [
+        "(AC-T61-8) (TC-13)",
+        "(AC-T61-9) (TC-15)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "  return again.value ?? { kind: 'busy' };",
+      "after": "  return { kind: 'busy' };",
+      "expectFail": [
+        "(AC-T61-8) (TC-13)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "  if (!cards.ok) return err(failing('cards', cards.error));",
+      "after": "  if (!cards.ok) return err(failing('internal', cards.error));",
+      "expectFail": [
+        "(AC-T61-10) (TC-17)",
+        "(AC-T61-7)",
+        "(AC-T25-4) (TC-7)",
+        "(AC-T61-8) (TC-13)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "const hasText = (s: string | null): boolean => s !== null && s.trim().length > 0;",
+      "after": "const hasText = (s: string | null): boolean => s !== null && s.length > 0;",
+      "expectFail": [
+        "(QA-4)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "  if (frozen.value) return { kind: 'frozen', list: computed.value, fallbackReason: null };",
+      "after": "  if (frozen.value) return { kind: 'busy' };",
+      "expectFail": [
+        "(AC-T55-8) (TC-15)",
+        "(AC-T57-4)",
+        "(AC-T25-12) (TC-20)",
+        "(AC-T60-5) (TC-9)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/_shared/plan/prepare-noon.ts",
+      "before": "  if (lease.value === null) return { kind: 'busy' };",
+      "after": "  if (lease.value === null) return { kind: 'failed', failing: noonNotReady() };",
+      "expectFail": [
+        "(AC-T61-10) (TC-17)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "  if (frozen !== null) return ok(frozen);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T61-8) (TC-12)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    case 'busy':\n      return err(noonNotReady());",
+      "after": "    case 'busy':\n      return err(failing('save', { kind: 'db_failed', message: 'busy' }));",
+      "expectFail": [
+        "(AC-T61-8) (TC-13)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "options.noonBeforeFail === true && !tracker.handled",
+      "after": "!tracker.handled",
+      "expectFail": [
+        "(AC-T61-9) (TC-14)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "options.noonBeforeFail === true && !tracker.handled",
+      "after": "options.noonBeforeFail === true",
+      "expectFail": [
+        "(AC-T61-9) QA: daily-prep whose own noon step failed"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/daily-prep/prepare-user.ts",
+      "before": "      { noonBeforeFail: true },",
+      "after": "      { noonBeforeFail: false },",
+      "expectFail": [
+        "(AC-T61-9) (TC-14) QA: a usage failure after the claim"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "  if (noon.preparedAt !== null && frozen !== null) return ready(planDate, frozen, noon.fallbackReason);",
+      "after": "  if (noon.preparedAt !== null && frozen !== null) return ready(planDate, frozen, null);",
+      "expectFail": [
+        "(AC-T61-11) (TC-19)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "  if (plan.status === 'pending' && isFresh(claimedAt, now))",
+      "after": "  if (plan.status === 'pending')",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "  if (noon.claimedAt !== null && isFresh(noon.claimedAt, now)) return respond({ status: 'pending', planDate });\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "failed(planDate, noon.failure ?? toNoonFailure(now, noonNotReady()))",
+      "after": "failed(planDate, toNoonFailure(now, noonNotReady()))",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "Date.parse(claimedAt) >= now.getTime() - NOON_LEASE_SECONDS * 1000",
+      "after": "Date.parse(claimedAt) >= now.getTime() - 60 * 1000",
+      "expectFail": [
+        "(AC-T61-10) (TC-16) QA: a plan claim or a noon lease 179 s old"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "      return again.value === null\n",
+      "after": "      return again.value === null || again.value !== null\n",
+      "expectFail": [
+        "(AC-T61-10) (TC-17)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "  if (stored.value === null) return failed(planDate, toNoonFailure(now, noonNotReady()));",
+      "after": "  if (stored.value === null) return respond({ status: 'pending', planDate });",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "  if (!body.data.retry) return",
+      "after": "  if (body.data.retry === undefined) return",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)",
+        "(AC-T61-11)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "supabase/functions/api/noon.ts",
+      "before": "      return failed(planDate, toNoonFailure(deps.now(), attempt.failing));",
+      "after": "      return respond({ status: 'pending', planDate });",
+      "expectFail": [
+        "(AC-T61-10) (TC-17)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "supabase/functions/api/router.ts",
+      "before": "  'POST /noon/today': postNoonToday,",
+      "after": "  'POST /noon/today': (_req, _ctx, _deps) => Promise.resolve(new Response(null, { status: 404 })),",
+      "expectFail": [
+        "(AC-T61-10) (TC-16)",
+        "(AC-T61-10) (TC-17)",
+        "(AC-T61-10) (TC-18)",
+        "(AC-T61-11) (TC-19)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "export const NoonTodayRequestSchema = z.strictObject({",
+      "after": "export const NoonTodayRequestSchema = z.object({",
+      "expectFail": [
+        "(AC-T61-10) (TC-18)",
+        "(AC-T61-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "    status: z.literal('ready'),\n    planDate: PlanDateSchema,\n    cardIds: z.array(CardIdSchema).max(25),",
+      "after": "    status: z.literal('ready'),\n    planDate: PlanDateSchema,\n    cardIds: z.array(CardIdSchema),",
+      "expectFail": [
+        "(AC-T61-4) (TC-7)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "    z.string().transform(() => 'unknown' as const),",
+      "after": "    z.string().transform(() => null),",
+      "expectFail": [
+        "(AC-T61-5) (TC-8)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "  (v) => (v === undefined ? null : v),",
+      "after": "  (v) => v,",
+      "expectFail": [
+        "(QA-1)",
+        "(AC-T61-5) (TC-8)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "  'resolve_failed',\n  'llm_batch_failed',\n] as const;",
+      "after": "  'llm_batch_failed',\n  'resolve_failed',\n] as const;",
+      "expectFail": [
+        "(AC-T61-5) (TC-8)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "export const NoonTodayRequestSchema = z.strictObject({ retry: z.boolean().default(false) });",
+      "after": "export const NoonTodayRequestSchema = z.strictObject({ retry: z.boolean().default(true) });",
+      "expectFail": [
+        "(AC-T61-4) (TC-6)",
+        "(AC-T61-10) (TC-16)",
+        "(AC-T61-11)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "packages/contracts/src/plan.ts",
+      "before": "  z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanFailureSchema }),\n]);\nexport type NoonToday",
+      "after": "  z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanFailureSchema, noonFallbackReason: NoonFallbackReasonFieldSchema }),\n]);\nexport type NoonToday",
+      "expectFail": [
+        "(AC-T61-4) (TC-7)",
+        "(AC-T61-10) (TC-16)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "supabase/functions/_shared/db/test/fakes.ts",
+      "before": "    claimNoonLease: () => notStubbed('claimNoonLease'),",
+      "after": "    claimNoonLease: () => Promise.resolve(ok(null)),",
+      "expectFail": [
+        "(AC-T61-13) (TC-21)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "apps/web/src/features/noon/test/builders.ts",
+      "before": "    noonFallbackReason: over.noonFallbackReason ?? null,",
+      "after": "    noonFallbackReason: null,",
+      "expectFail": [
+        "(AC-T61-18) (TC-27)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "apps/web/src/api/mock/fixtures/noon.ts",
+      "before": "    noonFallbackReason: null,\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T61-18) (TC-27)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "supabase/migrations/20261202184117_daily_plan_noon_lease.sql",
+      "before": "  add constraint daily_plan_noon_frozen_no_failure_check",
+      "after": "  add constraint daily_plan_noon_frozen_check",
+      "expectFail": [
+        "(AC-T61-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "supabase/migrations/20261202184117_daily_plan_noon_lease.sql",
+      "before": "update public.daily_plan\n  set noon_prepared_at = claimed_at\n  where status = 'ready' and noon_prepared_at is null;",
+      "after": "",
+      "expectFail": [
+        "(AC-T61-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "supabase/migrations/20261202184117_daily_plan_noon_lease.sql",
+      "before": "'resolve_failed', 'llm_batch_failed'))",
+      "after": "'resolve_failed', 'llm_batch_failed', ''))",
+      "expectFail": [
+        "(AC-T61-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "supabase/migrations/20261202184117_daily_plan_noon_lease.sql",
+      "before": "  add column noon_claimed_at timestamptz,",
+      "after": "  add column noon_claimed_at text,",
+      "expectFail": [
+        "(AC-T61-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "supabase/migrations/20261202184117_daily_plan_noon_lease.sql",
+      "before": "    check (noon_fallback_reason is null or noon_prepared_at is not null);",
+      "after": "    check (noon_fallback_reason is null or noon_prepared_at is not null or status = 'ready');",
+      "expectFail": [
+        "(AC-T61-1) (TC-1) QA: checks ①②④⑤"
+      ]
+    }
+  ]
+}

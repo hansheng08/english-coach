@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CapabilitySchema, type ProviderError } from './providers.ts';
-import { ProviderIdSchema, type NewsCategory } from './ids.ts';
+import { AnswerIdSchema, ProviderIdSchema, type AnswerId, type NewsCategory } from './ids.ts';
 import type { ValidationError } from './validation.ts';
 
 export type Entity = 'card' | 'answer' | 'question' | 'plan' | 'resume' | 'article' | 'audio';
@@ -11,8 +11,8 @@ export type AppError =
   | ValidationError
   | { kind: 'unauthenticated'; message: string }
   | { kind: 'not_found'; entity: Entity; message: string }
-  | { kind: 'conflict'; entity: Entity; message: string }
-  | { kind: 'storage_failed'; op: 'upload' | 'download' | 'delete' | 'sign'; message: string }
+  | { kind: 'conflict'; entity: Entity; message: string; answerId?: AnswerId }
+  | { kind: 'storage_failed'; op: 'upload' | 'download' | 'delete' | 'sign' | 'list'; message: string }
   | { kind: 'db_failed'; message: string }
   | { kind: 'news_unavailable'; category: NewsCategory; message: string } // 正常只在 daily-prep 內部流通；httpStatusOf 仍回 503（見對照表）
   | { kind: 'plan_not_ready'; message: string }
@@ -53,6 +53,8 @@ export const ApiErrorBodySchema = z.object({
     retryAfterSec: z.number().int().nonnegative().optional(),
     reason: z.enum(['no_consent', 'monthly_cap_reached']).optional(),
     issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    /** 只有 `POST /evening/answers` 的 409（同路徑已有 failed 列）會帶（§4.16.0）。 */
+    answerId: AnswerIdSchema.optional(),
   }),
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
@@ -150,9 +152,10 @@ export function toApiErrorBody(e: AppError): ApiErrorBody {
       return { error: { ...base, provider: e.provider, capability: e.capability } };
     case 'validation':
       return { error: { ...base, issues: e.issues } };
+    case 'conflict':
+      return { error: e.answerId === undefined ? base : { ...base, answerId: e.answerId } };
     case 'unauthenticated':
     case 'not_found':
-    case 'conflict':
     case 'storage_failed':
     case 'db_failed':
     case 'news_unavailable':

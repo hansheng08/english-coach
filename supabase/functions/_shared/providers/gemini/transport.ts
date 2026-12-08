@@ -70,17 +70,28 @@ export function openCall(deps: GeminiDeps, timeoutMs: number): Call {
     });
 
   return {
-    send: (url, body) =>
-      wait(
+    send: async (url, body) => {
+      const sent = await wait(
         Promise.resolve().then(() =>
           deps.fetch(url, {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-goog-api-key': deps.apiKey },
             body,
+            redirect: 'manual', // 金鑰在自訂標頭，跟著轉址會原樣送到別的網址（§5.4：3xx → unavailable）
             signal: controller.signal,
           }),
         ),
-      ),
+      );
+      if (!sent.ok) return sent;
+      const res = sent.value;
+      if (res.status === 0 || res.type === 'opaqueredirect') {
+        return err(plainError(ctx, 'unavailable', 'redirect not followed'));
+      }
+      if (res.status >= 300 && res.status < 400) {
+        return err(plainError(ctx, 'unavailable', `redirect not followed: HTTP ${String(res.status)}`));
+      }
+      return sent;
+    },
     wait,
     finish: () => {
       clearTimeout(timer);

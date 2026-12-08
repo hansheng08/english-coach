@@ -210,7 +210,7 @@ h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}
 .rail{display:grid;gap:12px;align-content:start}
 
 /* ---------- 6. Surfaces ---------- */
-.panel{background:var(--color-surface);border-radius:var(--radius-lg);padding:16px}
+.panel{background:var(--color-surface);border-radius:var(--radius-lg);padding:16px;min-width:0;max-width:100%}
 .panel.flush{padding:4px 16px}
 .panel-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 8px}
 .panel-h h2,.panel-h h3{font-size:.8125rem;font-weight:600;color:var(--color-ink-2)}
@@ -617,10 +617,17 @@ button.mk[aria-expanded="true"]{box-shadow:0 0 0 2px var(--color-gold-text)}
 .drop{display:grid;justify-items:center;text-align:center;gap:10px;padding:28px 16px;border-radius:var(--radius-lg);border:1.5px dashed var(--color-ink-3);background:var(--color-surface)}
 .drop>svg{color:var(--color-ink-2)}
 .drop p{color:var(--color-ink-2);font-size:.875rem;max-width:40ch}
-.filecard{display:flex;align-items:center;gap:12px}
+.filecard{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;width:100%}
 .filecard>svg{flex:none;color:var(--color-ink-2)}
-.filecard .fn{font-weight:600;overflow-wrap:anywhere}
+.filecard>div{min-width:0;flex:1;overflow:hidden}
+.filecard .fn{display:flex;align-items:baseline;min-width:0;max-width:100%;font-weight:600}
 .filecard .fm{display:block;font-size:.8125rem;color:var(--color-ink-2)}
+.fn-base{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
+.fn-ext,.fn-meta{flex:none;white-space:nowrap}
+.cols2>*{min-width:0}
+.fn-line{display:flex;align-items:baseline;min-width:0;max-width:100%}
+.fn-line .fn{display:flex;align-items:baseline;min-width:0;flex:0 1 auto;font-weight:inherit}
+.linkrow>span{min-width:0}
 .qcat+.qcat{margin-top:8px}
 .qcat h3{display:flex;justify-content:space-between;font-size:.8125rem;font-weight:600;color:var(--color-ink-2);margin:8px 0 2px}
 .qlist{list-style:none;margin:0;padding:0}

@@ -1,18 +1,24 @@
 export { DOMAIN_PACKAGE_NAME } from './package-info.ts';
 export { addDays, daysBetween, toTaipeiPlanDate } from './taipei-date.ts';
+export { slotAt, slotWindow, taipeiMinuteOfDay } from './slots.ts';
 export { forgotIntervalDays, nextSrsStep, srsIntervalDays } from './srs.ts';
 export type { SrsStep } from './srs.ts';
-export { PAUSE_THRESHOLD_MS, computeSpeechMetrics } from './speech-metrics.ts';
+export { PAUSE_THRESHOLD_MS, computeSpeechMetrics, speechDurationMs } from './speech-metrics.ts';
 export type { SpeechMetrics } from './speech-metrics.ts';
 export { applyReview, markMastered } from './card-state.ts';
 export type { ReviewOutcome } from './card-state.ts';
 export { categoryTryOrder, decideNewsCategory, plannedCategory } from './news-rotation.ts';
 export type { NewsCategoryDecision, RotationOrder } from './news-rotation.ts';
 export { normalizeWords } from './words.ts';
+export { chunkKey } from './chunk-key.ts';
+export { checkChunk, checkExampleEn, checkMeaningZh, checkSynonyms } from './text-rules.ts';
+export { mulberry32, sampleWithSeed, seedFromString } from './prng.ts';
 export { detectChunkHits, scoreChunkHits } from './chunk-hit.ts';
 export type { ChunkHit, ChunkHitLevel } from './chunk-hit.ts';
 export { SHADOW_MIN_ACCURACY, SHADOW_MIN_SPEED_RATIO, canUnlock, maskWords, scoreShadowAttempt } from './shadowing.ts';
 export type { ShadowScore } from './shadowing.ts';
+export { buildNoonItem, recallPrompt, selectNoonMode, shuffleBlocks } from './noon.ts';
+export type { NoonCardFields, NoonCardInput, NoonMode } from './noon.ts';
 export { selectDailyCards, selectEveningHintChunks, selectShadowSentences, selectTonightQuestion } from './plan.ts';
 export type {
   CardCandidate,

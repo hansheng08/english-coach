@@ -119,10 +119,16 @@ jobs:
           bash .github/scripts/g3-comment-guard-test.sh
           bash .github/scripts/run-task-post-check-test.sh
           bash .github/scripts/run-task-pre-head-test.sh
+          bash .github/scripts/run-task-merge-main-test.sh
           bash .github/scripts/run-task-usage-limit-test.sh
+          bash .github/scripts/run-task-validate-id-test.sh
+          bash .github/scripts/run-task-validate-dispatch-test.sh
           bash .github/scripts/ci-guard-mode-test.sh
           bash .github/scripts/pr-body-check-test.sh
           bash .github/scripts/ci-supersede-test.sh
+          bash .github/scripts/ci-autorerun-test.sh
+          bash .github/scripts/ci-finished-test.sh
+          bash .github/scripts/supabase-start-test.sh
           node .github/scripts/claude-permission-check.mjs .
           node .github/scripts/fail-open-lint.mjs .
           node .github/scripts/ci-workflow-check.mjs .
@@ -226,6 +232,8 @@ jobs:
       # TAP file to ac-coverage. Not started for main pushes (task-lint only).
       # Fail-closed: if this start fails the job fails; if it is skipped while
       # config.toml exists, db-test cannot connect and taskcheck fails.
+      # O-031: every `supabase start` goes through supabase-start.sh (bounded
+      # retry on port-bind / registry only; RUNBOOK "Supabase start 重試").
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         if: hashFiles('supabase/config.toml') != '' && !(github.event_name == 'push' && github.ref_name == 'main')
         with:
@@ -234,7 +242,7 @@ jobs:
         if: hashFiles('supabase/config.toml') != '' && !(github.event_name == 'push' && github.ref_name == 'main')
         run: |
           psql --version
-          supabase start -x studio,imgproxy,logflare,vector,mailpit,realtime,postgres-meta,supavisor
+          bash .github/scripts/supabase-start.sh -x studio,imgproxy,logflare,vector,mailpit,realtime,postgres-meta,supavisor
       - name: Download Playwright JSON results
         if: needs.e2e.result == 'success' || needs.e2e.result == 'failure'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -242,6 +250,7 @@ jobs:
           name: playwright-results
           path: ${{ runner.temp }}/playwright-results
       - name: Task lint / scope check / db-test / AC coverage / report lint / mutants / summary
+        id: taskcheck
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
@@ -253,6 +262,20 @@ jobs:
           E2E_RESULT: ${{ needs.e2e.result }}
           PLAYWRIGHT_JSON: ${{ runner.temp }}/playwright-results/playwright-results.json
         run: bash .github/scripts/taskcheck.sh
+      # O-047: when taskcheck fails (vitest or a later check), keep the Vitest JSON
+      # report and the full vitest log. Two fixed paths, no glob; the name carries
+      # the attempt so a re-run does not collide. Missing files only warn (the job is
+      # already red). No continue-on-error; this step never makes a red job green.
+      - name: Upload vitest failure artifacts
+        if: always() && steps.taskcheck.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: taskcheck-vitest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/taskcheck-vitest.json
+            ${{ runner.temp }}/taskcheck-vitest.log
+          retention-days: 7
+          if-no-files-found: warn
 
   bundle:
     needs: ci-guard
@@ -313,6 +336,8 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      # O-031: db-job-verify.sh starts Supabase via supabase-start.sh, which runs
+      # tooling/supabase-start-policy.mjs with node; setup-cli above ensures Node >= 20.
       - name: Verify local Supabase, Auth (signup off), functions health, ADR-009 (1)(2), ADR-010 keys
         run: bash .github/scripts/db-job-verify.sh
 
@@ -334,8 +359,9 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+      # O-031: bounded retry on port-bind / registry only (supabase-start.sh).
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy,logflare,vector
+        run: bash .github/scripts/supabase-start.sh -x studio,imgproxy,logflare,vector
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run e2e (fake providers)
         env:
@@ -379,6 +405,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Decide
+        id: decide
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_MODE: ${{ needs.ci-guard.outputs.mode }}
@@ -393,3 +420,25 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           HEAD_REF: ${{ github.head_ref }}
         run: node .github/scripts/ci-ok.mjs
+      # O-039: last step, after the step that decides ci-ok's result; nothing reads its result.
+      # It only sends one `ci-finished` event for PR runs of this repo (never push or forks).
+      - name: 'Notify Grok: ci-finished (best effort)'
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        timeout-minutes: 1
+        # o004-allow: best-effort notification; a webhook failure must not turn the required ci-ok red. The script prints ::warning:: and a job-summary line; ci-workflow-check allows only this one step.
+        continue-on-error: true
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          DECIDE_OUTCOME: ${{ steps.decide.outcome }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          WEBHOOK_URL: ${{ secrets.GROK_CHIEF_WEBHOOK_URL }}
+          WEBHOOK_KEY: ${{ secrets.GROK_CHIEF_WEBHOOK_KEY }}
+        run: bash .github/scripts/ci-finished.sh

@@ -1,12 +1,101 @@
-import type { AppError, Result, UserId } from '@english-coach/contracts';
+import type {
+  AppError,
+  ArticleId,
+  Card,
+  CardId,
+  CardLookupRequest,
+  CardLookupResponse,
+  CheckinEvent,
+  CheckinRecord,
+  CreateCardRequest,
+  CreateCardResponse,
+  DailyPlan,
+  EveningAnswerRequest,
+  EveningAnswerResponse,
+  NoonToday,
+  PlanDate,
+  Result,
+  ResumeUpload,
+  ResumeUploadResponse,
+  ResumeView,
+  ReviewRequest,
+  SettingsPatch,
+  SettingsResponse,
+  SrsSettings,
+  StoragePath,
+  TtsResponse,
+  UserId,
+} from '@english-coach/contracts';
 
 export type AuthSession = { readonly userId: UserId; readonly email: string };
 
-/** 本單只有登入；其他端點由之後的單加。 */
+/** 組成根注入的依賴（ARCHITECTURE §9.1.7）：supabase 版的方法只用這兩個，不直接用全域 `fetch`。 */
+export type ApiClientDeps = {
+  readonly fetch: typeof globalThis.fetch;
+  /** 未登入或沒有 token 回 `null`，不丟例外。 */
+  readonly getAccessToken: () => Promise<string | null>;
+};
+
+/**
+ * `Result<TtsResponse, AppError>`，另帶選填的 `error`：未縮小 `ok` 時也能讀 `error`。
+ * QA 探針 `api-client-factory.qa.test.ts` 以 `ApiClient & { tts(): … }` 交集型別呼叫 `tts` 後直接讀 `r.error`，
+ * 重載時取第一個簽名（這裡），嚴格的 `Result` 會讓 `tsc -b` 失敗；T-020 已把 `tts` 改回必填，QA 改探針後可收回（見報告）。
+ */
+export type TtsOutcome = Result<TtsResponse, AppError> & { readonly error?: AppError };
+
 export interface ApiClient {
   getSession(): Promise<Result<AuthSession | null, AppError>>;
   signInWithPassword(email: string, password: string): Promise<Result<AuthSession, AppError>>;
   signOut(): Promise<Result<void, AppError>>;
+  /** POST /tts（§4.19）：語音只從設定讀。 */
+  tts(text: string): Promise<TtsOutcome>;
+  /** 已有物件（例如 `shadow_items[i].tts_path`）時只要 signed URL（3600 秒）。 */
+  ttsSignedUrl(path: StoragePath): Promise<Result<string, AppError>>;
+  /** GET /settings（§4.15.2）：完整設定、時段開始時間、本月付費用量（估算）。 */
+  getSettings(): Promise<Result<SettingsResponse, AppError>>;
+  /** POST /settings（§4.15.2）：送 patch，回完整設定；伺服器驗證不合格回 `validation`（`issues` 帶路徑）。 */
+  saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
+  /** POST /noon/today（§4.14.6）：本體永遠 `{ retry }`；只有「重試」鈕傳 `true`。`signal` 傳給 fetch。 */
+  noonToday(retry: boolean, signal?: AbortSignal): Promise<Result<NoonToday, AppError>>;
+  // T-033 的六個方法（§9.1.7 過渡 1：QA 探針仍寫完整字面值，所以暫時選填；改回必填由 T-020 之後第一張改 `ApiClient` 的單做）。
+  /** POST /plan/today（冪等）。 */
+  planToday?: () => Promise<Result<DailyPlan, AppError>>;
+  /** 讀 `card` 表（只回請求的 id 中讀得到的）。 */
+  listCards?: (ids: readonly CardId[]) => Promise<Result<readonly Card[], AppError>>;
+  /** 這個台北日期已評過的卡（`card_review.review_date`）。 */
+  listReviewedCardIds?: (planDate: PlanDate) => Promise<Result<readonly CardId[], AppError>>;
+  /** `profile.settings.srs`；缺就用預設值。 */
+  getSrsSettings?: () => Promise<Result<SrsSettings, AppError>>;
+  /** POST /reviews；今天已評過回 `conflict`。 */
+  review?: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
+  /** POST /checkins（冪等）。 */
+  checkin?: (e: CheckinEvent) => Promise<Result<null, AppError>>;
+  /** 把晚上錄音上傳到 `audio` bucket 的 `<user_id>/evening/<uploadId>.webm`（§4.16.0）；物件已存在算成功。 */
+  uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
+  /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
+  submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
+  /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
+  listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** 讀本人的履歷與未退休的履歷題（§4.21；沒有 `GET /resume`，由 `api/supabase/` 以使用者身分讀表）；沒有履歷回 `null`。 */
+  getResume(): Promise<Result<ResumeView | null, AppError>>;
+  /** 把履歷原檔上傳到 `resume` bucket 的 `<user_id>/resume/<uuid>.<ext>`（§4.12.1）；上傳失敗一律是 `storage_failed`（可重試）。 */
+  uploadResumeFile(file: Blob, ext: 'pdf' | 'docx'): Promise<Result<StoragePath, AppError>>;
+  /** 刪掉剛上傳、但 `POST /resume` 失敗的那個原檔（盡力而為）。 */
+  removeResumeFile(path: StoragePath): Promise<Result<null, AppError>>;
+  /** POST /resume（§4.21、§5.8.6）：送路徑、去個資後的文字、原始檔名與移除計數；回新題目。 */
+  createResume(req: ResumeUpload): Promise<Result<ResumeUploadResponse, AppError>>;
+  /** DELETE /resume（§4.9 第 4 點）。 */
+  deleteResume(): Promise<Result<null, AppError>>;
+  /** POST /cards（§4.22.5）：不呼叫 AI；新建與重複都回 `{ card, alreadyCollected }`（重複時是既有那張）。 */
+  createCard(req: CreateCardRequest): Promise<Result<CreateCardResponse, AppError>>;
+  /** POST /cards/lookup（§5.8.2）：反白任意詞句時才呼叫；回中文意思與使用的模型。 */
+  lookupSelection(req: CardLookupRequest): Promise<Result<CardLookupResponse, AppError>>;
+  /** POST /cards/:id/enrich（§4.17）：只補卡片上空的欄位；已補齊時直接回卡片。 */
+  enrichCard(id: CardId): Promise<Result<Card, AppError>>;
+  /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
+  markArticleRead(id: ArticleId): Promise<Result<null, AppError>>;
+  /** `news_article.published_at`（ISO 字串）。 */
+  getArticlePublishedAt(id: ArticleId): Promise<Result<string, AppError>>;
 }
 
 /** 預覽（mock 模式）才有：畫面據此顯示「預覽：假資料」，不需要知道資料模式。 */

@@ -1,5 +1,6 @@
 export type { Tier, Capability, ProviderErrorKind } from './providers.ts';
-export { CapabilitySchema } from './providers.ts';
+export { CapabilitySchema, PROVIDER_TIERS } from './providers.ts';
+export * from './billing.ts';
 export type {
   LlmProvider,
   LlmRequest,
@@ -28,3 +29,7 @@ export * from './checkin.ts';
 export * from './metrics.ts';
 export * from './news.ts';
 export * from './card.ts';
+export * from './evening.ts';
+export * from './plan.ts';
+export * from './tts.ts';
+export * from './resume.ts';

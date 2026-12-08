@@ -35,7 +35,7 @@ export function checkScope({ branch, tasks, changed, commits = null, allNonQa = 
     allow.push(...x.parsed.allow, `docs/reports/${x.task.id}.md`, `docs/qa/mutants/${x.task.id}.json`);
     const base = baseTaskId(x.task.id);
     if (base !== null) allow.push(`docs/qa/mutants/${base}.json`);
-    deny.push(...x.parsed.deny);
+    for (const p of x.parsed.deny) deny.push({ pattern: p, source: x.task.id });
   }
 
   const id = branchId(branch);
@@ -44,9 +44,9 @@ export function checkScope({ branch, tasks, changed, commits = null, allNonQa = 
   const findings = [];
   files.forEach((f, i) => {
     if (isQaTestFile(f)) return;
-    const denied = deny.find((p) => matchGlob(p, f));
+    const denied = deny.find((d) => matchGlob(d.pattern, f));
     if (denied !== undefined) {
-      findings.push({ file: f, line: i + 1, rule: 'SC-DENY', message: `符合範圍外 ${denied}` });
+      findings.push({ file: f, line: i + 1, rule: 'SC-DENY', message: `符合範圍外 ${denied.pattern}（來自任務單 ${denied.source}）` });
     } else if (!allow.some((p) => matchGlob(p, f))) {
       findings.push({ file: f, line: i + 1, rule: 'SC-OUT', message: '不在任務單允許的檔案範圍內' });
     }

@@ -1,10 +1,62 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { SrsSettingsSchema, type SrsSettings } from './settings.ts';
+import {
+  MONTHLY_PAID_CAP_NTD_MAX,
+  MonthlyPaidCapNtdSchema,
+  SettingsSchema,
+  SlotStartSchema,
+  SrsSettingsSchema,
+  TtsSettingsSchema,
+  type SrsSettings,
+} from './settings.ts';
+
+describe('SettingsSchema (AC-T20-1, AC-T20-7)', () => {
+  it('(AC-T20-1) (TC-1) parse({}) fills every default; free providers; paid keys null', () => {
+    const s = SettingsSchema.parse({});
+    expect(s.llm).toEqual({ provider: 'gemini', model: 'gemini-3.5-flash-lite', diagnose_model: null });
+    expect(s.stt).toEqual({ provider: 'groq', model: 'whisper-large-v3-turbo' });
+    expect(s.pronunciation).toEqual({ provider: 'azure-speech', scoring: true });
+    expect(s.tts).toEqual({ provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' });
+    expect(s.srs.step_days).toEqual([3, 7, 14]);
+    expect(s.cards.prefetch).toBe(true);
+    expect(s.ui.m2_seen).toEqual([]);
+    expect([s.paid_consent_at, s.monthly_paid_cap_ntd]).toEqual([null, null]);
+  });
+
+  it('(AC-T20-1) (TC-1) a wrong provider or a voice from another provider fails with the path', () => {
+    const a = SettingsSchema.safeParse({ llm: { provider: 'groq' } });
+    expect(a.success ? [] : a.error.issues.map((i) => i.path.join('.'))).toContain('llm.provider');
+    const b = SettingsSchema.safeParse({ tts: { provider: 'gemini', voice: 'azure:en-US-AvaNeural' } });
+    expect(b.success ? [] : b.error.issues.map((i) => i.path.join('.'))).toContain('tts.voice');
+  });
+
+  it('(AC-T20-7) (TC-11) the cap is an integer 0..1000; consent without a cap is invalid', () => {
+    expect(MONTHLY_PAID_CAP_NTD_MAX).toBe(1000);
+    for (const v of [0, 300, 1000]) expect(MonthlyPaidCapNtdSchema.safeParse(v).success).toBe(true);
+    for (const v of [-1, 1.5, 1001]) expect(MonthlyPaidCapNtdSchema.safeParse(v).success).toBe(false);
+    expect(SettingsSchema.safeParse({ paid_consent_at: '2026-11-01T00:00:00Z' }).success).toBe(false);
+  });
+
+  it('(AC-T20-1) slot_start defaults and ordering', () => {
+    expect(SlotStartSchema.parse({})).toEqual({ morning: '07:30', noon: '12:30', evening: '21:00' });
+    expect(SlotStartSchema.safeParse({ morning: '12:00', noon: '12:10' }).success).toBe(false);
+  });
+});
 
 function pathsOf(input: unknown): (string | number)[][] {
   const r = SrsSettingsSchema.safeParse(input);
   return r.success ? [] : r.error.issues.map((i) => i.path.map((p) => (typeof p === 'symbol' ? String(p) : p)));
 }
+
+describe('TtsSettingsSchema defaults (AC-T21-4)', () => {
+  it('(AC-T21-4) parse({}) gives the default provider and DEFAULT_TTS_VOICE', () => {
+    expect(TtsSettingsSchema.parse({})).toEqual({ provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' });
+  });
+
+  it('(AC-T21-4) a custom voice is kept and a non-voice value fails', () => {
+    expect(TtsSettingsSchema.parse({ voice: 'azure:en-US-AndrewNeural' }).voice).toBe('azure:en-US-AndrewNeural');
+    expect(TtsSettingsSchema.safeParse({ voice: 1 }).success).toBe(false);
+  });
+});
 
 describe('SrsSettingsSchema defaults (AC-T8-1)', () => {
   it('parse({}) gives the documented defaults', () => {

@@ -1,0 +1,328 @@
+{
+  "task": "T-063",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "packages/domain/src/chunk-key.ts",
+      "before": "text.replace(/-/g, ' ')",
+      "after": "text.replace(/-/, ' ')",
+      "expectFail": [
+        "(AC-T63-8) (TC-2)",
+        "(QA-T63-1)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "packages/domain/src/chunk-key.ts",
+      "before": ".join(' ')",
+      "after": ".join('')",
+      "expectFail": [
+        "(AC-T63-8) (TC-2)",
+        "(QA-T63-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "packages/domain/src/chunk-key.ts",
+      "before": "text.replace(/-/g, ' ')",
+      "after": "text.replace(/_/g, ' ')",
+      "expectFail": [
+        "(AC-T63-8) (TC-2)",
+        "(QA-T63-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "packages/domain/src/chunk-key-vectors.json",
+      "before": "{\"input\":\"Take Ownership\",\"key\":\"take ownership\"}",
+      "after": "{\"input\":\"Take Ownership\",\"key\":\"take ownershp\"}",
+      "expectFail": [
+        "(AC-T63-8) (TC-2)",
+        "(QA-T63-1)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "packages/domain/src/chunk-key-vectors.json",
+      "before": "{\"input\":\"!!!\",\"key\":\"\"}",
+      "after": "{\"input\":\"!!!\",\"key\":\"x\"}",
+      "expectFail": [
+        "(AC-T63-8) (TC-2)",
+        "(QA-T63-1)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/tests/t063_chunk_key_test.sql",
+      "before": "{\"input\":\"Take Ownership\",\"key\":\"take ownership\"}",
+      "after": "{\"input\":\"Take Ownership\",\"key\":\"take ownershiq\"}",
+      "expectFail": [
+        "(AC-T63-10) (TC-4)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "parallel safe",
+      "after": "parallel unsafe",
+      "expectFail": [
+        "(QA-T63-11)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "immutable\nstrict\nparallel safe",
+      "after": "immutable\nparallel safe",
+      "expectFail": [
+        "(QA-T63-11)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "translate(replace(p_chunk, '-', ' ')",
+      "after": "translate(replace(p_chunk, '_', ' ')",
+      "expectFail": [
+        "(QA-T63-13)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "\\u2029\\u202f\\u205f",
+      "after": "\\u2029\\u205f",
+      "expectFail": [
+        "(QA-T63-13)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "'^[^a-z0-9'']+'",
+      "after": "'^[^a-z0-9]+'",
+      "expectFail": [
+        "(QA-T63-13)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "revoke all on function public.card_chunk_key(text) from public, anon;",
+      "after": "revoke all on function public.card_chunk_key(text) from public;",
+      "expectFail": [
+        "(QA-T63-12)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "grant execute on function public.card_chunk_key(text) to authenticated, service_role;",
+      "after": "grant execute on function public.card_chunk_key(text) to authenticated;",
+      "expectFail": [
+        "(QA-T63-12)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "alter table public.card\n  add column chunk_key text generated always as (public.card_chunk_key(chunk)) stored not null;",
+      "after": "alter table public.card\n  add column chunk_key text generated always as (public.card_chunk_key(chunk)) stored;",
+      "expectFail": [
+        "(QA-T63-14)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "card_chunk_key_nonempty_check check (chunk_key <> '')",
+      "after": "card_chunk_key_nonempty_check check (chunk_key is not null)",
+      "expectFail": [
+        "(QA-T63-15)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "add constraint seed_chunk_norm_chunk_key_key unique (chunk_key)",
+      "after": "add constraint seed_chunk_norm_chunk_key_key unique (chunk_key, id)",
+      "expectFail": [
+        "(QA-T63-15)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "security invoker",
+      "after": "security definer",
+      "expectFail": [
+        "(QA-T63-16)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "returns table (r_card public.card, r_already_collected boolean)",
+      "after": "returns table (r_already_collected boolean, r_card public.card)",
+      "expectFail": [
+        "(QA-T63-16)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "using errcode = '22004'",
+      "after": "using errcode = '22023'",
+      "expectFail": [
+        "(QA-T63-17)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "using errcode = '22023'",
+      "after": "using errcode = '22004'",
+      "expectFail": [
+        "(QA-T63-17)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "if p_priority_new is null then",
+      "after": "if p_priority_new is null and false then",
+      "expectFail": [
+        "(QA-T63-17)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "p_source_sentence = '')",
+      "after": "trim(p_source_sentence) = '')",
+      "expectFail": [
+        "(QA-T63-17)",
+        "(QA-T63-18)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "on conflict (user_id, chunk_key) do nothing",
+      "after": "on conflict do nothing",
+      "expectFail": [
+        "(QA-T63-18)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "coalesce(p_synonyms, '{}'), p_priority_new)",
+      "after": "p_synonyms, p_priority_new)",
+      "expectFail": [
+        "(QA-T63-18)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "and c.state = 'collected'",
+      "after": "and c.state in ('collected', 'learning')",
+      "expectFail": [
+        "(QA-T63-19)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "and c.due_date is null;",
+      "after": "and true;",
+      "expectFail": [
+        "(QA-T63-19)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "set priority_new = true",
+      "after": "set priority_new = p_priority_new",
+      "expectFail": [
+        "(QA-T63-19)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "if p_priority_new then",
+      "after": "if true then",
+      "expectFail": [
+        "(QA-T63-19)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "for v_attempt in 1..2 loop",
+      "after": "for v_attempt in 1..3 loop",
+      "expectFail": [
+        "(QA-T63-20)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "return query select v_card, true;",
+      "after": "return query select v_card, false;",
+      "expectFail": [
+        "(QA-T63-20)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "-- 6. create_card: insert",
+      "after": "create index card_qa_probe on public.card (chunk);\n-- 6. create_card: insert",
+      "expectFail": [
+        "(QA-T63-21)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "add constraint card_user_id_chunk_key_key unique",
+      "after": "add constraint card_user_id_chunk_key_uniq unique",
+      "expectFail": [
+        "(AC-T63-7) (TC-17)",
+        "(QA-T63-15)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "create function public.create_card(",
+      "after": "create function public.create_card2(",
+      "expectFail": [
+        "(AC-T63-7) (TC-17)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "-- 5. Constraints",
+      "after": "begin;\n-- 5. Constraints",
+      "expectFail": [
+        "(AC-T63-7) (TC-17)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "supabase/migrations/20261206001741_t063_chunk_key.sql",
+      "before": "-- 6. create_card: insert",
+      "after": "delete from public.card where false;\n-- 6. create_card: insert",
+      "expectFail": [
+        "(AC-T63-7) (TC-17)",
+        "(QA-T63-21)"
+      ]
+    }
+  ]
+}

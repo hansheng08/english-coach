@@ -1,0 +1,284 @@
+{
+  "task": "T-055",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "  if (!pick.ok) return err(pick.error);\n  const used",
+      "after": "  if (!pick.ok) return err({ kind: 'internal', message: 'qa' });\n  const used",
+      "expectFail": [
+        "(AC-T55-3) (TC-6)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "  if (!used.ok) return err(used.error);",
+      "after": "  if (!used.ok) return err({ kind: 'internal', message: 'qa' });",
+      "expectFail": [
+        "(AC-T55-10)",
+        "(AC-T20-6) (TC-10)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "  if (!used.ok) return err(used.error);",
+      "after": "  if (!used.ok) return map(deps.providers.resolve('llm', pick.value, 0), (provider) => ({ llm: provider, model: pick.value.llm.model }));",
+      "expectFail": [
+        "(AC-T55-10)",
+        "(AC-T20-6) (TC-10)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "    model: pick.value.llm.model,",
+      "after": "    model: 'gemini-3.5-flash-lite',",
+      "expectFail": [
+        "(AC-T55-2)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "deps.providers.resolve('llm', pick.value, used.value)",
+      "after": "deps.providers.resolve('llm', { ...pick.value, llm: { provider: 'gemini', model: pick.value.llm.model } }, used.value)",
+      "expectFail": [
+        "(AC-T55-3)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "  const llm = await resolveLlm(ctx, deps);\n",
+      "after": "  const llm = await resolveLlm(ctx, deps);\n  if (!llm.ok) return failure(llm.error);\n",
+      "expectFail": [
+        "(AC-T55-3)",
+        "(AC-T55-8)",
+        "(AC-T55-10)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/api/plan.ts",
+      "before": "import type { Registry } from '../_shared/providers/registry.ts';",
+      "after": "import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';",
+      "expectFail": [
+        "(AC-T55-7) (TC-11)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    if (llm.error.kind === 'paid_not_allowed') return err(failing('rewrite', llm.error));\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T55-9)",
+        "(AC-T55-3)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "return err(failing('rewrite', llm.error));",
+      "after": "return err(failing('internal', llm.error));",
+      "expectFail": [
+        "(AC-T55-9)",
+        "(AC-T55-3)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "    if (llm.error.kind === 'db_failed' || llm.error.kind === 'internal') return err(failing('internal', llm.error));\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T55-3)",
+        "(AC-T55-10)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "return err(failing('internal', llm.error));",
+      "after": "return err(failing('news', llm.error));",
+      "expectFail": [
+        "(AC-T55-3)",
+        "(AC-T55-10)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "llm.error.kind === 'db_failed' || llm.error.kind === 'internal'",
+      "after": "llm.error.kind === 'db_failed'",
+      "expectFail": [
+        "(AC-T55-3) (TC-6)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "llm.error.kind === 'db_failed' || llm.error.kind === 'internal'",
+      "after": "llm.error.kind === 'internal'",
+      "expectFail": [
+        "(AC-T55-3)",
+        "(AC-T55-10)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "supabase/functions/_shared/plan/prepare.ts",
+      "before": "  readonly llm: Result<RewriteDeps, AppError>;",
+      "after": "  readonly llm: Result<RewriteDeps, ProviderError>;",
+      "expectFail": [
+        "(AC-T55-7) (TC-11)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  if (!read.ok) return err(read.error);",
+      "after": "  if (!read.ok) return err({ kind: 'internal', message: 'qa' });",
+      "expectFail": [
+        "(AC-T55-1) (TC-2)",
+        "(AC-T55-3) (TC-6)",
+        "(AC-T55-5) (TC-9)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  if (!parsed.success) return err({ kind: 'internal', message: 'stored provider settings are invalid' });",
+      "after": "  if (!parsed.success) return parseProviderPick({});",
+      "expectFail": [
+        "(AC-T55-1) (TC-2)",
+        "(AC-T55-3) (TC-6)",
+        "(AC-T55-5) (TC-9)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  return parseProviderPick(read.value.settings);",
+      "after": "  return parseProviderPick({});",
+      "expectFail": [
+        "(AC-T55-1) (TC-1)",
+        "(AC-T55-2)",
+        "(AC-T55-4)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  paid_consent_at: z.iso.datetime({ offset: true }).nullable().default(null),",
+      "after": "  paid_consent_at: z.iso.datetime({ offset: true }).nullable().default('2026-11-01T00:00:00Z'),",
+      "expectFail": [
+        "(AC-T55-1) (TC-1)",
+        "(AC-T55-3)",
+        "(AC-T55-5)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  monthly_paid_cap_ntd: MonthlyPaidCapNtdSchema.nullable().default(null),",
+      "after": "  monthly_paid_cap_ntd: MonthlyPaidCapNtdSchema.nullable().default(300),",
+      "expectFail": [
+        "(AC-T55-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "const ProviderPickSchema = ProviderSettingsSchema.extend({",
+      "after": "const ProviderPickSchema = ProviderSettingsSchema.strict().extend({",
+      "expectFail": [
+        "(AC-T55-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "supabase/functions/_shared/settings/provider-settings.ts",
+      "before": "  if (!parsed.success) return err({ kind: 'internal', message: 'stored provider settings are invalid' });",
+      "after": "  if (!parsed.success) return err({ kind: 'internal', message: `stored provider settings are invalid: ${JSON.stringify(raw)}` });",
+      "expectFail": [
+        "(AC-T55-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "  if (!pick.ok) return failure(pick.error);",
+      "after": "  if (!pick.ok) return failure({ kind: 'internal', message: 'qa' });",
+      "expectFail": [
+        "(AC-T55-5) (TC-9)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "  let ttsProvider: ProviderId = pick.value.tts.provider;",
+      "after": "  let ttsProvider: ProviderId = 'azure-speech';",
+      "expectFail": [
+        "(AC-T55-4) (TC-8)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "deps.providers.resolve('tts', pick.value, used.value)",
+      "after": "deps.providers.resolve('tts', { ...pick.value, tts: { ...pick.value.tts, provider: 'azure-speech' } }, used.value)",
+      "expectFail": [
+        "(AC-T55-4)",
+        "(AC-T55-5)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "  const pick = await loadProviderPick(deps.settingsStore(ctx));\n  if (!pick.ok) return failure(pick.error);\n\n  const found = await store.find(path);\n  if (!found.ok) return failure(found.error);\n",
+      "after": "  const found = await store.find(path);\n  const pick = await loadProviderPick(deps.settingsStore(ctx));\n  if (!pick.ok) return failure(pick.error);\n  if (!found.ok) return failure(found.error);\n",
+      "expectFail": [
+        "(AC-T55-5) (TC-9)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "supabase/functions/api/tts.ts",
+      "before": "import type { Registry } from '../_shared/providers/registry.ts';",
+      "after": "import { DEFAULT_SETTINGS, type Registry } from '../_shared/providers/registry.ts';",
+      "expectFail": [
+        "(AC-T55-7) (TC-11)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/_shared/db/test/fakes.ts",
+      "before": "    read: () => Promise.resolve(ok({ settings: {}, slotStart: {} })),",
+      "after": "    read: () => Promise.resolve(ok({ settings: { llm: { provider: 'gemini', model: 'gemini-3.5-flash-lite' } }, slotStart: {} })),",
+      "expectFail": [
+        "(AC-T55-6) (TC-10)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/_shared/db/test/fakes.ts",
+      "before": "    write: () => notStubbed('write'),",
+      "after": "    write: () => Promise.resolve(ok(null)),",
+      "expectFail": [
+        "(AC-T55-6) (TC-10)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/db/test/fakes.ts",
+      "before": "    setPaidConsent: () => notStubbed('setPaidConsent'),",
+      "after": "    setPaidConsent: () => Promise.resolve(ok(null)),",
+      "expectFail": [
+        "(AC-T55-6) (TC-10)"
+      ]
+    }
+  ]
+}

@@ -73,7 +73,7 @@ case "$EVENT_NAME" in
     ;;
   *) die "unsupported event '${EVENT_NAME}'" ;;
 esac
-[[ "$BRANCH" =~ ^(task/[TQOAP]-[0-9]{3}|fix/Q-[0-9]{3})$ ]] || die "branch '${BRANCH}' is not task/<id> or fix/Q-<nnn>; job-level if should have skipped it"
+[[ "$BRANCH" =~ ^(task/[TQOAP]-[0-9]{3}[a-z]?|fix/Q-[0-9]{3}[a-z]?)$ ]] || die "branch '${BRANCH}' is not task/<id> or fix/Q-<nnn>; job-level if should have skipped it"
 [[ -n "$BASE" && -n "$HEAD" ]] || die "base ('${BASE}') or head ('${HEAD}') is empty"
 BRANCH_ID="${BRANCH#*/}"
 HEAD_SHA="$(git rev-parse --verify "${HEAD}^{commit}")" || die "cannot resolve head '${HEAD}'"
@@ -103,11 +103,29 @@ git log --format=%x1e%H%x1f%ae%x1f%ce%x1f%s --name-status -M --diff-merges=dense
 node "$TOOLING_DIR/scope-check.mjs" --branch "$BRANCH" --changed "$CHANGED" --commits "$COMMITS" --tasks-dir "$TASKS_DIR"
 
 RESULTS="$OUT_DIR/taskcheck-vitest.json"
-rm -f "$RESULTS"
+VITEST_LOG="$OUT_DIR/taskcheck-vitest.log"
+rm -f "$RESULTS" "$VITEST_LOG"
+# O-047: print vitest's default output (failed test names) and keep it in a log
+# next to the JSON report; both are uploaded by ci.yml when this step fails.
+# The exit code is vitest's own (PIPESTATUS[0]), never tee's. Any non-zero exit
+# goes through the O-046 summary (TEST_FAILED / UNHANDLED_ERROR / NO_REPORT)
+# and then fails the job; VITEST_JSON_CMD (tests only) takes the same path.
+vitest_rc=0
+set +e
 if [[ -n "${VITEST_JSON_CMD:-}" ]]; then
-  bash -c "$VITEST_JSON_CMD" -- "$RESULTS" || die "Vitest JSON command failed (exit $?)"
+  bash -c "$VITEST_JSON_CMD" -- "$RESULTS" 2>&1 | tee "$VITEST_LOG"
+  vitest_rc=${PIPESTATUS[0]}
 else
-  pnpm exec vitest run --reporter=json --outputFile="$RESULTS" || die "vitest run failed (exit $?)"
+  pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RESULTS" 2>&1 | tee "$VITEST_LOG"
+  vitest_rc=${PIPESTATUS[0]}
+fi
+set -e
+if [[ "$vitest_rc" -ne 0 ]]; then
+  summary_log=()
+  [[ -f "$VITEST_LOG" ]] && summary_log=(--log "$VITEST_LOG")
+  summary_rc=0
+  node "$TOOLING_DIR/vitest-fail-summary.mjs" --results "$RESULTS" --exit "$vitest_rc" "${summary_log[@]}" || summary_rc=$?
+  die "vitest run failed (exit ${vitest_rc}; vitest-fail-summary exit ${summary_rc})"
 fi
 [[ -s "$RESULTS" ]] || die "Vitest JSON report '${RESULTS}' is missing or empty"
 

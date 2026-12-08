@@ -1,8 +1,47 @@
-import { err, ok } from '@english-coach/contracts';
+import {
+  AnswerIdSchema,
+  CardIdSchema,
+  CardLookupRequestSchema,
+  CheckinEventSchema,
+  CreateCardRequestSchema,
+  DEFAULT_TTS_VOICE,
+  err,
+  NtdSchema,
+  ok,
+  PlanDateSchema,
+  ResumeUploadSchema,
+  SettingsPatchSchema,
+  SettingsSchema,
+  SlotStartSchema,
+  SrsSettingsSchema,
+  StoragePathSchema,
+} from '@english-coach/contracts';
+import type {
+  AppError,
+  Card,
+  CheckinRecord,
+  DailyPlan,
+  NoonToday,
+  PlanDate,
+  ResumeView,
+  Settings,
+  SettingsPatch,
+  SettingsResponse,
+} from '@english-coach/contracts';
+import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
-import { demoSession } from './fixtures/demo-session';
+import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
+import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
+import { noonFixture } from './fixtures/noon';
+import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
+import type { NoonFixtureSize } from './fixtures/noon';
 
 export const MOCK_MARKER = '__EC_MOCK__';
+/** public/mock/tts.wav（約 0.1 秒的靜音）。 */
+export const MOCK_TTS_URL = '/mock/tts.wav';
+const MOCK_TTS_DURATION_MS = 100;
+export const MOCK_EVENING_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e01');
+export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';
 export const MOCK_SCENARIOS = ['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline'] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -16,16 +55,283 @@ export function parseScenario(search: string): { readonly scenario: MockScenario
   return { scenario: 'default', unknown: raw };
 }
 
-/** 資料在記憶體、不發任何網路請求。本單只有 default 與 error 有不同行為，其他已知名稱暫同 default。 */
+/** mock 的「本月付費用量（估算）」。 */
+export const MOCK_PAID_USAGE_NTD = NtdSchema.parse(42);
+
+function mergeMockPatch(current: Settings, patch: SettingsPatch): Settings {
+  return {
+    ...current,
+    llm: overlay(current.llm, patch.llm),
+    stt: overlay(current.stt, patch.stt),
+    pronunciation: overlay(current.pronunciation, patch.pronunciation),
+    tts: overlay(current.tts, patch.tts),
+    cards: overlay(current.cards, patch.cards),
+    srs: patch.srs ?? current.srs,
+    news: patch.news ?? current.news,
+    ui: { m2_seen: [...new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])].sort((a, b) => a - b) },
+  };
+}
+
+function overlay<T extends object>(base: T, part: { readonly [K in keyof T]?: T[K] | undefined } | undefined): T {
+  if (part === undefined) return base;
+  return { ...base, ...Object.fromEntries(Object.entries(part).filter(([, v]) => v !== undefined)) };
+}
+
+const issuesOf = (e: { readonly issues: readonly { readonly path: readonly PropertyKey[]; readonly message: string }[] }): AppError => ({
+  kind: 'validation',
+  message: 'invalid request',
+  issues: e.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })),
+});
+
+/** `?noon=` 的值（沒有對應的情境名稱，`MOCK_SCENARIOS` 的清單由 QA 固定）；不認得的值當成沒帶。 */
+type NoonVariant = 'short' | 'simplified' | 'simplified-short' | 'list-failed' | 'list-pending';
+const NOON_VARIANTS: readonly NoonVariant[] = ['short', 'simplified', 'simplified-short', 'list-failed', 'list-pending'];
+
+function noonVariantOf(search: string): NoonVariant | null {
+  const raw = new URLSearchParams(search).get('noon');
+  return NOON_VARIANTS.find((v) => v === raw) ?? null;
+}
+
+/** 中午複習的張數：`empty` 是 0 張；`?noon=short` 是 18 張；`simplified-short` 是 12 張；其餘 25 張。 */
+function noonSizeOf(scenario: MockScenario, variant: NoonVariant | null): NoonFixtureSize {
+  if (scenario === 'empty') return 0;
+  if (variant === 'short') return 18;
+  return variant === 'simplified-short' ? 12 : 25;
+}
+
+type ReadyNoon = Extract<NoonToday, { readonly status: 'ready' }>;
+
+function noonReadyOf(plan: DailyPlan): NoonToday {
+  if (plan.status !== 'ready') return { status: 'pending', planDate: plan.planDate };
+  const ready: ReadyNoon = {
+    status: 'ready',
+    planDate: plan.planDate,
+    cardIds: plan.cardIds,
+    noonItems: plan.noonItems,
+    seedRemaining: plan.seedRemaining,
+    noonFallbackReason: plan.noonFallbackReason,
+  };
+  return ready;
+}
+
+function noonFailure(planDate: PlanDate): Extract<NoonToday, { readonly status: 'failed' }> {
+  return {
+    status: 'failed',
+    planDate,
+    failure: {
+      step: 'noon',
+      error: { kind: 'plan_not_ready', message: 'mock: the noon list is not ready', retryable: true },
+      timeout_sec: null,
+      failed_at: new Date().toISOString(),
+    },
+  };
+}
+
+/** 已評過的卡存在這個分頁的 sessionStorage（重新整理後接著做；關掉分頁就沒了）。讀寫失敗就只留在記憶體。 */
+function loadReviewed(key: string): Set<string> {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? (parsed as readonly unknown[]).filter((v): v is string => typeof v === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveReviewed(key: string, ids: ReadonlySet<string>): void {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // 寫不進去就算了：mock 資料本來就只是示範。
+  }
+}
+
+/** 資料在記憶體、不發任何網路請求。`error` 讓登入與存設定失敗、`empty` 是 0 張、`prep-pending` 是素材準備中，其他已知名稱同 default。 */
 export function createMockApi(search: string): ApiRuntime {
   const { scenario, unknown } = parseScenario(search);
+  let settings = SettingsSchema.parse({});
+  let slotStart = SlotStartSchema.parse({});
+  const snapshot = (): SettingsResponse => ({ settings, slotStart, paidUsageThisMonthNtd: MOCK_PAID_USAGE_NTD });
+  const todayResult = toTaipeiPlanDate(new Date());
+  const today = todayResult.ok ? todayResult.value : PlanDateSchema.parse('2026-11-29');
+  const variant = noonVariantOf(search);
+  const size = noonSizeOf(scenario, variant);
+  const simplified = variant === 'simplified' || variant === 'simplified-short';
+  const base = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const fixture = {
+    ...base,
+    plan: base.plan.status === 'ready' ? withMorningContent(base.plan, scenario === 'fallback-article') : base.plan,
+  };
+  /** 本次執行的打卡：`?checkins=` 給的初始列，加上這次送出的（只在記憶體，重新整理就沒了）。 */
+  const checkins: CheckinRecord[] = [...parseCheckinsParam(search, today, new Date().toISOString())];
+  const listFailed = variant === 'list-failed' || variant === 'list-pending';
+  let listFrozen = false; // list-failed：第一次「重試」之後名單就凍結了
+  const planFailed: DailyPlan = noonFailure(today);
+  const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
+  const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
+  const reviewed = loadReviewed(reviewKey);
+  const resumeVariant = resumeVariantOf(search);
+  let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
+  const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
   const client: ApiClient = {
+    getSettings: () => Promise.resolve(ok(snapshot())),
+    saveSettings: (raw) => {
+      if (scenario === 'error') return Promise.resolve(err({ kind: 'internal', message: 'mock scenario "error": save failed' }));
+      const patch = SettingsPatchSchema.safeParse(raw);
+      if (!patch.success) return Promise.resolve(err(issuesOf(patch.error)));
+      let next = mergeMockPatch(settings, patch.data);
+      if (patch.data.paid !== undefined) {
+        next = patch.data.paid.consent
+          ? { ...next, paid_consent_at: new Date().toISOString(), monthly_paid_cap_ntd: patch.data.paid.monthly_cap_ntd ?? null }
+          : { ...next, paid_consent_at: null, monthly_paid_cap_ntd: null };
+      }
+      const valid = SettingsSchema.safeParse(next);
+      if (!valid.success) return Promise.resolve(err(issuesOf(valid.error)));
+      settings = valid.data;
+      slotStart = patch.data.slot_start ?? slotStart;
+      return Promise.resolve(ok(snapshot()));
+    },
+    planToday: () => {
+      if (scenario === 'prep-pending') return Promise.resolve(ok<DailyPlan>({ status: 'pending', planDate: today }));
+      return Promise.resolve(ok<DailyPlan>(listFailed && !listFrozen ? planFailed : fixture.plan));
+    },
+    noonToday: (retry) => {
+      if (variant === 'list-pending') return Promise.resolve(ok<NoonToday>({ status: 'pending', planDate: today }));
+      if (variant === 'list-failed' && !listFrozen) {
+        if (!retry) return Promise.resolve(ok<NoonToday>(noonFailure(today)));
+        listFrozen = true;
+      }
+      return Promise.resolve(ok(noonReadyOf(fixture.plan)));
+    },
+    listCards: (ids) => Promise.resolve(ok(ids.flatMap((id) => cards.get(id) ?? []))),
+    listReviewedCardIds: () => Promise.resolve(ok(fixture.cards.map((card) => card.id).filter((id) => reviewed.has(id)))),
+    getSrsSettings: () => Promise.resolve(ok(SrsSettingsSchema.parse({}))),
+    review: (req) => {
+      const card = cards.get(req.cardId);
+      if (card === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock card not found' }));
+      if (reviewed.has(req.cardId)) return Promise.resolve(err({ kind: 'conflict', entity: 'card', message: 'mock card already reviewed today' }));
+      const outcome = applyReview(card.schedule, req.rating, today, SrsSettingsSchema.parse({}));
+      if (!outcome.ok) return Promise.resolve(err(outcome.error));
+      const next: Card = { ...card, schedule: outcome.value.schedule };
+      cards.set(req.cardId, next);
+      reviewed.add(req.cardId);
+      saveReviewed(reviewKey, reviewed);
+      return Promise.resolve(ok(next));
+    },
+    checkin: (event) => {
+      const parsed = CheckinEventSchema.safeParse(event);
+      if (!parsed.success) return Promise.resolve(err(issuesOf(parsed.error)));
+      const known = checkins.some((r) => r.planDate === parsed.data.planDate && r.slot === parsed.data.slot && r.step === parsed.data.step && r.status === parsed.data.status);
+      if (!known) checkins.push(recordOf(parsed.data, new Date().toISOString()));
+      return Promise.resolve(ok(null));
+    },
+    listCheckins: (planDate) => Promise.resolve(ok(checkins.filter((r) => r.planDate === planDate))),
+    // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
+    createCard: (req) => {
+      const body = CreateCardRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const key = chunkKey(body.data.chunk);
+      const existing = [...cards.values()].find((c) => chunkKey(c.chunk) === key);
+      if (existing !== undefined) return Promise.resolve(ok({ card: existing, alreadyCollected: true }));
+      const id = CardIdSchema.parse(`00000000-0000-4000-8000-${String(0x1000 + cards.size).padStart(12, '0')}`);
+      const card: Card = {
+        id,
+        chunk: body.data.chunk,
+        meaningZh: body.data.meaningZh ?? null,
+        exampleEn: body.data.exampleEn ?? null,
+        synonyms: [...(body.data.synonyms ?? [])],
+        sourceSentence: body.data.sourceSentence ?? null,
+        sourceType: body.data.sourceType,
+        schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+        priorityNew: false,
+        ttsPath: null,
+        generatedBy: null,
+        createdAt: new Date().toISOString(),
+        masteredAt: null,
+      };
+      cards.set(id, card);
+      return Promise.resolve(ok({ card, alreadyCollected: false }));
+    },
+    lookupSelection: (req) => {
+      const body = CardLookupRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      return Promise.resolve(
+        ok({ meaningZh: '（預覽）假的中文意思', meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }),
+      );
+    },
+    enrichCard: (id) => {
+      const card = cards.get(id);
+      if (card === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock card not found' }));
+      const next: Card = {
+        ...card,
+        exampleEn: card.exampleEn ?? `Mock example: ${card.chunk} in a sentence for the preview.`,
+        meaningZh: card.meaningZh ?? '（預覽）假的中文意思',
+        synonyms: card.synonyms.length === 0 ? ['mock synonym one', 'mock synonym two'] : card.synonyms,
+        generatedBy: card.generatedBy ?? settings.llm.model,
+      };
+      cards.set(id, next);
+      return Promise.resolve(ok(next));
+    },
+    markArticleRead: () => Promise.resolve(ok(null)),
+    getArticlePublishedAt: () =>
+      Promise.resolve(ok(scenario === 'fallback-article' ? MOCK_FALLBACK_PUBLISHED_AT : new Date().toISOString())),
     getSession: () => Promise.resolve(demoSession()),
     signInWithPassword: () =>
       Promise.resolve(
         scenario === 'error' ? err({ kind: 'unauthenticated', message: 'mock scenario "error": invalid credentials' }) : demoSession(),
       ),
     signOut: () => Promise.resolve(ok(undefined)),
+    // 不發網路請求：一律回同一個極短的靜音檔（apps/web/public/mock/tts.wav）。
+    tts: () =>
+      Promise.resolve(
+        ok({
+          audioUrl: MOCK_TTS_URL,
+          path: StoragePathSchema.parse(`${DEMO_USER_ID}/${'0'.repeat(64)}.mp3`),
+          durationMs: MOCK_TTS_DURATION_MS,
+          cached: true,
+          meta: { ttsProvider: 'azure-speech' as const, voice: DEFAULT_TTS_VOICE },
+        }),
+      ),
+    ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 履歷（T-036）：資料只在記憶體；`?resume=` 決定初始狀態與哪一步第一次會失敗（見 fixtures/resume.ts）。
+    getResume: () => Promise.resolve(ok(resume)),
+    uploadResumeFile: () => {
+      if (resumeFailures.has('storage-fail')) {
+        resumeFailures.delete('storage-fail');
+        return Promise.resolve(err({ kind: 'storage_failed', op: 'upload', message: 'mock: resume upload failed' }));
+      }
+      return Promise.resolve(ok(StoragePathSchema.parse(`${DEMO_USER_ID}/resume/${'0'.repeat(8)}-0000-4000-8000-000000000000.pdf`)));
+    },
+    removeResumeFile: () => Promise.resolve(ok(null)),
+    createResume: (req) => {
+      if (resumeFailures.has('fail')) {
+        resumeFailures.delete('fail');
+        return Promise.resolve(
+          err({ kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'mock: question generation timed out' }),
+        );
+      }
+      const body = ResumeUploadSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const questions = mockResumeQuestions();
+      resume = {
+        fileName: body.data.originalFilename,
+        piiRemoved: body.data.piiRemoved,
+        uploadedAt: new Date().toISOString(),
+        questions,
+      };
+      return Promise.resolve(ok({ questions, meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }));
+    },
+    deleteResume: () => {
+      if (resumeFailures.has('delete-fail')) {
+        resumeFailures.delete('delete-fail');
+        return Promise.resolve(err({ kind: 'db_failed', message: 'mock: resume delete failed' }));
+      }
+      resume = null;
+      return Promise.resolve(ok(null));
+    },
+    // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
+    uploadEveningAudio: () => Promise.resolve(ok(null)),
+    submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
   };
   return { client, preview: { marker: MOCK_MARKER, unknownScenario: unknown } };
 }

@@ -4,6 +4,10 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { useApi } from './api';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
+import { MorningPage } from './features/morning/MorningPage';
+import { NoonPage } from './features/noon/NoonPage';
+import { ResumePage } from './features/resume/ResumePage';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { useOnlineStatus, useUpdateApply } from './pwa/hooks';
 import { OfflineBar } from './pwa/OfflineBar';
 import { OfflinePanel } from './pwa/OfflinePanel';
@@ -88,6 +92,38 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <HomePage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireSession>
+              <SettingsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/morning"
+          element={
+            <RequireSession>
+              <MorningPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/noon"
+          element={
+            <RequireSession>
+              <NoonPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/resume"
+          element={
+            <RequireSession>
+              <ResumePage />
             </RequireSession>
           }
         />

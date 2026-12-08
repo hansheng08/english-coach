@@ -1,0 +1,140 @@
+{
+  "task": "T-027a",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "if (!r.ok) return fieldFail('exampleEn', r.error);",
+      "after": "if (false) return fieldFail('exampleEn', r.error);",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) an example without the chunk"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "if (!r.ok) return fieldFail('synonyms', r.error);",
+      "after": "if (false) return fieldFail('synonyms', r.error);",
+      "expectFail": [
+        "(AC-T27-17) (TC-15)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "checked.exampleEn = r.value;",
+      "after": "checked.exampleEn = exampleEn;",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) passing values are written trimmed"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "checked.synonyms = [...r.value];",
+      "after": "checked.synonyms = [...synonyms];",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) passing values are written trimmed"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "checked.meaningZh = r.value;",
+      "after": "checked.meaningZh = meaningZh;",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) passing values are written trimmed"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "issues: e.issues.map((i) => ({ path: field, message: i.message }))",
+      "after": "issues: e.issues.map((i) => ({ path: i.path.join('.'), message: i.message }))",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) an example without the chunk"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "if (exampleEn !== undefined)",
+      "after": "if (exampleEn === undefined)",
+      "expectFail": [
+        "(AC-T27-17) (TC-14) an example without the chunk"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "supabase/functions/api/cards.ts",
+      "before": "if (synonyms !== undefined)",
+      "after": "if (synonyms === undefined)",
+      "expectFail": [
+        "(AC-T27-17) (TC-15)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "const norm = (text: string): string => text.toLowerCase().trim().replace(/\\s+/g, ' ');",
+      "after": "const norm = (text: string): string => text.trim().replace(/\\s+/g, ' ');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "text.toLowerCase().trim().replace(/\\s+/g, ' ')",
+      "after": "text.toLowerCase().trim()",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "const norm = (text: string): string => text.toLowerCase().trim().replace(/\\s+/g, ' ');",
+      "after": "const norm = (text: string): string => text.toLowerCase().trim().replace(/\\s+/g, ' ').replace(/-/g, ' ');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "if (!containsChunk(t, chunk)) return fail('example_en', 'E1 must contain the chunk');",
+      "after": "if (false) return fail('example_en', 'E1 must contain the chunk');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "if (!containsChunk(t, chunk)) return fail('example_en', 'E1 must contain the chunk');",
+      "after": "if (true) return fail('example_en', 'E1 must contain the chunk');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "if (key === own) return fail('synonyms', 'S1 must differ from the chunk');",
+      "after": "if (false) return fail('synonyms', 'S1 must differ from the chunk');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "packages/domain/src/text-rules.ts",
+      "before": "if (seen.has(key)) return fail('synonyms', 'S1 must be unique');",
+      "after": "if (false) return fail('synonyms', 'S1 must be unique');",
+      "expectFail": [
+        "(AC-T27-18) (TC-17)"
+      ]
+    }
+  ]
+}

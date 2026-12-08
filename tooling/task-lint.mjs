@@ -1,10 +1,19 @@
 // 任務單格式檢查（O-008）。fail-closed：任何無法判斷的輸入都是失敗。
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
+import { isQaTestFile } from './qa-owner.mjs';
 import {
   acPrefix,
   failure,
   findSection,
+  globOverlaps,
+  hasStringMarks,
   isMain,
+  loadTasks,
+  matchGlob,
+  MERGE_SECTION,
+  mentionsInLintedSections,
+  mergeSection,
+  multiPathScopeItems,
   parseArgs,
   parseTaskFile,
   readText,
@@ -37,7 +46,61 @@ const MAX_LINES = 250;
 const MAX_BLOCK = 15;
 const MAX_TOTAL = 40;
 
-export function lintTask(task) {
+// 本單「要做」＋「其他角色」是否涵蓋該路徑（字面、glob 命中、或與 glob 重疊）。不看「範圍外」、不看同分支聯集。
+function ownedByTask(parsed, path) {
+  const isDir = path.endsWith('/');
+  return parsed.allow.some(
+    (p) =>
+      p === path ||
+      matchGlob(p, path) ||
+      globOverlaps(p, path) ||
+      (isDir && globOverlaps(p, `${path}**`)),
+  );
+}
+
+// O-035：只在 ctx 存在時求值（CLI 只傳入相對 origin/main 變更的任務單）。
+function lintScopeConsistency(task, parsed, siblings, add) {
+  // TL-FIX-OVERLAP：同分支、雙方都有「要做」，範圍外與對方允許（要做、其他角色）重疊；兩個方向都查。
+  if (parsed.hasDo && parsed.branch !== null) {
+    for (const other of siblings) {
+      if (other.id === task.id) continue;
+      const op = parseTaskFile(other);
+      if (op.branch !== parsed.branch || !op.hasDo) continue;
+      const pairs = [
+        { denyOf: parsed, denyId: task.id, allowOf: op, allowId: other.id, mine: 'deny' },
+        { denyOf: op, denyId: other.id, allowOf: parsed, allowId: task.id, mine: 'allow' },
+      ];
+      for (const { denyOf, denyId, allowOf, allowId, mine } of pairs) {
+        for (const d of denyOf.denyEntries) {
+          for (const a of allowOf.allowEntries) {
+            if (isQaTestFile(d.path) || isQaTestFile(a.path)) continue;
+            if (!globOverlaps(d.path, a.path)) continue;
+            const line = mine === 'deny' ? d.line : a.line;
+            add(
+              line,
+              'TL-FIX-OVERLAP',
+              `${denyId} 範圍外 ${d.path}（第 ${String(d.line)} 行）與 ${allowId} 允許 ${a.path}（第 ${String(a.line)} 行）重疊（同分支 ${parsed.branch}）`,
+            );
+          }
+        }
+      }
+    }
+  }
+  // TL-PATH-IN-SCOPE
+  for (const m of mentionsInLintedSections(task.text)) {
+    if (!ownedByTask(parsed, m.path)) {
+      add(m.line, 'TL-PATH-IN-SCOPE', `${m.path} 不在本單「要做」或「其他角色」（若不是路徑，在其後加 <!-- tl-not-path -->）`);
+    }
+  }
+  // TL-ASSERT-OWNER
+  for (const m of hasStringMarks(task.text)) {
+    if (!ownedByTask(parsed, m.path)) {
+      add(m.line, 'TL-ASSERT-OWNER', `含文標記的 ${m.path} 沒有負責人：必須列在本單「要做」或「其他角色」`);
+    }
+  }
+}
+
+export function lintTask(task, ctx) {
   const file = task.path;
   const findings = [];
   const add = (line, rule, message) => findings.push({ file, line, rule, message });
@@ -189,6 +252,23 @@ export function lintTask(task) {
   if (scopeSec === null || doStart < 0) add(scopeSec === null ? 1 : scopeSec.start + 1, 'TL-SCOPE', '「## 檔案範圍」缺少「### 要做」');
   else if (doItems === 0) add(doStart + 1, 'TL-SCOPE', '「### 要做」沒有以反引號路徑開頭的列表項');
 
+  // TL-MERGE（O-034）：可選段，在則本文必須恰好一行「是」
+  const merge = mergeSection(lines, inFence);
+  if (merge !== null && !merge.valid) {
+    add(merge.line, 'TL-MERGE', `「${MERGE_SECTION}」本文必須恰好一行「是」（不要該段就整段刪除）`);
+  }
+
+  // TL-SCOPE-MULTI（O-045）：不論有沒有 ctx 都執行
+  for (const m of multiPathScopeItems(task.text)) {
+    add(
+      m.line,
+      'TL-SCOPE-MULTI',
+      `「${m.section}」第 ${String(m.line)} 行一項寫了多個路徑：${m.paths.join('、')}；一項只寫一個路徑，其餘拆成各自一項；若不是路徑，在其後加 <!-- tl-not-path -->`,
+    );
+  }
+
+  if (ctx !== undefined) lintScopeConsistency(task, parsed, ctx.siblings, add);
+
   return findings.map((f, k) => ({ f, k })).sort((a, b) => a.f.line - b.f.line || a.k - b.k).map((x) => x.f);
 }
 
@@ -197,13 +277,22 @@ export function run(argv) {
   if (!args.ok) return usageFailure(TOOL, 'USAGE', args.message);
   if (args.positionals.length === 0) return usageFailure(TOOL, 'USAGE', 'usage: task-lint.mjs <task.md> [<task.md> ...]');
   const all = [];
+  const dirs = new Map();
   for (const path of args.positionals) {
     const r = readText(path);
     if (!r.ok) {
       all.push({ file: path, line: 0, rule: 'INPUT', message: r.message });
       continue;
     }
-    all.push(...lintTask({ id: basename(path, '.md'), path, text: r.text }));
+    // O-035：載入同目錄其他任務單作同分支對照；載入失敗 fail-closed。
+    const dir = dirname(path);
+    if (!dirs.has(dir)) dirs.set(dir, loadTasks(dir));
+    const loaded = dirs.get(dir);
+    if (!loaded.ok) {
+      all.push({ file: path, line: 0, rule: 'INPUT', message: loaded.message });
+      continue;
+    }
+    all.push(...lintTask({ id: basename(path, '.md'), path, text: r.text }, { siblings: loaded.tasks }));
   }
   return all.length > 0 ? failure(TOOL, all) : success(TOOL, args.positionals);
 }

@@ -21,13 +21,19 @@
 # commit -> docs/tasks/O-014.md SC-OUT. A main ref Claude could have moved
 # (refs/remotes/origin/main) is never used for the exclusion. Fetch failure
 # -> exit 1 (main-fetch).
+# O-040: 5. ac-coverage on the same Vitest JSON, with the inputs taskcheck.sh uses in
+# push mode (docs/tasks of BASE_REF, pgTAP files when supabase/config.toml
+# exists, --e2e-skipped --event push, no --playwright). Missing input is
+# red (ac-coverage-input), never skipped. The Claude step has already pushed
+# when this runs; the pre-push self-check is O-041 (pnpm check:ac).
 # Every part runs and is reported; the step exits 1 when any part fails
 # (report-lint error, failing tests, missing/empty Vitest JSON, summary
 # error, bad input). Notify maps that to outcome=post_check_failed.
 # Env: TASK LOG RUNNER_TEMP PRE_HEAD BRANCH (O-012); GITHUB_REPOSITORY + GH_TOKEN
 #      (O-014 fetch); optional GITHUB_STEP_SUMMARY, BASE_REF (default: the
 #      fresh main), MAIN_URL (default https://github.com/$GITHUB_REPOSITORY.git;
-#      tests use a local path), TOOLING_DIR / VITEST_JSON_CMD / RUN_MUTANTS_CMD (tests).
+#      tests use a local path), TOOLING_DIR / VITEST_JSON_CMD / RUN_MUTANTS_CMD /
+#      DB_TEST_CMD (tests; gets the TAP dir as $1, same as taskcheck.sh).
 set -euo pipefail
 
 TOOLING_DIR="${TOOLING_DIR:-tooling}"
@@ -35,7 +41,7 @@ OUT_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 FRESH_MAIN_REF="refs/run-task/fresh-main"
 die() { echo "run-task-post-check: ERROR: $*" >&2; exit 1; }
 
-[[ "${TASK:-}" =~ ^[TQOAP]-[0-9]{3}(-fix[0-9]+)?$ ]] || die "invalid TASK '${TASK:-}'"
+[[ "${TASK:-}" =~ ^[TQOAP]-[0-9]{3}[a-z]?(-fix[1-9][0-9]*)?$ ]] || die "invalid TASK '${TASK:-}'"
 [[ -n "${LOG:-}" && -f "$LOG" ]] || die "execution log '${LOG:-}' is missing"
 HEAD_SHA="$(git rev-parse --verify 'HEAD^{commit}')" || die "cannot resolve HEAD"
 
@@ -81,9 +87,10 @@ git diff --no-renames --name-only "${BASE_REF}...${HEAD_SHA}" > "$CHANGED" || di
 # the old blanket "scope-qa-owner" label misled that diagnosis.
 SCOPE_ERR="$OUT_DIR/run-task-scope-check.err"
 MAIN_TASKS="$OUT_DIR/run-task-main-tasks"
+MAIN_TASKS_READY=0
 if [[ ! "${PRE_HEAD:-}" =~ ^[0-9a-f]{40}$ ]]; then
   echo "run-task-post-check: PRE_HEAD '${PRE_HEAD:-}' is not a 40-hex SHA" >&2; FAILED+=(pre-head-invalid)
-elif [[ ! "${BRANCH:-}" =~ ^(task/[TQOAP]-[0-9]{3}|fix/Q-[0-9]{3})$ ]]; then
+elif [[ ! "${BRANCH:-}" =~ ^(task/[TQOAP]-[0-9]{3}[a-z]?|fix/Q-[0-9]{3}[a-z]?)$ ]]; then
   echo "run-task-post-check: BRANCH '${BRANCH:-}' is not task/<id> or fix/Q-<nnn>" >&2; FAILED+=(pre-head-invalid)
 elif ! git merge-base --is-ancestor "$PRE_HEAD" "$HEAD_SHA"; then
   echo "run-task-post-check: PRE_HEAD ${PRE_HEAD} is not an ancestor of HEAD ${HEAD_SHA}" >&2; FAILED+=(pre-head-invalid)
@@ -93,6 +100,7 @@ elif ! { rm -rf "$MAIN_TASKS" && mkdir -p "$MAIN_TASKS" \
           && compgen -G "$MAIN_TASKS/docs/tasks/*.md" > /dev/null; }; then
   echo "run-task-post-check: cannot read docs/tasks/*.md of ${BASE_REF}" >&2; FAILED+=(tasks-from-main)
 else
+  MAIN_TASKS_READY=1
   RUN_CHANGED="$OUT_DIR/run-task-run-changed.txt"
   RUN_COMMITS="$OUT_DIR/run-task-run-commits.txt"
   # O-014: this run's commits = PRE_HEAD..HEAD minus everything reachable
@@ -162,6 +170,49 @@ set -e
 # A failing test still writes the JSON; the summary shows it, the step fails.
 if [[ "$VITEST_EC" -ne 0 ]]; then FAILED+=(vitest); fi
 [[ -s "$RESULTS" ]] || die "Vitest JSON '${RESULTS}' is missing or empty (vitest exit ${VITEST_EC}); failed so far: ${FAILED[*]:-none}"
+
+# O-040: ac-coverage with taskcheck.sh's push-mode inputs (same flags, same
+# order): --branch, this run's Vitest JSON, BASE_REF's docs/tasks, one --tap per
+# pgTAP file when supabase/config.toml exists, --e2e-skipped --event push, never
+# --playwright. Any input that is not usable is "ac-coverage-input" (red).
+AC_READY=1
+if [[ ! "${BRANCH:-}" =~ ^(task/[TQOAP]-[0-9]{3}[a-z]?|fix/Q-[0-9]{3}[a-z]?)$ ]]; then
+  echo "run-task-post-check: ac-coverage: BRANCH '${BRANCH:-}' is not task/<id> or fix/Q-<nnn>" >&2
+  AC_READY=0
+elif [[ "$MAIN_TASKS_READY" -ne 1 ]] || ! compgen -G "$MAIN_TASKS/docs/tasks/*.md" > /dev/null; then
+  echo "run-task-post-check: ac-coverage: no docs/tasks/*.md of ${BASE_REF} to read" >&2
+  AC_READY=0
+fi
+ac_args=()
+if [[ "$AC_READY" -eq 1 ]]; then
+  ac_args=(--branch "$BRANCH" --results "$RESULTS" --tasks-dir "$MAIN_TASKS/docs/tasks")
+  if [[ -f supabase/config.toml ]]; then
+    TAP_DIR="$OUT_DIR/run-task-pgtap"
+    rm -rf "$TAP_DIR"
+    set +e
+    bash -c "${DB_TEST_CMD:-pnpm db:test --tap-dir \"\$1\"}" -- "$TAP_DIR"
+    DB_EC=$?
+    set -e
+    if [[ "$DB_EC" -ne 0 ]]; then FAILED+=(db-test); fi
+    taps=()
+    if [[ -d "$TAP_DIR" ]]; then mapfile -t taps < <(find "$TAP_DIR" -maxdepth 1 -type f -name '*.tap' | LC_ALL=C sort); fi
+    if [[ "${#taps[@]}" -eq 0 ]]; then
+      echo "run-task-post-check: ac-coverage: db-test wrote no *.tap under '${TAP_DIR}' (db-test exit ${DB_EC})" >&2
+      AC_READY=0
+    fi
+    for t in "${taps[@]}"; do ac_args+=(--tap "$t"); done
+  fi
+  ac_args+=(--e2e-skipped --event push)
+fi
+if [[ "$AC_READY" -ne 1 ]]; then
+  FAILED+=(ac-coverage-input)
+else
+  set +e
+  node "$TOOLING_DIR/ac-coverage.mjs" "${ac_args[@]}"
+  AC_EC=$?
+  set -e
+  if [[ "$AC_EC" -ne 0 ]]; then FAILED+=(ac-coverage); fi
+fi
 
 SUMMARY="$OUT_DIR/verify-summary.md"
 rm -f "$SUMMARY"

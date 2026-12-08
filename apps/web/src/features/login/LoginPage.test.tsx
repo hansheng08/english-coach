@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import type { ApiClient } from '../../api';
+import { makeTestApiClient } from '../../api/test/fakes';
 import { LoginPage } from './LoginPage';
 
 afterEach(() => {
@@ -19,11 +20,11 @@ const BAD_CREDENTIALS = 'Email 或密碼不對，再試一次。';
 const setOnline = (online: boolean) => vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(online);
 
 function renderLogin(signIn: ApiClient['signInWithPassword']) {
-  const client: ApiClient = {
+  const client: ApiClient = makeTestApiClient({
     getSession: () => Promise.resolve(ok(null)),
     signInWithPassword: signIn,
     signOut: () => Promise.resolve(ok(undefined)),
-  };
+  });
   render(
     <ApiProvider runtime={{ client, preview: null }}>
       <MemoryRouter initialEntries={['/login']}>

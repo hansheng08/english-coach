@@ -1,13 +1,17 @@
-import { UserIdSchema } from '@english-coach/contracts';
-import { describe, expect, it } from 'vitest';
+import { ArticleIdSchema, DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
+import { selectNoonMode } from '@english-coach/domain';
+import { describe, expect, it, vi } from 'vitest';
+import appSource from '../../App.tsx?raw';
+import { makeTestApiClient } from '../test/fakes';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
 
 const fixtureModules = import.meta.glob('./fixtures/*.ts');
+const DEMO_PLAN_DATE = PlanDateSchema.parse('2026-11-29');
 
 describe('mock api', () => {
   it('(AC-T18-4) (TC-7) every fixture file is covered here and passes its schema', () => {
-    expect(Object.keys(fixtureModules)).toEqual(['./fixtures/demo-session.ts']);
+    expect(Object.keys(fixtureModules).sort()).toEqual(['./fixtures/demo-session.ts', './fixtures/noon.ts']);
     expect(UserIdSchema.safeParse(DEMO_USER_ID).success).toBe(true);
     const session = demoSession();
     expect(session.ok).toBe(true);
@@ -40,5 +44,282 @@ describe('mock api', () => {
   it('(AC-T18-8) (TC-13) the preview info carries the marker and any unknown scenario name', () => {
     expect(createMockApi('?scenario=nope').preview).toEqual({ marker: '__EC_MOCK__', unknownScenario: 'nope' });
     expect(createMockApi('').preview?.unknownScenario).toBeNull();
+  });
+
+  it('(AC-T20-15) (TC-22) settings live in memory: defaults first, a patch overrides group by group, no network', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const first = await client.getSettings();
+    expect(first.ok && first.value.settings.llm.model).toBe('gemini-3.5-flash-lite');
+    expect(first.ok && first.value.paidUsageThisMonthNtd).toBe(42);
+    const saved = await client.saveSettings({ llm: { model: 'gemini-3.8-flash' }, paid: { consent: true, monthly_cap_ntd: NtdSchema.parse(300) } });
+    expect(saved.ok && [saved.value.settings.llm.provider, saved.value.settings.llm.model, saved.value.settings.monthly_paid_cap_ntd]).toEqual(['gemini', 'gemini-3.8-flash', 300]);
+    const bad = await client.saveSettings({ srs: { step_days: [3, 2, 14], after_last_days: 14, forgot_days: 1 } });
+    expect(!bad.ok && bad.error.kind === 'validation' && bad.error.issues[0]?.path).toBe('srs.step_days.1');
+    const noCap = await client.saveSettings({ paid: { consent: true } });
+    expect(!noCap.ok && noCap.error.kind).toBe('validation');
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T20-9) (TC-14) the error scenario makes a save fail', async () => {
+    const r = await createMockApi('?scenario=error').client.saveSettings({ cards: { prefetch: false } });
+    expect(r.ok).toBe(false);
+  });
+});
+
+async function readyPlan(search: string) {
+  const { client } = createMockApi(search);
+  const plan = await client.planToday?.();
+  if (plan === undefined || !plan.ok || plan.value.status !== 'ready') throw new Error('expected a ready plan');
+  const cards = await client.listCards?.(plan.value.cardIds);
+  if (cards === undefined || !cards.ok) throw new Error('expected cards');
+  return { client, plan: plan.value, cards: cards.value };
+}
+
+describe('mock api: noon', () => {
+  it('(AC-T33-12) (TC-15) default has 25 cards with all three question types; ?noon=short has 18 (14 due, 4 new); empty has 0', async () => {
+    const full = await readyPlan('');
+    expect(full.plan.cardIds).toHaveLength(25);
+    expect(full.cards).toHaveLength(25);
+    const modes = full.plan.cardIds.map((id) => {
+      const card = full.cards.find((c) => c.id === id);
+      const item = full.plan.noonItems.find((i) => i.card_id === id);
+      return card === undefined ? 'missing' : selectNoonMode({ state: card.schedule.state, exampleEn: card.exampleEn, meaningZh: card.meaningZh }, item);
+    });
+    expect(new Set(modes)).toEqual(new Set(['B', 'A_choice', 'A_recall']));
+    expect(full.plan.seedRemaining).toBe(512);
+
+    const short = await readyPlan('?noon=short');
+    expect(short.cards).toHaveLength(18);
+    expect(short.cards.filter((c) => c.schedule.dueDate !== null)).toHaveLength(14);
+    expect(short.plan.seedRemaining).toBe(0);
+
+    const empty = await readyPlan('?scenario=empty');
+    expect(empty.plan.cardIds).toHaveLength(0);
+    expect(empty.plan.noonItems).toHaveLength(0);
+  });
+
+  it('(AC-T33-12) (TC-15) prep-pending answers pending; srs defaults; checkin succeeds; nothing touches the network', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('?scenario=prep-pending');
+    const plan = await client.planToday?.();
+    expect(plan?.ok && plan.value.status).toBe('pending');
+    const srs = await client.getSrsSettings?.();
+    expect(srs?.ok && srs.value.step_days).toEqual([3, 7, 14]);
+    const checkin = await client.checkin?.({ planDate: DEMO_PLAN_DATE, slot: 'noon', step: 'slot', status: 'opened' });
+    expect(checkin).toEqual({ ok: true, value: null });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T59-1) (TC-2) ready plans of size 25, 18 and 0 carry meta null and fallbackReason null', async () => {
+    for (const query of ['', '?noon=short', '?scenario=empty']) {
+      const { plan } = await readyPlan(query);
+      expect(plan.status).toBe('ready');
+      expect(plan.meta).toBeNull();
+      expect(plan.fallbackReason).toBeNull();
+    }
+  });
+
+  it('(AC-T61-18) (TC-27) the default ready noon plan carries noonFallbackReason null and parses as DailyPlan', async () => {
+    const { plan } = await readyPlan('');
+    expect(Object.keys(plan)).toContain('noonFallbackReason');
+    expect(plan.noonFallbackReason).toBeNull();
+    expect(DailyPlanSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('(AC-T33-6) review applies applyReview once per card and a second review is a conflict', async () => {
+    const { client, plan, cards } = await readyPlan('');
+    const first = plan.cardIds[0];
+    if (first === undefined) throw new Error('no card');
+    const before = cards.find((c) => c.id === first);
+    const done = await client.review?.({ cardId: first, mode: 'A', rating: 'forgot' });
+    expect(done?.ok && done.value.schedule.state).toBe(before?.schedule.state === 'reviewing' ? 'learning' : before?.schedule.state);
+    const again = await client.review?.({ cardId: first, mode: 'A', rating: 'fast' });
+    expect(again && !again.ok && again.error.kind).toBe('conflict');
+    const reviewed = await client.listReviewedCardIds?.(plan.planDate);
+    expect(reviewed).toEqual({ ok: true, value: [first] });
+  });
+
+  it('(AC-T62-12) (TC-20) simplified, simplified-short carry llm_batch_failed with 25 and 12 cards; the other plans keep null', async () => {
+    const simplified = await readyPlan('?noon=simplified');
+    expect(simplified.plan.cardIds).toHaveLength(25);
+    expect(simplified.plan.noonFallbackReason).toBe('llm_batch_failed');
+    const short = await readyPlan('?noon=simplified-short');
+    expect(short.plan.cardIds).toHaveLength(12);
+    expect(short.plan.noonFallbackReason).toBe('llm_batch_failed');
+    expect((await readyPlan('?noon=short')).plan.cardIds).toHaveLength(18);
+    expect((await readyPlan('')).plan.noonFallbackReason).toBeNull();
+  });
+
+  it('(AC-T62-12) (TC-20) list-failed: plan and list fail until the first retry, which freezes a ready list; no network', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('?noon=list-failed');
+    const plan = await client.planToday?.();
+    expect(plan?.ok && plan.value.status).toBe('failed');
+    const checked = await client.noonToday(false);
+    expect(checked.ok && checked.value.status).toBe('failed');
+    const retried = await client.noonToday(true);
+    expect(retried.ok && retried.value.status).toBe('ready');
+    const again = await client.noonToday(false);
+    expect(again.ok && again.value.status).toBe('ready');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T62-12) (TC-20) list-pending answers pending to every check and retry', async () => {
+    const { client } = createMockApi('?noon=list-pending');
+    for (const retry of [false, true, false]) {
+      const r = await client.noonToday(retry);
+      expect(r.ok && r.value.status).toBe('pending');
+    }
+  });
+
+  it('(AC-T62-12) (TC-20) the fixtures folder gains no file', () => {
+    expect(Object.keys(fixtureModules).sort()).toEqual(['./fixtures/demo-session.ts', './fixtures/noon.ts']);
+  });
+});
+
+describe('mock api: morning and check-ins (T-026)', () => {
+  const planDate = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+
+  it('(AC-T26-14) (TC-23) the three new methods are in the mock; check-ins sent in this run are read back', async () => {
+    const { client } = createMockApi('');
+    expect(typeof client.markArticleRead).toBe('function');
+    expect(typeof client.getArticlePublishedAt).toBe('function');
+    expect(await client.listCheckins(planDate)).toEqual({ ok: true, value: [] });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened']);
+  });
+
+  it('(AC-T26-14) (TC-23) ?checkins= seeds the initial check-ins; unknown items are skipped', async () => {
+    const { client } = createMockApi('?checkins=morning.opened,morning.reading.completed,nonsense');
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened', 'morning.reading.completed']);
+  });
+
+  it('(AC-T26-14) (TC-23) the plan carries a five-chunk article, and fallback-article answers an old article', async () => {
+    const normal = await createMockApi('').client.planToday?.();
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.article.chunks.length).toBe(5);
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.isFallbackArticle).toBe(false);
+    const { client } = createMockApi('?scenario=fallback-article');
+    const old = await client.planToday?.();
+    expect(old?.ok && old.value.status === 'ready' && old.value.isFallbackArticle).toBe(true);
+    const published = await client.getArticlePublishedAt(old?.ok && old.value.status === 'ready' ? old.value.article.id : ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'));
+    expect(published.ok && published.value.startsWith('2026-11-24')).toBe(true);
+  });
+
+  it('(AC-T26-14) (TC-23) MOCK_SCENARIOS is unchanged', () => {
+    expect([...MOCK_SCENARIOS]).toEqual(['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline']);
+  });
+
+  it('(AC-T26-14) (TC-23) makeTestApiClient answers not stubbed: for the three new methods', async () => {
+    const client = makeTestApiClient();
+    for (const r of [await client.listCheckins(planDate), await client.markArticleRead(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001')), await client.getArticlePublishedAt(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'))]) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toMatch(/^not stubbed:/);
+    }
+  });
+});
+
+describe('merge union (T-020-fix3)', () => {
+  it('(AC-T20-25) (TC-36) App registers both /settings and /noon behind RequireSession', () => {
+    const route = (path: string) => new RegExp(`path="${path}"\\s+element=\\{\\s*<RequireSession>\\s*<\\w+Page />\\s*</RequireSession>`);
+    expect(appSource).toMatch(route('/settings'));
+    expect(appSource).toMatch(route('/noon'));
+    expect(appSource).not.toMatch(/<<<<<<<|>>>>>>>/);
+  });
+
+  it('(AC-T20-25) (TC-37) mock and test factory both carry the settings and the six noon methods; tts stays not-stubbed', async () => {
+    const { client } = createMockApi('');
+    for (const name of ['getSettings', 'saveSettings', 'planToday', 'listCards', 'listReviewedCardIds', 'getSrsSettings', 'review', 'checkin'] as const) {
+      expect(typeof client[name]).toBe('function');
+      expect(typeof makeTestApiClient()[name]).toBe('function');
+    }
+    const tts = await makeTestApiClient().tts('x');
+    const signed = await makeTestApiClient().ttsSignedUrl(StoragePathSchema.parse(`${DEMO_USER_ID}/${'0'.repeat(64)}.mp3`));
+    expect(!tts.ok && tts.error.message).toMatch(/^not stubbed:/);
+    expect(!signed.ok && signed.error.message).toMatch(/^not stubbed:/);
+  });
+});
+
+describe('mock api: resume (T-036)', () => {
+  const upload = {
+    storagePath: StoragePathSchema.parse(`${DEMO_USER_ID}/resume/abc.pdf`),
+    redactedText: 'text',
+    originalFilename: 'My Resume.pdf',
+    piiRemoved: { phone: 2, email: 1, address: 0 },
+  };
+
+  it('(AC-T36-7) (TC-9) default: no resume; createResume gives 15 questions and getResume then returns the new file name and counts', async () => {
+    const { client } = createMockApi('');
+    const before = await client.getResume();
+    expect(before).toEqual({ ok: true, value: null });
+    const made = await client.createResume(upload);
+    expect(made.ok && made.value.questions).toHaveLength(15);
+    const after = await client.getResume();
+    expect(after.ok && after.value?.fileName).toBe('My Resume.pdf');
+    expect(after.ok && after.value?.piiRemoved).toEqual({ phone: 2, email: 1, address: 0 });
+    const removed = await client.deleteResume();
+    expect(removed.ok).toBe(true);
+    expect(await client.getResume()).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T36-8) (TC-10) ?resume=fail fails the first generation only; ?resume=storage-fail and delete-fail likewise', async () => {
+    const gen = createMockApi('?resume=fail').client;
+    const first = await gen.createResume(upload);
+    expect(!first.ok && first.error.kind).toBe('timeout');
+    expect((await gen.createResume(upload)).ok).toBe(true);
+
+    const storage = createMockApi('?resume=storage-fail').client;
+    const up = await storage.uploadResumeFile(new Blob(['x']), 'pdf');
+    expect(!up.ok && up.error.kind).toBe('storage_failed');
+    expect((await storage.uploadResumeFile(new Blob(['x']), 'pdf')).ok).toBe(true);
+
+    const del = createMockApi('?resume=delete-fail').client;
+    expect((await del.getResume()).ok).toBe(true);
+    const failed = await del.deleteResume();
+    expect(!failed.ok && failed.error.kind).toBe('db_failed');
+    const still = await del.getResume();
+    expect(still.ok && still.value).not.toBeNull();
+    expect((await del.deleteResume()).ok).toBe(true);
+  });
+
+  it('(AC-T36-7) ?resume=has starts with a resume of 15 questions', async () => {
+    const { client } = createMockApi('?resume=has');
+    const view = await client.getResume();
+    expect(view.ok && view.value?.questions).toHaveLength(15);
+    expect((await client.deleteResume()).ok).toBe(true);
+  });
+});
+
+describe('mock api: cards (T-027a)', () => {
+  it('(AC-T27-15) (TC-12) createCard twice with the same chunk (different case and hyphen) returns the same card and alreadyCollected true', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const first = await client.createCard({ chunk: 'Take ownership', sourceType: 'manual' });
+    const second = await client.createCard({ chunk: 'take-ownership', sourceType: 'manual', meaningZh: '不該寫入' });
+    expect(first.ok && first.value.alreadyCollected).toBe(false);
+    expect(second.ok && second.value.alreadyCollected).toBe(true);
+    expect(second.ok && second.value.card.id).toBe(first.ok ? first.value.card.id : null);
+    expect(second.ok && second.value.card.meaningZh).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T27-15) (TC-12) createCard rejects an invalid request; lookupSelection returns a fixed fake; enrichCard fills only empty fields', async () => {
+    const { client } = createMockApi('');
+    const bad = await client.createCard({ chunk: 'news without sentence', sourceType: 'news' });
+    expect(!bad.ok && bad.error.kind).toBe('validation');
+    const looked = await client.lookupSelection({ selection: 'a', sentence: 'b' });
+    expect(looked.ok && looked.value.meaningZh).not.toBe('');
+    const made = await client.createCard({ chunk: 'zebra crossing ahead', sourceType: 'manual', meaningZh: '自己的意思' });
+    if (!made.ok) throw new Error('create failed');
+    const enriched = await client.enrichCard(made.value.card.id);
+    expect(enriched.ok && enriched.value.meaningZh).toBe('自己的意思');
+    expect(enriched.ok && enriched.value.synonyms.length).toBeGreaterThan(0);
+    expect(enriched.ok && enriched.value.exampleEn).not.toBeNull();
   });
 });

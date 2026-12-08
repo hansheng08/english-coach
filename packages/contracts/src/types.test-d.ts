@@ -6,13 +6,19 @@ import type {
   Capability,
   CapabilitySchema,
   CardId,
+  DailyPlan,
   Entity,
   HttpErrorStatus,
   LlmModelId,
   LlmProvider,
   NewsCategory,
+  NoonFallbackReason,
+  NoonFallbackReasonParsed,
+  NoonToday,
   Ntd,
   PlanDate,
+  PlanFailure,
+  PlanMeta,
   PronunciationProvider,
   ProviderError,
   ProviderErrorKind,
@@ -106,3 +112,30 @@ expectTypeOf<LlmProvider['capability']>().toEqualTypeOf<'llm'>();
 expectTypeOf<SttProvider['capability']>().toEqualTypeOf<'stt'>();
 expectTypeOf<PronunciationProvider['capability']>().toEqualTypeOf<'pronunciation'>();
 expectTypeOf<TtsProvider['capability']>().toEqualTypeOf<'tts'>();
+
+// ── (AC-T56-8) (TC-10) ready 的 DailyPlan：meta、fallbackReason 組裝時必填（可為 null） ──
+type ReadyPlan = Extract<DailyPlan, { status: 'ready' }>;
+declare const readyWithoutMeta: Omit<ReadyPlan, 'meta'>;
+declare const readyWithoutFallback: Omit<ReadyPlan, 'fallbackReason'>;
+declare const readyWithBoth: Omit<ReadyPlan, 'meta' | 'fallbackReason'>;
+// @ts-expect-error 少 meta
+export const missingMeta: ReadyPlan = readyWithoutMeta;
+// @ts-expect-error 少 fallbackReason
+export const missingFallback: ReadyPlan = readyWithoutFallback;
+export const bothNull: ReadyPlan = { ...readyWithBoth, meta: null, fallbackReason: null };
+expectTypeOf<ReadyPlan['meta']>().toEqualTypeOf<PlanMeta | null>();
+expectTypeOf<ReadyPlan['fallbackReason']>().toEqualTypeOf<PlanFailure | null>();
+
+// ── (AC-T61-5) (TC-8) ready 的 DailyPlan 與 NoonToday：noonFallbackReason 組裝時必填（值可為 null） ──
+type ReadyNoon = Extract<NoonToday, { status: 'ready' }>;
+declare const readyWithoutNoonReason: Omit<ReadyPlan, 'noonFallbackReason'>;
+declare const noonReadyWithoutReason: Omit<ReadyNoon, 'noonFallbackReason'>;
+// @ts-expect-error 少 noonFallbackReason
+export const missingNoonReason: ReadyPlan = readyWithoutNoonReason;
+// @ts-expect-error 少 noonFallbackReason
+export const missingNoonTodayReason: ReadyNoon = noonReadyWithoutReason;
+export const nullNoonReason: ReadyPlan = { ...readyWithoutNoonReason, noonFallbackReason: null };
+export const nullNoonTodayReason: ReadyNoon = { ...noonReadyWithoutReason, noonFallbackReason: null };
+expectTypeOf<ReadyPlan['noonFallbackReason']>().toEqualTypeOf<NoonFallbackReasonParsed>();
+expectTypeOf<ReadyNoon['noonFallbackReason']>().toEqualTypeOf<NoonFallbackReasonParsed>();
+expectTypeOf<NoonFallbackReasonParsed>().toEqualTypeOf<NoonFallbackReason | 'unknown' | null>();

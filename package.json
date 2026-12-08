@@ -14,6 +14,7 @@
     "arch": "depcruise --config .dependency-cruiser.cjs .",
     "test": "vitest run",
     "db:test": "node tooling/db-test.mjs",
+    "check:ac": "node tooling/ac-precheck.mjs",
     "check": "pnpm typecheck && pnpm lint && pnpm arch && pnpm test"
   },
   "devDependencies": {
