@@ -46,9 +46,11 @@
 .sheet .saybar{margin-bottom:12px}
 .page.flow.news{padding-bottom:200px}
 @media (min-width:900px){.saypanel{display:block}.page.flow.news{padding-bottom:56px}}
+.page.flow.news{padding-bottom:340px}
+@media (min-width:900px) and (not (pointer:coarse)){.page.flow.news{padding-bottom:56px}}
 </style>
 </head>
-<body class="has-lookup">
+<body>
 <header class="navbar"><div class="in">
   <a class="back" href="index.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>今天</a>
   <h1>早上｜第 1 步，共 2 步</h1>
@@ -75,7 +77,7 @@
   </aside>
 </main>
 <div class="actionbar news-bar"><div class="saybar grow" aria-label="跟唸"><div class="segs" role="img" aria-label="5 句裡 3 句跟唸完成"><i class="done"></i><i class="done"></i><i class="done"></i><i class="cur"></i><i class=""></i></div><div class="say-st"><span class="lbl">第 4 句・<span lang="en">pushed back</span></span><span class="say-ct"><span class="pips" aria-hidden="true"><i class="on"></i><i></i></span><span>1／2</span></span></div><div class="say-act"><button class="btn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>播放下一句</button><button class="plus1" type="button" aria-label="手動 +1：pushed back，目前跟唸 1／2">手動 <b>+1</b></button></div></div></div>
-<div class="lookup" id="lookup" role="dialog" aria-label="反白的詞句"><div class="lk-done" role="status"><span class="h"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>已收進字卡</span><span class="c" lang="en">Engineers are now working around the clock</span><span class="m">工程師正日以繼夜地趕工<span class="state collected"><i></i>Collected</span></span><span class="n">之後會排進中午的新卡</span></div><div class="lk-act"><span class="had ok"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>已收錄</span><span></span><button class="icon-btn x" type="button" aria-label="關閉查詢"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div></div>
+<div class="lookup is-done" id="lookup" role="dialog" aria-label="反白的詞句"><div class="lk-done" role="status"><span class="h"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>已收進字卡</span><span class="c" lang="en">Engineers are now working around the clock</span><span class="m">工程師正日以繼夜地趕工<span class="state collected"><i></i>Collected</span></span><span class="n">之後會排進中午的新卡</span></div><div class="lk-act"><span class="had ok"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>已收錄</span><span></span><button class="icon-btn x" type="button" aria-label="關閉查詢"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div></div>
 <div class="sheet" id="chunk" role="dialog" aria-modal="true" aria-labelledby="ck-h">
   <a class="scrim" href="#" aria-label="關閉"></a>
   <div class="card">
@@ -122,5 +124,10 @@ function place(){if(!matchMedia('(min-width:900px) and (not (pointer:coarse))').
 var r=s.getClientRects(),a=r[0],b=r[r.length-1],w=document.documentElement.clientWidth;
 l.style.left=Math.max(16,Math.min(a.left+scrollX,w-356))+'px';l.style.top=(b.bottom+scrollY+10)+'px'}
 place();addEventListener('resize',place)})();</script>
+<script>/* 原型：收錄卡出現時，按任何「播放」鈕（跟唸列、rail、sheet 的播放整句）就自動收起收錄卡（不含「手動 +1」） */
+(function(){var l=document.getElementById('lookup');if(!l||!l.classList.contains('is-done'))return;
+function bar(){var b=document.querySelector('.news-bar');if(b&&getComputedStyle(b).display!=='none'&&!matchMedia('(min-width:900px) and (not (pointer:coarse))').matches)l.style.bottom=b.offsetHeight+'px'}
+bar();addEventListener('resize',bar);
+document.addEventListener('click',function(e){var t=e.target.closest('.saybar .btn');if(t&&!t.classList.contains('plus1')){l.hidden=true;document.body.classList.remove('has-lookup')}})})();</script>
 </body>
 </html>
