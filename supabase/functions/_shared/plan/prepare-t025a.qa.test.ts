@@ -15,7 +15,7 @@ import { FEEDS, FIXTURE_NOW, fakeFetch, recordedWeb, type Route } from '../news/
 import { goodRaw } from '../news/test/rewrite-samples.ts';
 import { JUDGE_PROMPT } from '../news/rewrite.ts';
 import type { NewsSource } from '../news/types.ts';
-import { preparePlan, runPrepare } from './prepare.ts';
+import { preparePlan, runPrepare, toPlanLlmFailure } from './prepare.ts';
 import { cardId, date, dbFailed, defaultFallback, dueCard, memStore, newCard, type MemOptions } from './test/mem-store.ts';
 import { makeTestPlanDeps } from './test/plan-deps.ts';
 
@@ -66,7 +66,7 @@ function setup(opts: MemOptions & { readonly web?: Record<string, Route>; readon
     store,
     llm:
       opts.script === 'none'
-        ? err({ kind: 'not_configured', provider: 'gemini', capability: 'llm', message: 'fake' })
+        ? err(toPlanLlmFailure('resolve', { kind: 'not_configured', provider: 'gemini', capability: 'llm', message: 'fake' }))
         : ok({ llm: fakeLlm(opts.script ?? {}), model: MODEL }),
     fetch: fakeFetch(opts.web ?? {}).fetch,
     now: () => FIXTURE_NOW,

@@ -7,6 +7,7 @@ import type { ThemePreference } from '../../ui/theme';
 import { PaidSection } from './PaidSection';
 import { ProviderSection } from './ProviderSection';
 import styles from './SettingsPage.module.css';
+import { ResumeRow } from './ResumeRow';
 import { SrsSection } from './SrsSection';
 import type { SaveSettings } from './shared';
 
@@ -170,9 +171,7 @@ export function SettingsPage() {
             <h2 id="settings-resume-h" className={styles['cardTitle']}>
               履歷
             </h2>
-            <Link to="/resume" className={styles['linkRow']}>
-              履歷與面試題
-            </Link>
+            <ResumeRow />
           </section>
           <AccountSection />
         </div>

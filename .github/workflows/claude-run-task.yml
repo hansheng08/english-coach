@@ -191,9 +191,16 @@ jobs:
           psql --version
           supabase start -x studio,imgproxy,logflare,vector,mailpit,realtime,postgres-meta,supavisor
 
+      # O-043: no background subagents or background tasks. Headless mode
+      # does not wait for them: in T-036 run 47047833244 Claude ended its turn
+      # while a run_in_background Agent was still editing, so nothing was
+      # committed or pushed (branch_missing). Foreground Agent stays allowed.
+      # Both layers are 未驗證 on a real run (docs/tasks/O-043.md).
       - name: Run Claude Code
         id: claude
         uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1 (v1.0.289)
+        env:
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/cursor/plugins.git"
@@ -201,7 +208,7 @@ jobs:
           prompt: |
             /pstack:poteto-mode 執行任務單 docs/tasks/${{ github.event.client_payload.task }}.md（任務編號 ${{ github.event.client_payload.task }}）。你在 GitHub Actions 上無人值守地執行，沒有人能回答問題，不要停下來等回覆。完整遵守 .claude/skills/run-task/SKILL.md 的步驟與限制：依任務單的分支規則工作、驗證方式以任務單為準、結果寫到 docs/reports/<任務編號>.md、commit 並推送分支、不開 PR、不合併、不動 main。
             ${{ steps.merge_main.outputs.claude_hint }}
-          claude_args: '--max-turns 200 --allowedTools "Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --frozen-lockfile*), Bash(pnpm install --no-frozen-lockfile), Bash(pnpm check *), Bash(pnpm check:ac*), Bash(pnpm typecheck *), Bash(pnpm lint *), Bash(pnpm arch *), Bash(pnpm test *), Bash(pnpm e2e *), Bash(pnpm db:test*), Agent, TodoWrite"'
+          claude_args: '--max-turns 200 --allowedTools "Read, Write, Edit, Glob, Grep, Bash(git *), Bash(pnpm install --frozen-lockfile*), Bash(pnpm install --no-frozen-lockfile), Bash(pnpm check *), Bash(pnpm check:ac*), Bash(pnpm typecheck *), Bash(pnpm lint *), Bash(pnpm arch *), Bash(pnpm test *), Bash(pnpm e2e *), Bash(pnpm db:test*), Agent, TodoWrite" --disallowedTools "Agent(run_in_background:true)"'
 
       - name: Summarize permission denials
         if: always()
@@ -277,6 +284,32 @@ jobs:
           TASK: ${{ github.event.client_payload.task }}
           PRE_HEAD: "${{ steps.pre_head.outputs.pre_head }}"
         run: bash "${RUNNER_TEMP}/trusted/.github/scripts/verify-push.sh"
+
+      # O-043: when Claude or Verify already failed, keep what the runner work
+      # tree holds that never reached GitHub (uncommitted changes, untracked
+      # files, local commits) as an artifact; the runner is discarded at job
+      # end. Read-only script from the trusted snapshot: no push, no fetch,
+      # no credentials, nothing under .git/. Skipped on successful runs. It
+      # does not change outcome / verify_reason (Notify still reports the
+      # failure). Restore steps: docs/RUNBOOK.md (O-043).
+      - name: Salvage unpushed work
+        id: salvage
+        if: ${{ always() && (steps.claude.outcome == 'failure' || steps.verify_push.outcome == 'failure') }}
+        env:
+          TASK: ${{ github.event.client_payload.task }}
+          BRANCH: ${{ steps.pre_head.outputs.branch }}
+          PRE_HEAD: ${{ steps.pre_head.outputs.pre_head }}
+          SALVAGE_DIR: ${{ runner.temp }}/salvage
+        run: bash "${RUNNER_TEMP}/trusted/.github/scripts/run-task-salvage.sh"
+
+      - name: Upload salvage artifact
+        if: ${{ always() && steps.salvage.outputs.saved == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-task-salvage-${{ github.event.client_payload.task }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/salvage
+          if-no-files-found: error
+          retention-days: 7
 
       # O-009: workflow-side checks on the tree Claude pushed (Claude cannot
       # skip them): report-lint on docs/reports/$TASK.md and the automatic

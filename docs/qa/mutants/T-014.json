@@ -21,7 +21,7 @@
     },
     {
       "id": "M3",
-      "file": "supabase/functions/_shared/providers/registry.ts",
+      "file": "packages/contracts/src/providers.ts",
       "before": "'gemini-paid': 'paid',",
       "after": "'gemini-paid': 'free',",
       "expectFail": [
@@ -102,9 +102,9 @@
     },
     {
       "id": "M12",
-      "file": "supabase/functions/_shared/providers/registry.ts",
-      "before": "stt: { provider: 'groq', model: 'whisper-large-v3-turbo' },",
-      "after": "stt: { provider: 'groq-paid' as never, model: 'whisper-large-v3-turbo' },",
+      "file": "packages/contracts/src/settings.ts",
+      "before": "provider: SttProviderIdSchema.default('groq'),",
+      "after": "provider: SttProviderIdSchema.default('gemini-paid'),",
       "expectFail": [
         "(TC-7)"
       ]
@@ -112,8 +112,8 @@
     {
       "id": "M13",
       "file": "supabase/functions/_shared/providers/registry.ts",
-      "before": "  paid_consent_at: null,\n  monthly_paid_cap_ntd: null,\n};",
-      "after": "  paid_consent_at: '2026-01-01T00:00:00Z',\n  monthly_paid_cap_ntd: null,\n};",
+      "before": "paid_consent_at: PARSED_DEFAULTS.paid_consent_at,",
+      "after": "paid_consent_at: '2026-01-01T00:00:00Z',",
       "expectFail": [
         "(TC-7)"
       ]
@@ -121,7 +121,7 @@
     {
       "id": "M14",
       "file": "supabase/functions/_shared/config/paid.ts",
-      "before": "value === undefined || value.length === 0",
+      "before": "value === undefined || value.trim().length === 0",
       "after": "value === undefined",
       "expectFail": [
         "(TC-15)"

@@ -13,6 +13,7 @@ import {
   MERGE_SECTION,
   mentionsInLintedSections,
   mergeSection,
+  multiPathScopeItems,
   parseArgs,
   parseTaskFile,
   readText,
@@ -255,6 +256,15 @@ export function lintTask(task, ctx) {
   const merge = mergeSection(lines, inFence);
   if (merge !== null && !merge.valid) {
     add(merge.line, 'TL-MERGE', `「${MERGE_SECTION}」本文必須恰好一行「是」（不要該段就整段刪除）`);
+  }
+
+  // TL-SCOPE-MULTI（O-045）：不論有沒有 ctx 都執行
+  for (const m of multiPathScopeItems(task.text)) {
+    add(
+      m.line,
+      'TL-SCOPE-MULTI',
+      `「${m.section}」第 ${String(m.line)} 行一項寫了多個路徑：${m.paths.join('、')}；一項只寫一個路徑，其餘拆成各自一項；若不是路徑，在其後加 <!-- tl-not-path -->`,
+    );
   }
 
   if (ctx !== undefined) lintScopeConsistency(task, parsed, ctx.siblings, add);
