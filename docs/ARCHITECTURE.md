@@ -1,5 +1,5 @@
 # ARCHITECTURE：english-coach（英文學習 PWA）
-- 版本：**v1.29**（v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
+- 版本：**v1.30**（v1.30 為 PRD v1.7（PR #273，AC-15 釐清哪些語助詞算贅詞，Q-45）要 Architect 回答的三題：新增 §4.23 與 ADR-023——①看上下文的 11 個字用 `domain` 純函式規則判斷、不用 LLM（`filler-rules-v1`，規則表與向量寫死，`computeSpeechMetrics` 新增一個多載）；②STT 能否保留 um／uh、逗號與 0.5 秒停頓是「未驗證」，定出 A-002 的可量測門檻與失敗分支（`docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）；③候選存進既有 `diagnosis jsonb` 的 `stats.filler_candidates`，API 回應不帶，不新增欄位或約束，不走 G2。（同版修訂：TechLead 交叉檢查後補 `/diagnose` 重送與狀態處理、`durationMs` 來源、標點對不上的退路、標記數量規則，A-002 已同意；詳見 Changelog v1.30，仍不走 G2。）v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
 - 輸入：`docs/PRD.md` v1.0、`docs/OPEN_QUESTIONS.md` v1.0（commit `0276440`）
 - 技術棧與供應商已在 G2 依建議核准（ADR-001～008 皆「已接受」；ADR-009 於 v1.2 由 Architect 新增並接受；ADR-010 於 v1.3 隨 G2 PR 送審）；Q-14～Q-20 已決定（見 `docs/OPEN_QUESTIONS.md`）。本文件自 v1.0 起凍結，之後的修改依憲章 §0、§10。
 - 標記規則：「未驗證」＝有公開資料但沒有在本專案實測；「不確定」＝沒有可靠資料，不猜。
@@ -53,7 +53,7 @@
 | 模組（路徑） | 職責 | 可以依賴 | 禁止 |
 |---|---|---|---|
 | `packages/contracts` | API 請求/回應的 zod schema、供應商介面型別、錯誤型別 `AppError` | `zod` | 任何 I/O、任何其他模組 |
-| `packages/domain` | 純邏輯：字卡狀態機（AC-19）、SRS 間隔（AC-09）、每日 25 張選卡（AC-07）、跟讀比對與語速（AC-06）、停頓/贅詞/字數統計（AC-15）、chunk 命中判斷（AC-18、AC-20）、新聞類別輪替與跳類別（AC-01、§11.2）、台北日期計算、`chunk_key` 的 TS 對照實作（v1.27，只給測試與 mock，§4.22.4） | `contracts` | `fetch`、`Date.now()` 直接呼叫（時間由參數傳入）、資料庫、任何供應商 |
+| `packages/domain` | 純邏輯：字卡狀態機（AC-19）、SRS 間隔（AC-09）、每日 25 張選卡（AC-07）、跟讀比對與語速（AC-06）、停頓/贅詞/字數統計（AC-15；贅詞與候選規則見 §4.23）、chunk 命中判斷（AC-18、AC-20）、新聞類別輪替與跳類別（AC-01、§11.2）、台北日期計算、`chunk_key` 的 TS 對照實作（v1.27，只給測試與 mock，§4.22.4） | `contracts` | `fetch`、`Date.now()` 直接呼叫（時間由參數傳入）、資料庫、任何供應商 |
 | `packages/seed-data`（v1.12） | 種子庫、面試題庫的檢查器、migration 與抽查樣本產生器（純函式，§4.10.1、§4.20）；只在 `pnpm test` 裡跑 | `contracts`、`domain`（測試另可用 `vitest`、`node:fs`、`node:path`） | 讀檔（正式程式）、任何 I/O；被 `apps/web`、`supabase/functions` import |
 | `supabase/functions/_shared/providers/<adapter>/` | 每個外部供應商一個 adapter（gemini、groq、azure-speech、webspeech 描述檔）；金鑰由工廠參數傳入（§5.4） | `contracts`、`zod` | `config`（v1.7 起，ADR-008 修訂 5 第 18 條）、`domain`、資料庫、`news`、registry、其他 adapter |
 | `supabase/functions/_shared/providers/wiring.ts` | 讀免費供應商金鑰（`config/provider-keys.ts`）、建立 adapter 清單交給 registry（§5.4.1） | `contracts`、`config/env.ts`、`config/provider-keys.ts`、各 adapter | `config/paid.ts`；任何備援或自動改選 |
@@ -300,6 +300,7 @@ T-006 建立 `evening_answer` 時一起加入下面的欄位與限制：
 create index evening_answer_user_id_kind_created_at_idx on public.evening_answer (user_id, kind, created_at);
 ```
 - **`speech_duration_ms` 的定義**：第一個字的 `startMs` 到最後一個字的 `endMs`，和 §4.6 語速比的分母相同；沒有字時是 0。由寫逐字稿的那一步（`POST /evening/answers`，AC-14）用 domain 函式算出並寫入。T-012 的 `speech-metrics` 已有同一個定義的話直接用，沒有就由該單補上。
+- **`filler_count` 的定義（v1.30）**：只算 PRD AC-15 (a)「一定算」那組（um、uh、er、erm、ah、hmm 與拼法變體；規則 F-1，§4.23.4）；AC-15 (b) 的「候選」**不計入**，只記在 `diagnosis jsonb` 的 `stats.filler_candidates`（§4.23.5），`weekly_metric` 與 M3 不讀它。
 - **`chunk_target_count`／`chunk_full_hit_count`**：由 `POST /evening/answers/:id/chunks`（AC-18）寫入，值是目標數與完整命中數（§4.7：只有完整命中算講出）。`chunk_hits jsonb` 照樣保留給畫面用；`weekly_metric` 只讀這兩個整數欄位。
 - **RLS**：owner-only（select、insert、update 都要 `user_id = (select auth.uid())`），沒有 delete（錄音由 `purge-audio` 用 secret 金鑰清，Q-06）。
 - **contracts**（新增 `src/metrics.ts`）：`EveningSpeechStatsSchema = z.object({ pauseCount: z.number().int().min(0), fillerCount: z.number().int().min(0), wpm: z.number().min(0), speechDurationMs: z.number().int().min(0) })`。逐字稿與診斷的回應 schema 之後引用它。
@@ -1535,16 +1536,40 @@ export const DiagnosisSchema = z.object({
 });
 ```
 - **API 回應**：`POST /evening/answers/:id/diagnose` 回 `{ answerId, transcript: string, words: string[], diagnosis: Diagnosis, meta: { llmModel } }`。`words` 是畫標記用的字陣列（＝`word_timings` 的 `word`），`marks[].span` 的序號就是它的索引。
+- **完整回應的 contracts schema**（v1.30 補寫；形狀與上一條「API 回應」逐欄相同，沒有新增或刪除欄位）：
+  ```ts
+  // packages/contracts/src/evening.ts（T-038；`/retry` 的 { step: 'diagnose', result } 也是這個形狀，§4.16.3）
+  export const DiagnoseResponseSchema = z.object({
+    answerId: AnswerIdSchema,
+    transcript: z.string(),
+    words: z.array(z.string()),                       // ＝ word_timings 的 word，marks[].span 的索引
+    diagnosis: DiagnosisSchema,                       // 不含 filler_candidates（§4.23.5）
+    meta: z.object({ llmModel: LlmModelIdSchema }),
+  });
+  ```
+  回應只由一個組裝函式 `toDiagnoseResponse(row)` 產生：`words` 取 `word_timings` 的 `word`；`diagnosis` 取 `DiagnosisSchema.parse({ marks, senior, upgrade_chunks: row.upgrade_chunks, stats: { pause_count, filler_count, wpm 三個數字 } })`（**逐欄挑，不展開存庫的 `stats`**）；`meta.llmModel` 取 `row.llm_model`。第一次診斷成功與下面的「重讀」都用它，兩次回應才會逐欄相同。存庫的值解析失敗（含 `llm_model` 已不在 `LLM_MODEL_IDS`）→ 500 `db_failed`。
+- **`POST /evening/answers/:id/diagnose` 的處理順序**（v1.30 補寫：v1.29 以前只寫了成功與失敗的寫入，沒有寫列的狀態不是 `transcribed` 的情況，也沒有寫兩個請求同時進來；沒有 `GET` 可以取回診斷，所以重複呼叫不能用 409 擋掉）。`requireUser` 與 §5.1.1 路徑參數之後：
+  0. 讀列（RLS）。形狀對但不存在或不是本人的 → 404 `not_found`（`entity: 'answer'`，兩者回應相同），同 §4.16.3 第 0 點。
+  1. `kind = 'no_script'` → 409 `conflict`（`entity: 'answer'`，帶該列的 `answerId`，比照 §4.16.0 第 1 點）。無稿重答沒有診斷（AC-17、AC-18：只分析 chunk 命中；§4.16.3 的 `chunks` 一列），即使它的 `status` 是 `diagnosed` 也一樣。先看 `kind`，再看 `status`。
+  2. `kind = 'first'` 且 `status = 'diagnosed'` → **200，不呼叫 LLM、不寫入、不寫 `provider_call`**，回 `toDiagnoseResponse(row)`（已存的 `diagnosis`、`upgrade_chunks`）。與 §4.16.0 第 1 點「已 `diagnosed` → 200 回已存結果」同一類。已存的 `diagnosis` 或 `upgrade_chunks` 是 null → 500 `db_failed`。
+  3. `status = 'failed'` 或 `'uploaded'` → 409 `conflict`（`entity: 'answer'`，帶 `answerId`）。`failed` 一律改走 `POST /retry/:answerId`（§4.16.3；`failure.step = 'diagnose'` 時 `/retry` 重做診斷，其他步驟先重做前面的步驟）。`uploaded` 沒有程式會寫（§4.16.0「何時寫列」），只是補齊狀態表。
+  4. `status = 'transcribed'`：重建 `Transcript`（下一條）；`speech_duration_ms = 0` 或 `words` 為空 → 400 `validation`（path `transcript`），**不呼叫 LLM、不寫列、不寫 `failed`**（沒有講話是永久錯誤，同 §4.16.0 第 4 點；列留在 `transcribed`，使用者重錄、用新的 `uploadId`）。
+  5. 用 domain 算 `computeSpeechMetrics`（§4.23）與 `filler` 標記，**再**呼叫 LLM（`maxMarks` 要先知道，見「標記數量」）。LLM 失敗 → 寫 `failed` 列：`failure.step = 'diagnose'`，回該錯誤；**這個寫入的條件也是 `status = 'transcribed'`**，0 列時照下一點處理。
+  6. 成功 → 一次寫入 `status = 'diagnosed'`、`diagnosis`、`upgrade_chunks`、`rewrite_text`、`pause_count`、`filler_count`、`wpm`、`llm_model`（§4.16.1「存法」），**寫入條件 `where id = :id and status = 'transcribed'`**（條件式更新，RLS 的 owner-only 不變）。回傳 1 列 → 回 `toDiagnoseResponse(row)`。
+  7. **兩個請求同時進來**（第二個也通過了第 4 步）：兩邊都會呼叫 LLM（接受，單人使用，只是多用一次額度），先寫入的成功；後寫入的 `update` 回 **0 列** → **重讀該列**：`status = 'diagnosed'` → 200 回已存結果（丟掉自己的 LLM 結果）；`failed`（另一個請求失敗了）或其他狀態 → 409 `conflict`；列不見了 → 404。**`/retry` 的 `diagnose` 步驟寫入條件改為 `status = 'failed'`**，0 列時同樣重讀。
+  - 這些都在**補既有契約沒寫的情況**：§4.16.1 的回應形狀、§4.16.3 的 `/retry` 與 `failure` 形狀、錯誤 kind 都沒改；`conflict`、`not_found`、`validation` 都是既有 kind（§5.0.4）。
+- **重建 `Transcript` 與 `durationMs` 的來源**（v1.30；第 4 步）：`text = row.transcript`、`language = 'en'`、`timing = 'words'`、`words = z.array(WordTimingSchema).parse(row.word_timings)`（`word_timings` 就是 §5.7.3 的 `Transcript.words` 原樣存入，失敗 → 500 `db_failed`）、`provider = row.stt_provider`、`model` 依 provider 取該家固定的那個（§5.7.1：`groq` → `whisper-large-v3-turbo`；`gemini`／`gemini-paid` → `gemini-3.5-transcribe`；`azure-speech`／`azure-speech-paid` → `azure-stt-short`；對不上 → 500 `db_failed`）。**`durationMs = row.speech_duration_ms`**（§4.8.2：第一個字 `startMs` 到最後一個字 `endMs`，**不是**錄音總長；Groq 回的 `duration` 不存也不用）。理由：`wpm` 的分母要和 `weekly_metric` 加權 `wpm` 用的 `speech_duration_ms`（§4.8.4）是同一個數，才一致；`pauseCount` 與贅詞不用 `durationMs`，不受影響。`durationMs = 0` 在第 4 步已擋掉，所以不會走到 `computeSpeechMetrics` 對 `durationMs ≤ 0` 回 `validation` 的既有行為；**不採用「`wpm` 記為 null」**，因為 `stats.wpm`、`DiagnoseResponseSchema` 與 view 的篩選條件（`wpm` 不是 null，§4.8.4）都要求有值，沒有講話本來就不該有診斷。
+- **標記數量（上限 60；v1.30）**：`DiagnosisSchema.marks` 的 `max(60)` 不變。domain 的 `filler` 標記最多 **30** 個（超過時只標前 30 個，依 `span.start`；`stats.filler_count` 與 `filler_count` 欄仍是完整次數）；LLM 的 `grammar`／`plain` 標記上限 ＝ `60 − 實際的 filler 標記數`（至少 30），由 `diagnosisResponseSchema(wordCount, maxMarks)` 的 `marks.max(maxMarks)` 擋，prompt 也寫「最多 maxMarks 個、挑最重要的」。LLM 超過上限就是 schema 不合格，adapter 重試 1 次（§6 第 7 點）；程式**不默默截斷** LLM 的標記。合併後長度恆 ≤ 60。
 - **欄位分工**（AC-15）：
-  - `filler` 標記和 `stats` 由 **domain 算**（T-012 的停頓、贅詞、WPM），不問 LLM；LLM 只回 `grammar`、`plain` 標記。合併後照 `span.start` 排序。
+  - `filler` 標記和 `stats` 由 **domain 算**（T-012 的停頓、贅詞、WPM；v1.30 起贅詞走 §4.23 的規則，`computeSpeechMetrics(transcript, FILLER_RULES_CONFIG)`），不問 LLM；LLM 只回 `grammar`、`plain` 標記。`filler` 標記只標「一定算」那組，**候選不標**（PRD AC-15 (c)）。合併後照 `span.start` 排序。
   - `senior`、`upgrade_chunks` 由 LLM 回（§5.8.5）。
 - **路徑參數**：`:id` 是 `evening_answer.id`；形狀不對與「列不存在或不是本人的 → 404 `not_found`（`entity: 'answer'`）」都照 §5.1.1 路徑參數規則。
 - **存法**：
-  - `diagnosis jsonb`＝`{ marks, senior, stats }`；`upgrade_chunks jsonb`＝`upgrade_chunks` 陣列；`rewrite_text`＝`senior[].text` 用一個空白接起來（AC-17 的 TTS 和 §4.6 隔天跟讀用；§4.6 的「改寫句」＝`senior[].text`，一句一個）。
-  - `pause_count`、`filler_count`、`wpm` 欄也照 `stats` 寫（§4.8.4 的 view 讀欄位，不讀 jsonb）。
+  - `diagnosis jsonb`＝`{ marks, senior, stats }`（v1.30：寫入時 `stats` 多一個 `filler_candidates`，形狀見 §4.23.5 的 `StoredDiagnosisSchema`；**API 回應的 `diagnosis` 不帶它**，上面的 `Diagnosis` 形狀不變）；`upgrade_chunks jsonb`＝`upgrade_chunks` 陣列；`rewrite_text`＝`senior[].text` 用一個空白接起來（AC-17 的 TTS 和 §4.6 隔天跟讀用；§4.6 的「改寫句」＝`senior[].text`，一句一個）。
+  - `pause_count`、`filler_count`、`wpm` 欄也照 `stats` 寫（§4.8.4 的 view 讀欄位，不讀 jsonb）；`filler_count` 不含候選（§4.23）。
 - **逐句對照**（AC-15 的版面）：前端照 `senior[]` 的順序一列一句；`source` 有值的列，左欄顯示原逐字稿 `words[start..end)`；`source` 是 null 的列左欄留空。原逐字稿中沒有被任何 `source` 蓋到的字，插在前後兩列之間單獨成一列（不會漏字）。手機版的「原文／Senior 版」切換照 Designer 的畫面，資料相同。
 - **形狀與內容分開放**：contracts 的 `DiagnosisSchema` 只檢查形狀（前端讀資料時用）；下面的內容檢查放在 `_shared/ai/diagnose.ts` 傳給 `generate` 的 schema（`superRefine`，用 domain 的 `detectChunkHits` 和 `text-rules.ts`），所以 adapter 會重試 1 次（§6 第 7 點）。
-- **內容檢查**：每個 `span.end ≤ words.length`；`senior[].source` 彼此不重疊、照順序遞增；每個 `upgrade_chunks[i]` 在 `senior[senior_index].text` 裡是 `full` 命中，`example_en` 也是；`upgrade_chunks` 正規化後不重複。`words.length` 由呼叫端用 `superRefine` 的閉包帶進去（schema 用工廠函式 `diagnosisResponseSchema(wordCount)` 產生）。
+- **內容檢查**：每個 `span.end ≤ words.length`；`senior[].source` 彼此不重疊、照順序遞增；每個 `upgrade_chunks[i]` 在 `senior[senior_index].text` 裡是 `full` 命中，`example_en` 也是；`upgrade_chunks` 正規化後不重複。`words.length` 由呼叫端用 `superRefine` 的閉包帶進去（schema 用工廠函式 `diagnosisResponseSchema(wordCount, maxMarks)` 產生）。
 
 #### 4.16.2 chunk 命中（T-041；修正 §1；回覆 PR #51 QA 留言）
 - **路徑參數**：`:id` 的形狀與「列不存在或不是本人的 → 404 `not_found`（`entity: 'answer'`）」都照 §5.1.1 路徑參數規則。
@@ -2016,6 +2041,216 @@ PM 決定：同一使用者收藏同一語塊不建第二張卡，畫面顯示�
   4. **「最近新增」在重複時的顯示（已定案）**：PM 已接受「重複時**不**在『最近新增』加列，只顯示『已收藏』提示」。理由：①清單的語意是「剛新增的 Collected」，既有卡可能已是 Learning／Reviewing／Mastered，放進去會讓「都是 Collected」不成立；②該卡若已在清單內，再加一列會出現同一語塊兩列；③不需要為此多一個資料來源。提示句的要求：要讓人知道**沒有新增第二張卡，也沒有失敗**。**文字與樣式交給 Designer**（`docs/design/screens/noon.md` 目前只定義了新建橫幅；我不改設計檔）。**Designer 待辦**：補重複收藏的提示句與樣式，T-034 實作前應對齊。
 - **T-031**（跟讀闖關頁；目前 TASKS.md 只有一行、尚無任務檔，以下是依該列「一鍵存 chunk 產生字卡」推論，**不確定**）：它存 chunk 時也會呼叫 `createCard`（`sourceType = 'shadowing'`），要處理 `alreadyCollected`：重複時顯示「已收藏」、不呼叫 enrich、不算失敗；`sourceSentence` 有練習中的那句可以帶，但選填。它依賴 T-027，實作上等於依賴 T-027a 的 `createCard` 與 `CreateCardResponse`。
 - **§4.7／§4.4／§4.13**：本節新增的是 `chunk_key` 規則，不改命中判斷。
+
+### 4.23 贅詞與「候選」：判斷方式、計算規則、儲存與 STT 前提（v1.30；PRD v1.7 AC-15 (a)～(d)、Q-45；T-038；ADR-023）
+- **前置**：PRD v1.7（PR #273）合併後本節才生效；內容以該 PR 的 AC-15 釐清 (a)～(d) 為準。PRD 留給 Architect 的三題（判斷用規則或模型、0.5 秒短停頓能否由逐字時間戳記取得、STT 是否保留 um／uh 與逗號）在這裡回答。
+- **前提**：本節採 PM 建議答案（Q-45）：看上下文那組**只記錄、不計入** `filler_count`、不畫標記、不進 AC-22 曲線與 M3。Hansheng 若決定要計入，是 G1（改 PRD），本節與 ADR-023 要重寫，不在本版範圍。
+- **名詞**：**一定算**＝AC-15 (a) 那組（um、uh、er、erm、ah、hmm 與拼法變體）；**候選**＝AC-15 (b) 那 11 個字、且符合其中一條條件的**那一次**出現；**token**＝逐字稿裡一個有英文字母的字（§4.23.3）。
+
+#### 4.23.1 三個決定（理由與選項比較在 ADR-023）
+1. **用 `domain` 純函式規則判斷，不用 LLM**（ADR-023 決定 1）。理由：ADR-004 規定停頓、贅詞、字數不交給 LLM；PRD AC-15 (d) 要求同一份逐字稿重算結果相同，LLM 做不到保證；候選本來就不計分、不顯示，用模型換來的準確度在 MVP 沒有人用到。規則會有誤判（例：`I know, like, the answer` 的 `know` 不是候選字，但 `like` 被逗號夾住會記成候選），接受，因為候選不影響任何數字。
+2. **候選存進既有的 `diagnosis jsonb` 的 `stats.filler_candidates`；不新增欄位、約束或 migration；API 回應的 `diagnosis` 不帶這個欄位**（ADR-023 決定 2；§4.23.5）。`filler_count` 欄與 `stats.filler_count` 只含一定算那組。**不走 G2**，理由與「會變成 G2 的情況」見 §4.23.5。
+3. **STT 能否保留贅詞、逗號與 0.5 秒停頓是「未驗證」，用 A-002 量（§4.23.6）；T-038 不等 A-002**。規則用一個常數 `gapMode` 切換「有時間戳」與「沒有時間戳」兩種退路，A-002 的結論只改那個常數（或換 STT 供應商），不改規則表。
+
+#### 4.23.2 型別與簽名
+```ts
+// contracts：packages/contracts/src/evening.ts（T-038 新增；值只在這裡定義一次，domain 用 z.infer 推型別，不手寫第二份）
+export const FILLER_CANDIDATE_PHRASES = ['like', 'so', 'you know', 'i mean', 'well', 'actually', 'basically', 'kind of', 'sort of', 'right', 'okay'] as const;
+export const FILLER_BASES = ['punctuation_and_gaps', 'punctuation_only', 'gaps_only', 'none'] as const;
+export type FillerCandidatePhrase = (typeof FILLER_CANDIDATE_PHRASES)[number];
+export type FillerBasis = (typeof FILLER_BASES)[number];
+
+// domain：packages/domain/src/filler-rules.ts（新檔，T-038 建；純函式、不丟例外、不讀時間、不用亂數）
+export const SHORT_PAUSE_THRESHOLD_MS = 500;          // PRD (b) 3：「≥ 0.5 秒」，等於也算（和既有 PAUSE_THRESHOLD_MS ＝ 2000 的「> 2 秒」不同，不要共用）
+export const FILLER_RULES_VERSION = 'filler-rules-v1';
+export type FillerGapMode = 'timestamps' | 'punctuation-only';      // 有時間戳／沒有時間戳（§4.23.4 C-3）
+export type FillerAnalysis = {
+  readonly fillerSpans: readonly WordSpan[];            // 一定算；每個 token 一個 span（[i, i+1)），i 是 transcript.words 的索引；照 start 遞增
+  readonly candidates: readonly { readonly phrase: FillerCandidatePhrase; readonly span: WordSpan }[];   // 照 span.start 遞增，彼此不重疊
+  readonly basis: FillerBasis;
+};
+export function analyzeFillers(transcript: Transcript, gapMode: FillerGapMode): FillerAnalysis;
+
+// domain：packages/domain/src/speech-metrics.ts（擴充；既有簽名與行為一字不改）
+export type FillerRulesConfig = { readonly rules: typeof FILLER_RULES_VERSION; readonly gapMode: FillerGapMode };
+export type EveningSpeechMetrics = SpeechMetrics & {
+  readonly fillerSpans: FillerAnalysis['fillerSpans'];
+  readonly fillerCandidates: FillerAnalysis['candidates'];
+  readonly fillerBasis: FillerBasis;
+};
+export function computeSpeechMetrics(transcript: Transcript, fillerPhrases: readonly string[]): Result<SpeechMetrics, ValidationError>;       // 既有（T-012）：逐字比對呼叫端清單，只留給舊測試，T-038 不呼叫
+export function computeSpeechMetrics(transcript: Transcript, config: FillerRulesConfig): Result<EveningSpeechMetrics, ValidationError>;       // 新：fillerCount ＝ fillerSpans.length
+```
+- 兩個多載用第二個參數是陣列或物件區分，**不能混用**（沒有「清單加規則」的簽名，免得兩份清單打架）。新簽名的 `pauseCount`、`wordCount`、`wpm`、驗證錯誤（`timing: 'none'`、`durationMs ≤ 0`、`words` 未排序都回 `validation`）與既有完全相同，共用同一段程式。
+- **輸入**：`transcript.words`（每個字的 `word`、`startMs`、`endMs`）和 `transcript.text`（含標點的逐字稿）。逗號與句號從這兩處取，取法見 §4.23.3。**`FillerRulesConfig` 由 `supabase/functions/api/evening/filler-config.ts` 的常數 `FILLER_RULES_CONFIG` 提供**（T-038 建；預設 `{ rules: 'filler-rules-v1', gapMode: 'timestamps' }`），不放進 `settings`、不從請求讀。A-002 的結論若要改成 `'punctuation-only'`，只改這個常數（§4.23.6）。
+- 供應商沒有逐字時間戳記（`timing: 'none'`）時，`computeSpeechMetrics` 回 `validation` 錯誤（既有行為不變，沒有時間戳記就算不出停頓），晚上流程要求時間戳記時，STT adapter 沒給就已經回 `invalid_response`（§5.7.3），端點照 §4.16.0 第 5 點寫 `failed` 列（`failure.step = 'stt'`）；本函式收到 `timing: 'none'` 是不該發生的輸入。`gapMode: 'punctuation-only'` 是另一回事：時間戳記都在，但**不信任**它來判斷 0.5 秒短停頓。
+- **一定算的 token 同時是 `filler` 標記的來源**：`diagnose` 端點用 `fillerSpans` 產生 `type: 'filler'`、`suggestion: null` 的標記；候選**不產生標記**（AC-15 (c)）。
+
+#### 4.23.3 逐字稿整理（寫死）
+1. **token**：對 `words[i].word` 做既有的 `normalize`（轉小寫，去掉頭尾不是 `a-z` 或 `'` 的字元）得到 `norm`。`norm` 是空字串的字（例如單獨的 `—`、`...`）不是 token：不是贅詞、不是候選、**不打斷相鄰**，它的字元接在前一個 token 的 `trail` 後面（沒有前一個就丟掉）。以下的「相鄰」「前一個」「後一個」都指 token 之間。`span` 的索引一律是 `transcript.words` 的原索引（候選的 span 取該詞組第一個與最後一個 token 的原索引，`end` ＝ 最後一個 token 的索引 ＋ 1）。
+2. **`trail`**：原字串中最後一個 `A-Za-z'` 字元**之後**的所有字元（頭部標點不看）。`,` 在 `trail` 裡就是「這個字後面有逗號」。
+3. **標點來源（兩段式，第一段成立就不看第二段）**：
+   - ① `words` 自帶標點：只要有任何一個 token 的 `trail` 含 `,`、`.`、`?`、`!` 其中之一，就用 `words` 自己的 `trail`。
+   - ② 否則把 `transcript.text` 用空白切開、丟掉空字串，每一段做同樣的 `normalize`；`norm` 為空的段落把字元接到前一段的 `trail`。若這串 `norm`（逐項、完全相等、長度相同）與 token 的 `norm` 串一致，**對齊成功**，token 的 `trail` 改用 `text` 那段的 `trail`；不一致（長度或任何一項不同）就是**對齊失敗**，所有 `trail` 視為空字串。
+   - **對不上的退路（寫死，v1.30）**：常見原因是數字或拆法不同——`text` 寫 `5`、`words` 寫 `five`（或反過來；`5` 的 `norm` 是空字串，在 `text` 這一側被丟掉，所以 `five` 對不上），或 `e-mail`／`email`、`3-minute`／`3 minute`。只要有**一處**對不上，**整份逐字稿**就當標點不可用：不做局部對齊、不猜，`basis` 變成 `gaps_only` 或 `none`（第 6 點），候選次數只剩 C-1、C-2 與（`timestamps` 時）間隔可用。選整份而不是「該句」，是因為局部對齊要再定一套重新同步的規則，而候選只記錄、不影響任何數字；一定算與 `filler_count` 完全不受影響。兩邊寫法一致時不會斷（V52：兩邊都寫 `5`，兩側都被丟掉，對齊成功）。A-002 的 T7(a) 會量這種對不上的比例。
+   - 沒有任何 token（`words` 為空或全是無字母的字）時，標點視為取不到。
+   - **為什麼要有第二段**：Whisper 的逐字陣列（§5.7.3）是否帶標點**不確定**，官方文件沒寫；A-002 要看。兩種都處理，才不用等結果。
+4. **句末**：`trail` 去掉尾端的 `"`、`”`、`’`、`)`、`]` 之後，最後一個字元是 `.`、`?`、`!` 就是句末（PRD「前一個字以 . ? ! 結尾」）。`'`（ASCII 單引號）在 `normalize` 裡算字母，所以 `done.'` 的句號不會被看到；`Dr.` 這類縮寫會被當成句末。兩者都**接受**（只影響候選）。`...` 的最後一個字元是 `.`，算句末。
+5. **標點是否可用**（決定 `basis`）：標點來源 ① 成立，或 ② 對齊成功 → 「可用」；否則「不可用」。**可用但沒有任何逗號**（例如整段沒有逗號）仍算可用。
+6. **`basis`**：可用且 `gapMode = 'timestamps'` → `'punctuation_and_gaps'`；可用且 `'punctuation-only'` → `'punctuation_only'`；不可用且 `'timestamps'` → `'gaps_only'`；不可用且 `'punctuation-only'` → `'none'`；沒有 token → `'none'`（優先於前四種）。`basis` 只描述「這次規則能用哪些資訊」，不表示有沒有找到候選。
+7. **間隔**：token `k` 與 `k+1` 的間隔 ＝ `words[k+1].startMs − words[k].endMs`（用 token 的時間戳記；兩個 token 中間若夾著無字母的字，間隔照算，不另外處理）。小於 0 當 0。最後一個 token 沒有「後面的間隔」，第一個沒有「前面的間隔」，這兩個不算滿足「短停頓」。
+
+#### 4.23.4 規則表（寫死；新增、刪除或改條件＝改 PRD AC-15（G1）＋改本節＋遞增 `FILLER_RULES_VERSION`）
+**F-1 一定算**：token 的 `norm` 完整符合下列任一個正規式（整個字，不是包含）。每個符合的 token 算 1 次，不看位置與上下文。
+| 家族 | 正規式（對 `norm`） | 算的例子 | 不算的例子 |
+|---|---|---|---|
+| um／uh／uhm | `^u(m+\|h+m*)$` | um、umm、ummm、uh、uhh、uhm | umbrella、hum、uhs |
+| er／erm | `^er+m*$` | er、err、errr、erm、ermm | her、error、perm |
+| ah | `^ah+$` | ah、ahh | ahead、aha |
+| hmm | `^hm+$` | hm、hmm、hmmm | hum、huh、mm、mhm |
+- `uh-huh`（`norm` 是 `uh-huh`，連字號在字中間）、`ugh`、`mm` 不在 PRD 清單，**不算**。`err`、`ah` 在一般句子裡也是正常的字，PRD (a) 規定「不看上下文」，照算。
+
+**K-1 候選字的出現**：從左到右掃 token，每個位置先試兩字詞組、再試單字：
+- 兩字詞組（`norm` 以一個空白接起來）：`you know`、`i mean`、`kind of`、`sort of`；**第一個 token 不是句末**才成立（`trail` 的逗號不擋）。成立就是一次出現，接著從第三個 token 繼續。
+- 單字：`like`、`so`、`well`、`actually`、`basically`、`right`、`okay`。`ok`、`k` 不在清單，不算。
+- 一次出現的範圍記為 `[a, b)`（token 索引）。
+
+**候選判定**：一次出現符合 C-1、C-2、C-3 **任一條**就記為候選一筆（同一次出現最多一筆）；都不符合就不是候選（X-1）。
+
+| 規則 | 條件（對應 PRD (b)） | 備註 |
+|---|---|---|
+| **C-1 緊鄰一定算的贅詞**（①） | 前一個 token（`a−1`）或後一個 token（`b`）是 F-1 的贅詞，**且兩者之間沒有句末**：看前面時 `a−1` 不是句末，看後面時 `b−1` 不是句末 | `so, um`、`you know, uh`、`kind of, uh, slow` 都成立 |
+| **C-2 連續重複**（②） | 前一次出現（`b'=a`）或後一次出現（`a'=b`）是**同一個詞組**，且兩者之間沒有句末（同 C-1 的判斷） | `so so`、`like, like` 兩次都記；`like, like, like` 記 3 次；`you know you know` 記 2 次；不同詞組相鄰（`so like`）不算 |
+| **C-3 被逗號或短停頓隔開**（③） | **右側隔開**且（**左側是句首**或**左側隔開**），其中：<br>• 右側隔開 ＝ 最後一個 token（`b−1`）的 `trail` 含 `,`，**或**（`gapMode = 'timestamps'` 且它與下一個 token 的間隔 ≥ `SHORT_PAUSE_THRESHOLD_MS`）<br>• 句首 ＝ `a = 0`，或 `a−1` 是句末<br>• 左側隔開 ＝ `a−1` 的 `trail` 含 `,`，**或**（`gapMode = 'timestamps'` 且 `a−1` 與 `a` 的間隔 ≥ `SHORT_PAUSE_THRESHOLD_MS`） | `So, we…`（句首＋右逗號）、`It's, like, really…`（左右逗號）成立。**句尾那一次不算**：`It is slow, you know.` 的 `you know` 右側是句號不是逗號，不是候選（PRD (b) 寫的是「其後有逗號或短停頓」「前後被逗號或短停頓隔開」，沒有包含句尾；要加進去是 G1） |
+| **X-1 其餘一律不是候選** | 不符合 C-1～C-3 的出現，包括當動詞、介系詞、連接詞、一般副詞、形容詞用的（`I like the design`、`looks like a bug`、`so that we can ship`、`that's right`、`a kind of protocol`、`Do you know the answer`） | 規則**不判斷詞性**：只看位置與標點，所以「碰巧被逗號夾住的動詞」會被記成候選（接受，決定 1） |
+
+- **「有時間戳」與「沒有時間戳」兩種退路（PRD (b) 第 3 條）**：
+  - **有時間戳**（`gapMode = 'timestamps'`）：C-3 的「逗號」與「短停頓 ≥ 500 ms」**任一**成立就算隔開。
+  - **沒有時間戳**（`gapMode = 'punctuation-only'`；A-002 判定時間戳記不可靠、或日後換了沒有可靠逐字時間戳記的供應商時使用）：C-3 **只看逗號與句首**，不看任何間隔；C-1、C-2 本來就不用時間戳記，照常。
+  - 再退一層：標點也取不到（§4.23.3 第 5 點「不可用」），C-3 只剩 `a = 0` 的句首與間隔（`timestamps` 時）；`gapMode = 'punctuation-only'` 又標點不可用時，只剩 C-1、C-2。`basis` 會記下是哪一種（§4.23.3 第 6 點），事後才看得出這次的候選次數有多可信。
+- 掃描順序與重疊：候選字之間不會重疊（詞組先於單字，兩字詞組的兩個字都不是單字候選字）；結果依 `span.start` 遞增。一定算與候選不會是同一個 token（兩組字不相交）。
+
+#### 4.23.5 儲存、zod 形狀與是否走 G2
+```ts
+// contracts：packages/contracts/src/evening.ts（T-038 修改）
+export const FillerCandidatesSchema = z.object({
+  rules: z.literal('filler-rules-v1'),             // 規則版本；日後改規則要升版，舊列不回溯（PRD (d)）
+  basis: z.enum(FILLER_BASES),                     // §4.23.3 第 6 點
+  count: z.number().int().min(0),
+  items: z.array(z.object({ phrase: z.enum(FILLER_CANDIDATE_PHRASES), span: WordSpanSchema })).max(1000),
+}).refine((v) => v.count === v.items.length, { path: ['count'], message: 'count must equal items.length' });
+
+export const DiagnosisStatsSchema = z.object({     // 現有的 stats 抽成常數；形狀不變，仍是 API 回應用的那一份
+  pause_count: z.number().int().min(0), filler_count: z.number().int().min(0), wpm: z.number().min(0),
+});
+// DiagnosisSchema 的 stats 欄位改用 DiagnosisStatsSchema（形狀與 v1.29 完全相同）
+export const StoredDiagnosisSchema = DiagnosisSchema
+  .omit({ upgrade_chunks: true, stats: true })
+  .extend({ stats: DiagnosisStatsSchema.extend({ filler_candidates: FillerCandidatesSchema }) });   // 寫進 evening_answer.diagnosis jsonb 的形狀
+```
+- **寫入**：`diagnosis jsonb` ＝ `StoredDiagnosisSchema` 的值（`{ marks, senior, stats }`，`stats` 多一個 `filler_candidates`）。`pause_count`、`filler_count`、`wpm` 欄照 `stats` 的三個數字寫；`filler_count` ＝ `fillerSpans.length`，**不含候選**。候選次數只在 `stats.filler_candidates.count`。
+- **API 回應不帶 `filler_candidates`**：`POST /evening/answers/:id/diagnose` 的 `diagnosis` 用 `DiagnosisSchema` 組（`stats` 只有三個數字），**不要**把存進資料庫的 `stats` 物件整個展開進回應。前端、`weekly_metric` view、`PlanStore.readRewriteSource`（只讀 `diagnosis->'senior'`）都不讀這個欄位。
+- **G2 判斷：不屬於 G2。** 理由：①沒有新表、新欄位、新約束、新 migration（`diagnosis` 欄已存在，唯一的約束是 `evening_answer_diagnosis_check`：`jsonb_typeof(diagnosis) = 'object'`，不受影響）；②HTTP 回應形狀與錯誤形狀不變（`DiagnosisSchema` 的 `stats` 與 v1.29 逐欄相同）；③PRD AC-15 (c) 規定畫面不顯示候選，所以前端沒有理由讀它；④只在既有 jsonb 欄加一個鍵，屬於「在既有契約內補足行為」。
+- **下列任一件會變成 G2（甚至 G1），本版沒有寫，也不要實作者自行加**：新增 `filler_candidate_count` 之類的欄位或約束，或讓 `weekly_metric` view 讀候選（G2；也要 PRD 先說候選進曲線，G1）；API 回應的 `diagnosis`（或其他端點）帶出候選、或前端要顯示／讀它（G2；顯示候選另需改 PRD，G1）；候選計入 `filler_count` 或 M3（G1）。
+- **舊資料**：T-038 尚未實作，`diagnosis` 還沒有列；不需要 backfill。日後改規則版本，舊列不回溯。若要重算舊列：`evening_answer.transcript` 與 `word_timings` 都有存，可以用同一個純函式重算（不確定是否需要；沒有需求前不做）。
+
+#### 4.23.6 STT 前提：A-002 的通過門檻與失敗分支（PoC 規格在 `docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）
+本節的所有數字是**工程判斷，不是統計推論**（樣本只有 3 段錄音，預埋 ≥ 30 個贅詞：二項分布的 95% 信賴區間約 ±14 個百分點），標「**不確定**」；目的是決定要不要換供應商，不是證明準確度。量測用 `EVENING_STT_PROMPT` 與正式的 Groq 設定（§5.7.2，`wordTimestamps: true`），每段錄音跑 3 次。
+| 編號 | 量什麼 | 通過門檻 | 理由 |
+|---|---|---|---|
+| T1 | **贅詞保留率**：稿子預埋的一定算贅詞，在逐字稿裡仍被 F-1 認出、且位置在稿中該處前後 3 個字內的比例 | 全部錄音合併 ≥ 80%，**且**每段錄音的每次執行 ≥ 70% | M3 比的是第 8 週對第 1 週的相對下降 ≥ 30%；保留率穩定時相對變化仍可比，保留率低或每次不同會把雜訊放大成「進步」或「退步」 |
+| T2 | **幻覺與提示洩漏**：逐字稿含 ≥ 5 個連續字與 `EVENING_STT_PROMPT` 相同、而稿子沒有的片語；稿外多出的一定算贅詞 | 片語 0 次；稿外多出 ≤ 預埋數的 20%（念稿時偶爾真的說出的 um 不算錯，要回報） | Whisper 可能把 prompt 當內容複述；多算贅詞會讓 M3 變好看或變難看 |
+| T3 | **逐字時間戳記可用**：`words` 非空、`startMs` 不遞減、`endMs ≥ startMs`、字數與 `text` 去標點後的字數差 ≤ 5% | 每次執行都要過（100%） | `computeSpeechMetrics` 沒有這些就回 `validation` 錯誤，整個診斷失敗 |
+| T4 | **長停頓（> 2 秒；M3 在用）**：參考＝音檔裡 ≥ 2.0 秒的靜音區間；偵出＝STT 相鄰字間隔 > 2000 ms 且與該區間重疊 ≥ 50% | 偵出率 ≥ 90%、誤報率 ≤ 10% | `pause_count` 直接進 M3；ADR-004 一直標「未驗證」 |
+| T5 | **短停頓（≥ 0.5 秒；只給候選用）**：參考＝音檔裡 0.5～2.0 秒的靜音區間；偵出＝STT 間隔 ≥ 500 ms 且重疊 ≥ 50% | 偵出率 ≥ 70%、誤報率 ≤ 30% | 候選只記錄不計分，門檻放寬；Whisper 的字時間戳記常把靜音併進前一個字（**未驗證**），可能一開始就偏低 |
+| T6 | **間隔長度誤差**（對 T4、T5 已配對的停頓：｜STT 間隔 − 音檔靜音長度｜） | 中位數 ≤ 150 ms、第 90 百分位 ≤ 300 ms | 一般字間隔約 0～200 ms（**未驗證**），與 500 ms 門檻的距離約 300 ms，誤差要小於一半才分得出來 |
+| T7 | **標點**：(a) 每次執行 §4.23.3 的標點來源 ① 成立或 ② 對齊成功；(b) 稿子預埋的「逗號夾住的口頭語」（≥ 20 處）兩側都有逗號的比例 | (a) 100%；(b) ≥ 70% | 只影響候選的可信度（`basis`），不影響 M3 |
+- **失敗分支（誰決定什麼）**：
+  1. **T1、T2 或 T3 不過**（保留不夠、幻覺或時間戳記壞掉）：第二階段把**同一批錄音**改跑 Gemini Transcribe（Q-20、ADR-004 備選）。這一步會把錄音送 Gemini，與 Q-15、CLAUDE.md 第 6 條衝突，**要 Hansheng 另外明確同意**（稿子內容無個資，見 A-002.md）。Gemini 通過同一份門檻 → Hansheng 在設定把 `settings.stt` 改成 `gemini`（Q-20 的「手動改用」）；**但 ARCH 目前沒有 Gemini STT adapter 的契約**（§5.7 只有 Groq；ADR-004 只列了名字），要先由 Architect 補 §5 的對應節、TechLead 寫任務單才能切換，所以這條是「新 ADR＋新任務」，不是改一個設定。Gemini 也不過：停下回報，M3 的贅詞指標要回 PM 走 G1（我不改需求範圍）。
+  2. **T3、T4 過，T5 或 T6 不過**（只有短停頓不準）：把 `FILLER_RULES_CONFIG.gapMode` 改成 `'punctuation-only'`（只改這個常數與 ARCH 的預設值敘述，**不走 G2**）；(b) 第 3 條就只看逗號與句首（§4.23.4 的「沒有時間戳」）。
+  3. **T4 不過**（> 2 秒停頓也不準）：`pause_count` 不可靠，直接影響 M3；**不自行調整**，停下回報 PM／Hansheng。
+  4. **T7 不過**：不換供應商、不改規則。`basis` 會自動記成 `gaps_only` 或 `none`，候選次數只當參考。
+- **T-038 不等 A-002**：F-1、C-1、C-2 與 `gapMode` 都不依賴 A-002 的結果，預設值 `'timestamps'` 是 PRD 的字面規則；**但 M3 的第 1 週基準要在 A-002 通過（或確定換供應商）之後才開始記**（PM 建議在 M3 第 1 週前跑完）。
+- **EVENING_STT_PROMPT 不是計數清單**（PRD AC-15 (d)）：§5.7.2 的提示文字只讓辨識保留贅詞；裡面的 like、so、you know、I mean 是示範口語，T-038 計數只依 §4.23.4。要改提示文字是改 ARCH（§5.7.2），也要重跑 A-002 的 T1、T2。
+
+#### 4.23.7 測試要求（向量；規則寫死，實作者不得自行補規則）
+- **向量檔**：`packages/domain/src/filler-rules-vectors.json`（T-038 建；JSON 陣列，每項 `{ id, text, words?, gapsMs?, gapMode, expected: { fillerCount, candidates: [{ phrase, span: [start, end] }], basis } }`）。測試依下列方式組出 `Transcript`：`words` 省略時由 `text` 用空白切開；每個字長 300 ms、`startMs` 從 0 起；`gapsMs[i]` ＝ 第 i 個字與第 i+1 個字之間的靜音（省略時全 0）；`durationMs` 取最後一個字的 `endMs`（至少 1）。
+- **兩種字形都要跑且結果相同**：每條向量（沒寫 `words` 的）各跑一次「`words` 帶標點」（字串保留頭尾標點，如 `Um,`）與「`words` 不帶標點」（去掉頭尾不是 `A-Za-z'` 的字元，標點只在 `text` 裡，走 §4.23.3 第 3 點②）。兩次的 `fillerCount`、`candidates`、`basis` 都要等於 `expected`。有寫 `words` 的向量只跑一次。
+- **最小集合（下表 V01～V52；`expected` 已逐條核對，不得改；可以再加，不可刪）**。表中「候選」寫成 `詞組@start-end`，`gapsMs` 欄 `—` ＝ 全 0；`gapMode` 預設 `timestamps`。`basis` 欄除特別標示外都是 `punctuation_and_gaps`。
+
+| id | text | gapsMs／其他 | 一定算 | 候選 |
+|---|---|---|---|---|
+| V01 | `Um, I think we should ship.` | — | 1 | — |
+| V02 | `I like the design.` | — | 0 | — |
+| V03 | `It's, like, really slow.` | — | 0 | like@1-2 |
+| V04 | `So, we decided to ship.` | — | 0 | so@0-1 |
+| V05 | `So that we can ship.` | — | 0 | — |
+| V06 | `It's slow, you know, because of the query.` | — | 0 | you know@2-4 |
+| V07 | `Do you know the answer?` | — | 0 | — |
+| V08 | `It's kind of, uh, slow.` | — | 1 | kind of@1-3 |
+| V09 | `That's right.` | — | 0 | — |
+| V10 | `so so slow` | — | 0 | so@0-1、so@1-2 |
+| V11 | `Umm uhh erm hmm ahh er hm.` | — | 7 | — |
+| V12 | `The umbrella is ahead of her.` | — | 0 | — |
+| V13 | `like, like, like` | — | 0 | like@0-1、like@1-2、like@2-3 |
+| V14 | `We shipped. Um. So we are done.` | — | 1 | —（`So` 與 `Um` 之間有句末） |
+| V15 | `That is right. Right?` | — | 0 | —（兩個 `right` 之間有句末） |
+| V16 | `Okay, I mean, it works.` | — | 0 | okay@0-1、i mean@1-3 |
+| V17 | `I mean it.` | — | 0 | — |
+| V18 | `It is slow, you know.` | — | 0 | —（句尾） |
+| V19 | `So we ship` | gapsMs `[500, 0]` | 0 | so@0-1 |
+| V20 | `So we ship` | gapsMs `[499, 0]` | 0 | — |
+| V21 | `So we ship` | gapsMs `[900, 0]`；gapMode `punctuation-only` | 0 | —；basis `punctuation_only` |
+| V22 | `It is like really slow` | gapsMs `[0, 500, 500, 0]` | 0 | like@2-3 |
+| V23 | `It is like really slow` | gapsMs `[0, 500, 0, 0]`（只有左側） | 0 | — |
+| V24 | `It is like really slow` | gapsMs `[0, 0, 500, 0]`（只有右側） | 0 | — |
+| V25 | `He said "it is done." Like, really.` | — | 0 | like@5-6 |
+| V26 | `Well, it works. We, well, ship.` | — | 0 | well@0-1、well@4-5 |
+| V27 | `So... we ship` | — | 0 | —（`...` 不是逗號） |
+| V28 | `It looks like a bug.` | — | 0 | — |
+| V29 | `a kind of protocol` | — | 0 | — |
+| V30 | `Turn right.` | — | 0 | — |
+| V31 | `Um, so we ship it.` | `words`：`["Um","so","we","shipped","it"]`（與 text 不一致，對齊失敗） | 1 | so@1-2；basis `gaps_only` |
+| V32 | 同 V31 | 同 V31；gapMode `punctuation-only` | 1 | so@1-2；basis `none` |
+| V33 | （空字串） | `words`：`[]` | 0 | —；basis `none` |
+| V34 | `Actually, it works.` | — | 0 | actually@0-1 |
+| V35 | `It actually works.` | — | 0 | — |
+| V36 | `Basically, we ship.` | — | 0 | basically@0-1 |
+| V37 | `We basically ship.` | — | 0 | — |
+| V38 | `It is sort of, um, slow.` | — | 1 | sort of@2-4 |
+| V39 | `It is sort of slow.` | — | 0 | — |
+| V40 | `Well, okay.` | — | 0 | well@0-1（`okay` 在句尾，不是候選） |
+| V41 | `Is that right, okay?` | — | 0 | — |
+| V42 | `Turn right, right, now.` | — | 0 | right@1-2、right@2-3 |
+| V43 | `um uhm umm ummm uh uhh uhhh er err errr erm ermm ah ahh hm hmm hmmm` | — | 17 | — |
+| V44 | `umbrella her ahead hum huh uh-huh mm mhm ugh aha` | — | 0 | — |
+| V45 | `HMM. "Um--" Er...` | — | 3 | — |
+| V46 | `It is, like, slow.` | gapMode `punctuation-only` | 0 | like@2-3；basis `punctuation_only` |
+| V47 | `okay I know right` | — | 0 | — |
+| V48 | `you know you know` | — | 0 | you know@0-2、you know@2-4 |
+| V49 | `I like, um, pizza.` | — | 1 | like@1-2 |
+| V50 | `Um like it works` | — | 1 | like@1-2 |
+| V51 | `We shipped 5 times, like, twice.` | `words`：`["We","shipped","five","times","like","twice"]`（`5` 對 `five`，對齊失敗） | 0 | —；basis `gaps_only` |
+| V52 | `We shipped 5 times, like, twice.` | `words`：`["We","shipped","5","times","like","twice"]`（兩邊都是 `5`） | 0 | like@4-5 |
+- V01～V10 就是 PRD AC-15 的 10 句驗收例句（一句對一條，`fillerCount` 與候選次數與 PRD「贅詞次數／候選次數」相同）；測試名稱要含 `(PRD AC-15 例句 n)`。
+- **覆蓋要求**：11 個候選字各有 ≥ 1 個正例與 ≥ 1 個反例（上表已涵蓋；`sort of`、`actually`、`basically`、`okay`、`well`、`right` 的反例由 V39、V35、V37、V41、V47、V09 提供）；F-1 四個家族的每個列出的變體（V11、V43）與反例（V12、V44）；`basis` 四個值各至少一條（V01、V21、V31、V32）；數字寫法對不上與一致各一條（V51、V52）。
+- **必測的性質**（不是向量，測試程式直接寫）：
+  1. **可重現**：同一輸入呼叫兩次，結果 deep-equal；呼叫不讀時間、不用亂數。
+  2. **`gapMode` 不影響一定算**：同一個 `Transcript` 換 `gapMode`，`fillerSpans` 與 `fillerCount` 完全相同。
+  3. **`fillerCount === fillerSpans.length`**，且不含任何候選；`candidates` 依 `span.start` 遞增、彼此不重疊、與 `fillerSpans` 不重疊。
+  4. 新簽名的 `pauseCount`、`wordCount`、`wpm` 與既有簽名在同一輸入上相同。
+  5. 既有 `computeSpeechMetrics(transcript, fillerPhrases)` 的全部測試**不改、不刪**。
+- **`diagnose` 端點的整合測試（T-038）**：假 LLM 只被呼叫 1 次、且收到的提示不含候選或贅詞清單；存進資料庫的 `diagnosis` 通過 `StoredDiagnosisSchema`；**回應 JSON 的任何位置都沒有 `filler_candidates` 這個鍵**；`filler_count` 欄 ＝ `stats.filler_count` ＝ 一定算次數（不含候選）；`filler` 標記數 ＝ `fillerSpans.length`（沒有候選標記）。
+- **`diagnose` 的狀態與重送測試（v1.30 修訂；T-038；處理順序見 §4.16.1）**：①對已是 `diagnosed` 的列再呼叫一次 → 200、`result` 與第一次逐欄相同、假 LLM 累計呼叫數仍是 1、`updated_at` 之外的欄位不變；②同一列兩個請求同時進來（假 LLM 延遲回應）→ 兩個都 200 且回應相同、資料庫只有一次成功寫入、LLM 最多被呼叫 2 次；③`failed`、`uploaded` 的列與 `kind = 'no_script'` 的列 → 409 `conflict`（`entity: 'answer'`）、不呼叫 LLM、不寫入；④`speech_duration_ms = 0` 的 `transcribed` 列 → 400 `validation`、不呼叫 LLM、不寫入、狀態維持 `transcribed`；⑤`filler` 標記恰 30 個以上時 LLM 的 `marks` 上限變成 30，回應 `marks` 總數 ≤ 60。
+
+#### 4.23.8 對任務單與既有規格的影響（TechLead 派工前對照；我不改 `docs/TASKS.md` 與 `docs/tasks/T-*.md`）
+- **T-038**（`docs/tasks/T-038.md` 目前不在 main，只有 TASKS 列；v1.58 的描述「`stats` 由 domain 算好再合併」仍成立）：①贅詞改走 `computeSpeechMetrics(transcript, FILLER_RULES_CONFIG)`，不再有「由呼叫端傳入清單」；②建 `packages/domain/src/filler-rules.ts` 與 `filler-rules-vectors.json`、`supabase/functions/api/evening/filler-config.ts`；③contracts 加 §4.23.5 的 schema；④寫入與回應照 §4.23.5；⑤`filler` 標記由 `fillerSpans` 產生；⑥contracts 現有 `evening.test.ts` 的 `DiagnosisSchema` fixture 不用改（API 形狀不變）。
+- **T-038 的派工前置（v1.30 修訂）**：ADR-012 的後續要求「T-038 派單前，用免費金鑰對 `gemini-3.8-flash` 實測幾次」。這是**派工前置**，不是 T-038 的工作：由 Hansheng 照 ADR-012 的做法（沒有連結帳單的專案金鑰、金鑰只從環境變數讀）實測，結果（成功樣本，或多半 503／無回應）告知幕僚長後才派 T-038；結果不影響本節任何規則，只影響 T-020 設定頁 3.8-flash 選項的註記與是否從 `LLM_MODEL_IDS` 拿掉（Hansheng 決定，ADR-012）。
+- **A-002 的派工前置（v1.30 修訂）**：①`docs/TASKS.md` 要有 A-002 一列（`run-task` 的派工檢查要求；TechLead 補）；②分支：Hansheng 於 2026-12-08 15:22 決定改用 `task/A-002`，不放行 `poc/`；`run-task` 本來就接受 `task/A-002`。`task/A-002` 永不合併進 main。①未補前不派工。
+- **T-037**（`EVENING_STT_PROMPT`）：內容不變；§5.7.2 補了一句「不是計數清單」。
+- **T-012**（已完成）：不回頭改；擴充是新多載與新檔。
+- **T-042（成長曲線／`weekly_metric`）**：不變，仍只讀 `filler_count` 欄。
+- **不確定**：①Whisper 逐字陣列是否帶標點、`text` 的逗號是否與口語停頓一致（A-002 T7）；②`ok`（Whisper 常寫成 `OK`）不在 PRD 清單，所以 `OK` 不會是候選，影響多大要看 A-002 的稿子與日後實際資料，要加進清單是 G1；③C-3 不含句尾的 `you know.`（PRD 字面如此），PM 若認為該算，走 G1 改 AC-15 (b) 第 3 條；④手機麥克風與筆電不同，A-002 通過後 T-037b 做完要用真機再抽查一次（不另開 PoC）。
 
 ## 5. API 與供應商契約
 ### 4.21 履歷檔名與去個資計數（v1.14；T-036；ADR-020 決定 5）
@@ -2687,7 +2922,8 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 - **贅詞 prompt**（ADR-004：Whisper 常把 um／uh 省略，用 prompt 示範保留）：
   - 由**呼叫端**透過 `SttOptions.prompt` 傳入。內容是常數 `EVENING_STT_PROMPT`，放在 `supabase/functions/api/evening/stt-prompt.ts`，由晚上作答的端點單（T-037）建立。T-016 不碰它。
   - 內容由本節定（改內容＝改 ARCH）：`Um, so, uh, I think we should, like, you know, ship it. Hmm, I mean, uh, the deadline is, um, next week.`
-  - 官方限制 prompt ≤ 224 tokens，這段遠低於上限。保留贅詞的效果：**未驗證**（A-002 要量）。
+  - 官方限制 prompt ≤ 224 tokens，這段遠低於上限。保留贅詞的效果：**未驗證**（A-002 要量，通過門檻見 §4.23.6）。
+  - **這段文字不是計數清單**（PRD v1.7 AC-15 (d)）：like、so、you know、I mean 只是示範口語，讓辨識保留贅詞；哪些字算贅詞、哪些是候選只依 §4.23.4。改這段文字＝改 ARCH，且要重跑 A-002 的 T1、T2。
 - 檔案大小上限：**只由端點檢查**（`POST /evening/answers` 讀回 Storage 物件後比對位元組長度，T-037；錄音不隨請求送，§4.16.0），**adapter 不檢查**。上限定 **5 MB**（`EVENING_AUDIO_MAX_BYTES = 5_242_880`，與 `audio` bucket 的 `file_size_limit` 相同；超過 → 400 `validation`，path `audio`）：3 分鐘 webm/opus 約 0.6～0.7 MB（§9），5 MB 留足餘裕，又遠低於 Groq 免費層 25 MB。理由：adapter 拿到的 `AudioPayload` 已經過端點驗證，再檢查一次只是重複；萬一漏網，Groq 回 413，照 5.7.4 對應。
 
 #### 5.7.3 回應對應（官方文件；`duration` 欄位**未驗證**）
@@ -2798,10 +3034,10 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 - **模型**：`settings.llm.diagnose_model ?? settings.llm.model`。例如設定成 `gemini-3.8-flash` 時只有診斷用它（§10：每天 20 次）。
 - **輸入**：題目文字；逐字稿的字陣列，**每個字前面加序號**（`0:I 1:think 2:um …`），讓模型回的位置可以直接對回 `words`。逐字稿最長 3 分鐘，約 450 字、約 1.5K～2K token 輸入。
 - **prompt 要點**：
-  - 標記：只標 `grammar`（文法錯誤）和 `plain`（太口語或不精確的簡單字），每個標記給 `span`（字序號，`[start, end)`）和 `suggestion`（改成什麼）。贅詞不用標（domain 算）。
+  - 標記：只標 `grammar`（文法錯誤）和 `plain`（太口語或不精確的簡單字），每個標記給 `span`（字序號，`[start, end)`）和 `suggestion`（改成什麼）；最多 `maxMarks` 個（§4.16.1）。贅詞不用標（domain 算）。
   - Senior 版：保留原本的故事和邏輯，改寫成 Senior 工程師的說法；一句一個元素，每句標出它對應原逐字稿的 `source`（沒有對應就是 null）。
   - 升級語塊：3～5 個，每個都要真的出現在某一句 Senior 版裡（`senior_index`），附繁體中文意思和一句另外的例句。
-- **輸出 schema**：`diagnosisResponseSchema(words.length)`＝`{ marks: (grammar|plain)[], senior: SeniorSentence[], upgrade_chunks: UpgradeChunk[] }`，§4.16.1 的檢查全部在 `superRefine` 裡（adapter 重試 1 次）。`filler` 標記和 `stats` 由呼叫端用 domain 算好後合併成完整的 `Diagnosis` 再存。
+- **輸出 schema**：`diagnosisResponseSchema(words.length, maxMarks)`＝`{ marks: (grammar|plain)[]（最多 `maxMarks` 個，§4.16.1「標記數量」）, senior: SeniorSentence[], upgrade_chunks: UpgradeChunk[] }`，§4.16.1 的檢查全部在 `superRefine` 裡（adapter 重試 1 次）。`filler` 標記和 `stats` 由呼叫端用 domain 算好後合併成完整的 `Diagnosis` 再存。
 - **token**：輸出約 Senior 版 450～600 字（約 0.8K）＋標記（約 0.5K）＋語塊（約 0.4K）≈ 1.7K～2K，上限 4,096。25 秒逾時內：**未驗證**。
 
 #### 5.8.6 resume questions（AC-11；T-036）
@@ -3544,7 +3780,7 @@ english-coach/
 | AC-12 | `DELETE /resume`、`db` | 刪原檔與解析文字 |
 | AC-13 | `domain/plan`（今晚題目）、`features/evening`、`features/noon` | 同一題 id；選題與 3 個提示 chunk 見 §4.5；晚上焦點卡引用列讀 `tonightQuestion.citedExperience`（§4.13.1、v1.21） |
 | AC-14 | `features/evening`、`audio/recorder`、`/evening/answers`、`providers/groq` | 3 分鐘自動停 |
-| AC-15 | `/evening/answers/:id/diagnose`、`domain/speech-metrics`、`providers/gemini` | 3 種標記；停頓 > 2 s 由時間戳記算 |
+| AC-15 | `/evening/answers/:id/diagnose`、`domain/speech-metrics`、`domain/filler-rules`、`providers/gemini` | 3 種標記；停頓 > 2 s 由時間戳記算；贅詞與候選依 §4.23 規則（v1.30） |
 | AC-16 | `/evening/upgrade`、`domain/plan` | 隔天新卡優先 |
 | AC-17 | `features/evening`、`/tts`、`/evening/answers`（kind=no_script） | 跟讀 3 遍後才可切換 |
 | AC-18 | `/evening/answers/:id/chunks`、`domain/chunk-hit` | 結果進 `weekly_metric`；比對與計分見 §4.7 |
@@ -3595,6 +3831,7 @@ Q-14～Q-20 已於 2026-11-22 G2 由 Hansheng 決定（答案見 `docs/OPEN_QUES
 - Gemini REST（`generateContent`、`streamGenerateContent`、`FinishReason`、`BlockReason`、`thinkingConfig`）、API 錯誤、疑難排解、模型、Interactions API（2026-11-25 讀取）：見 ADR-012「驗證」表
 - T-023 新聞判定與改寫的決策（2026-11-25）：ADR-013；token 估計依據為 A-003 樣本
 - PoC A-003（Hansheng 手動實測，2026-11-25，31 次呼叫）：`docs/poc/A-003/REPORT.md`、樣本索引 `docs/poc/A-003/README.md`
+- PoC A-002（Groq Whisper 保留贅詞、逗號與停頓；**Hansheng 已同意 2026-12-08；PR #274 合併後派工，未執行**）：規格 `docs/tasks/A-002.md`，門檻 §4.23.6，結論將寫進 ADR-023 修訂 1
 - 登入方式（2026-11-26 讀取）：Supabase Auth 寄信限制 https://supabase.com/docs/guides/auth/rate-limits 、https://supabase.com/docs/guides/auth/auth-smtp ；WebAPK intent filter https://web.dev/articles/webapks
 - 前端測試依賴（2026-11-26 讀取）：見 ADR-001 修訂 1「參考」
 - 前端設計基礎（2026-11-26 讀取）：Cloudflare Pages 建置與環境變數 https://developers.cloudflare.com/pages/configuration/build-configuration/ 、https://developers.cloudflare.com/pages/functions/bindings/ ；Pages `_headers`（CSP）https://developers.cloudflare.com/pages/configuration/headers/ ；Supabase Auth Redirect URLs 萬用字元 https://supabase.com/docs/guides/auth/redirect-urls ；`:has()` https://developer.mozilla.org/en-US/docs/Web/CSS/:has ；Vite `build.target` https://vite.dev/guide/migration 、https://v7.vite.dev/config/build-options ；決策見 ADR-014
@@ -3622,6 +3859,9 @@ Q-14～Q-20 已於 2026-11-22 G2 由 Hansheng 決定（答案見 `docs/OPEN_QUES
 | v1.9.1 | 2026-11-26 | TechLead 寫 T-018 時的兩點：<br>• §7 登入只用 email＋密碼，刪掉「或 magic link」。理由：內建寄信每小時 2 封、沒有 SLA；Android 上信裡的連結開在 PWA 還是瀏覽器未驗證；E2E 不用收信；PRD 沒有要求<br>• §2 測試列補上前端元件測試用 `jsdom`＋Testing Library（ADR-001 修訂 1）；根目錄 `engines.node` 由 T-018 收緊到 jsdom 的要求（`^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`，幕僚長 2026-11-26 20:24 決定） |
 | v1.10 | 2026-11-27 | 產品單契約缺口第一批（TechLead 9 項＋2026-11-27 契約缺口稽核）：新增 ADR-015、ADR-016。<br>• §5.5～§5.7：Azure Speech（發音評估＋TTS，T-017）與 Groq Whisper（T-016）的請求、回應欄位、錯誤對應；不開 PoC、照官方文件實作、測試標「未驗證」；A-002 不再是 T-016 的前提，Azure 實測編為 A-004，兩者都改成之後的驗證<br>• §4.10 種子庫匯入規則（T-024）與第 1 批抽查樣本（T-050，`mulberry32` 固定種子）<br>• §4.11 `POST /reviews`：`card_review.review_date`＋unique、`record_card_review` SQL 函式（T-032）<br>• §4.12 bucket（`audio`、`tts`、`resume`）、Storage RLS、signed URL 有效期、TTS 快取鍵、secret 金鑰 client、`purge-audio`（T-046）與 `daily-prep` 排程<br>• §4.13 contracts `plan.ts`（`DailyPlan`、`shadow_items` 元素、`failure`）與備料並發（主鍵認領＋租約，T-025a）；§4.13.3 T-025 拆成 T-025a（不做預先產生 TTS、種子補位、中午素材 LLM）與 T-025b（Hansheng 2026-11-27 決定），契約在 T-025a 定好<br>• §4.14 中午題目（依 PRD v1.5（PR #90，head `4b88c04`）AC-07、AC-08、Q-39、Q-40）：題型由卡片狀態決定（`selectNoonMode`）；簡單句、干擾選項、中文情境、語塊由 `daily-prep` 一次批次 LLM 呼叫產生，逐張檢查、不合格的欄位設成 null；打散用固定種子並保證和原句不同；全部存進 `daily_plan.noon_items`，`card`／`seed_chunk` 不加欄位；卡片沒有例句或中文意思時，同一次呼叫暫時補上（不寫回卡片，永久補齊屬第二張 G2 的 T-027）；自行回想的題幹依序用簡單句 → 克漏字句 → 中文意思；兩者都沒有的卡順延到隔天，依 AC-07 補位、補位卡不再呼叫 LLM；§10 Gemini 每日呼叫數加 1<br>• §9.2 `holdUpdatePrompt`、錄音不分段寫入 IndexedDB<br>• §5.1.1 route 形狀（`RouteDeps`、`Route`、body 驗證、新依賴一律加在 `RouteDeps`；依 T-053（TechLead）、Architect 核可）<br>• §3 新增 `_shared/plan` 列；§4.3、§5.0.1、§8 AC-06、§12、§17 同步 |
 | v1.11 | 2026-11-27 | 產品契約第二批（2026-11-27 契約缺口稽核 S5、S6、S8～S10 與各單問題、D2b／PR #93 Designer 的不確定事項、TechLead 的 `VITE_` 三題、BOARD 的 §9.1.5 候選）：新增 ADR-017。<br>• §4.15：完整 `SettingsSchema`（含「不評分」`pronunciation.scoring`、預取開關 `cards.prefetch`、`llm.diagnose_model`、`tts.voice`、`ui.m2_seen`）與 patch 合併規則；`slot_start` 照 PRD v1.5 Q-36～Q-38，「不重新判定」做在 `POST /checkins` 的寫入端；`SLOT_STEPS.noon` 依 Q-41 維持 `['cards']`。<br>• §4.16：`Diagnosis` 形狀（字序號標記、Senior 逐句對照、3～5 升級語塊）；chunk 命中不用 LLM、引號與重複字的規則（PR #51 QA）；`/retry` 的條件與重做步驟；M2 里程碑存 `settings.ui.m2_seen`。<br>• §4.17：enrich 建卡時由前端呼叫、只補空欄位、不產生 TTS；舊卡由 T-025b 備料時批次補齊並寫回；`NoonItemSchema` 刪 `temp_example_en`、`temp_meaning_zh`（取代 ADR-016 決定 13 的暫時補例句）。<br>• §4.18：Azure 整個失敗時回錯誤、不自動改用 Groq；「不評分」用 STT 算正確率與語速；修正 §6 第 5 點。<br>• §5.8：lookup、enrich（單張＋批次）、手動生卡串流（逐行驗證、確認後才建卡：`CardStreamEvent.done` 拿掉 `cardId`、`POST /cards` 加 `exampleEn`／`synonyms`）、診斷、履歷出題的契約；A-001 在 T-034 合併後才開。<br>• §5.9：「準備中」與「沒備好」的條件、輪詢改成等到 180 秒；`daily_plan.failure jsonb`（`PlanFailureSchema`，`DailyPlan.failed` 改帶 `failure`）與原因分支表；沒有 `retryAfterSec` 時前端照供應商重置規則算；顯示名稱與「付費」標籤。<br>• §9.3：跟唸計次（音量數列純函式＋手動 +1，門檻未驗證）。§9.1.5：tokens 解析規則 8～10。§3.2 第 8 點：bundle 加變數名稱掃描（SRE O 單）、原始碼改三個名稱的精確白名單並擴大掃描範圍。<br>• §1、§10：chunk 命中不用 Gemini，重算 Gemini 每日次數。§5.1、§12 同步。Groq、Azure 帳號還沒開，A-002、A-004 之後再做，這次的語音相關數字仍是未驗證。 |
+| v1.30 | 2026-12-08 | PRD v1.7（PR #273，Q-45）要 Architect 回答的三題：贅詞候選的判斷、STT 前提、候選的儲存（幕僚長 ARC-28；T-038 開工前）。新增 ADR-023。**不走 G2**（理由見 §4.23.5：不新增表、欄位或約束，HTTP 回應與錯誤形狀不變）。依賴 PR #273 先合併。<br>• 新增 §4.23：①判斷用 `domain` 純函式規則，不用 LLM（ADR-004、PRD AC-15 (d)）；規則表 F-1、K-1、C-1～C-3、X-1 寫死，C-3 有「有時間戳」（逗號或 ≥ 500 ms 間隔）與「沒有時間戳」（只看逗號與句首）兩種退路，用常數 `FILLER_RULES_CONFIG.gapMode` 切換；`computeSpeechMetrics` 新增多載 `(transcript, FillerRulesConfig)`，既有簽名與行為不變；逐字稿標點取得分兩段（`words` 自帶、或與 `text` 對齊），取不到時 `basis` 記錄；向量 V01～V52（含 PRD 10 句）與必測性質。②A-002 的門檻 T1～T7 與四條失敗分支（Gemini Transcribe 需 Hansheng 另外同意，且 ARCH 目前沒有 Gemini STT adapter 契約）。③候選存 `diagnosis jsonb` 的 `stats.filler_candidates`（`FillerCandidatesSchema`、`StoredDiagnosisSchema`），`filler_count` 不含候選，API 回應不帶。
+• §4.8.2 補 `filler_count` 定義；§4.16.1 的 `filler` 標記、存法對齊 §4.23；§5.7.2 補「`EVENING_STT_PROMPT` 不是計數清單」；§3 `domain` 列、§14 AC-15 列、§17 加 A-002。CLAUDE.md 第 23 條同步。新增 `docs/tasks/A-002.md`（Hansheng 已同意 2026-12-08，PR #274 合併後派工）。
+• **同版修訂（TechLead 交叉檢查，憲章 §10 唯一一次；版本仍是 v1.30）**：①§4.16.1 補 `/diagnose` 處理順序：已 `diagnosed` 回 200 與已存結果、不呼叫 LLM；寫入條件 `status = 'transcribed'`，0 列就重讀回傳；②`failed`／`uploaded`／`no_script` 回 409 `conflict`（`failed` 走 `/retry`）；③`durationMs` 取 `speech_duration_ms`，0 → 400 `validation`；④§4.23.3 對不上時的整段退路（V51、V52；向量 V01～V52）；⑤§4.16.1 補 `DiagnoseResponseSchema` 與 `toDiagnoseResponse`（形狀不變）；⑥§4.23.8 把 ADR-012 的 3.8-flash 免費金鑰實測列為 T-038 派工前置；⑦§4.23.2 改引 §4.16.0 第 5 點；⑧A-002 任務單改為符合 `task-lint`、狀態「已同意」、寫明兩段流程與派工前置；⑨標記數量規則：`filler` 最多 30、LLM 最多 60 − `filler` 數。**仍不走 G2**（沒有新增欄位或約束，已明文的回應與錯誤形狀不變）。 |
 | v1.29 | 2026-12-06 | 釐清 `DELETE /resume` 的步驟順序與重試（T-036 QA D-1）。不改 HTTP 形狀、不新增表或錯誤碼，**不走 G2**。<br>• §4.9 第 4 點：刪除改為退休題目 → 刪 Storage 原檔 → 刪 `resume` 列。先刪列再刪檔時，第 3 步失敗後重試會 404，原檔無法再刪。物件已不存在視為刪檔成功。沒有履歷列仍 404，不列舉資料夾。換新履歷的 `replace_resume` 與舊檔刪失敗只記 log，不變。<br>• §5.1 `DELETE /resume` 列加註順序與 404 不變。CLAUDE.md 第 15 條同步。 |
 | v1.28 | 2026-12-06 | 種子補位改走 SQL 函式（擋 T-025b 派工的寫入問題）。不改表、欄位或約束，不改 HTTP 回應或錯誤形狀；比照 v1.26 只新增函式的 migration（當時是 `apply_card_enrichment`），**不走 G2**。<br>• 新增 `public.top_up_seed_cards(p_user_id uuid, p_limit integer) returns setof public.card`（`plpgsql`、`security invoker`、`volatile`、`set search_path = ''`）：函式內做 `chunk_key` 的 `not exists` 挑選、不指定衝突目標的 `on conflict do nothing`、略過後往下一顆；回傳實際插入的卡。`p_user_id` 由呼叫端傳入；`auth.uid()` 有值時必須相等（`42501`），以同時服務 `daily-prep`（`service_role`）與 `POST /noon/today` 重試（`authenticated`）。另設唯讀 `public.count_unused_seeds(p_user_id uuid) returns integer`（`stable`），不併進補位函式。<br>• §4.4、§4.13.1、§4.14.5、§4.22.6、§4.22.8、§4.22.10 對齊：handler 改呼叫 RPC，不再自己 upsert。建議 migration 放 T-025b 自己的檔（建議時間戳記 `20261206080000`，必須晚於 T-063 的 `20261206001741`），不要併入 T-063（任務單已在 main，範圍不含補位 RPC；migration 檔尚未實作）；T-025b v1.6 仍寫不加 migration，派工前須改單（此即 TASKS v1.156 所待的 PlanStore 寫法定案）。<br>• ADR-022 狀態改為已核准（G2 #250，2026-12-06）。<br>• §4.21：對齊 T-036 migration 的實際 default 與 check（`file_name` 預設 `''`、長度 ≤ 200；`pii_removed` 預設全 0 的物件、三鍵必須是 number）。本版不新增禁止空 `file_name` 的約束。<br>• CLAUDE.md 第 22 條：種子轉卡改經 `top_up_seed_cards`。 |
 | v1.27 | 2026-12-06 | 重複收藏（PM 決定；Hansheng 2026-12-06 01:20 決定方案 B、走 G2；幕僚長 ARC-25；SRE 只讀查證 `origin/main` `0ccc87a`）：新增 ADR-022。依賴 #248（v1.26）已合併。<br>• **新增欄位與 unique 約束**：`card.chunk_key`（資料庫生成欄位 `text not null`，`generated always as (public.card_chunk_key(chunk)) stored`）、`unique (user_id, chunk_key)`、`chunk_key <> ''` 檢查（§4.22.2）。client 與 server 都不送 `chunk_key`。<br>• 正規化算法（§4.22.3）：連字號換空白、只轉 ASCII 小寫、以 11 組寫死的空白碼位切字、去字頭尾不在 `a-z0-9'` 的字元、單一空白接回；對齊種子庫 R6 的 `chunkKey`／`normalizeWords`，不用 §4.7 命中規則；與 `words.ts` 的已知差異（`toLowerCase()` 會轉部分非 ASCII）列在 §4.22.3。PG 函式為權威，TS 對照實作與同一批向量測試：vitest 讀 `packages/domain/src/chunk-key-vectors.json`（`domain` 的 tsconfig `include` 加 `src/**/*.json`）、pgTAP 內嵌同文字 `$json$…$json$::jsonb`、drift 測試放 `packages/seed-data/src/chunk-key-drift.test.ts` 比對兩者逐位元組相同；QA 獨立重算期望值（§4.22.4）。<br>• 新端點 `POST /cards` 契約（§4.22.5）：回 `{ card, alreadyCollected }`、一律 200、重複時回既有卡且不更新任何欄位（含不改 `priority_new`）；`CardSchema` 不加欄位。併發用 SQL 函式 `create_card`（加必填參數 `p_priority_new`；`insert … on conflict (user_id, chunk_key) do nothing`，必要時條件更新，再讀回，§4.22.6）。種子轉卡遇衝突略過。`POST /evening/upgrade`（PM 依 AC-07／AC-16／AC-19）：新建 `priority_new = true`；重複且原卡仍是新卡時只把 `priority_new` 設為 true，其他欄位不動，`alreadyCollected = true`；Learning／Reviewing／Mastered 不更新、不拉回新卡、不重置進度（PM 將於下次 G1 補進 AC-16）。`priority_new` 只會從 false 變 true，不會被此函式覆寫成 false。<br>• **第二輪修改（TechLead 審查）**：①`create_card` 補完整宣告（`returns table (r_card public.card, r_already_collected boolean)`、`plpgsql`、`security invoker`、參數型別、`p_synonyms` null 轉 `'{}'`、`p_priority_new` null 則 `raise`（`errcode 22004`）、預期 PostgREST 回傳為長度 1 的陣列與 handler 取值，§4.22.6；真正回傳形狀列為未驗證，由 QA／SRE 在 G2 後驗證）；②`POST /cards` 的 `sourceSentence` 改為選填（§4.22.5、§5.1；PRD AC-03「含原句」是否要求新聞來源由伺服器強制，列為待 PM，未決定）；③向量檔格式與編碼、pgTAP 內嵌方式、vitest 載入 JSON 的做法與 drift 測試位置（§4.22.4）；④§4.22.5 更正：web 與 `_shared/db` 其實已有 import domain，§3.1 表與現況不符（本版不改表）；⑤§4.22.10 補 T-034（`createCard` 回傳型別、重複不呼叫 `enrichCard`、「最近新增」重複時的建議，待 PM／Designer）與 T-031 的影響；⑥pgTAP 補三種案例；⑦chunk_key 一組切成前置子單 T-063，T-027a／T-025b／T-040 依賴它（§4.22.8、§4.22.10）。`seed_chunk` 是否加生成欄位仍待 Hansheng 決定，本版不變。<br>• **第三輪修改（PM 依 PRD v1.6 裁定，由幕僚長轉達）**：①新聞收藏的卡一定要有原句（AC-03；AC-10 手動新增維持選填）。主檢查放在 `CreateCardRequestSchema`（`z.strictObject`＋`superRefine`；`sourceType = 'news'` 時 `sourceSentence` 必填且非空；違反回既有 400 `validation`，`issues.path` 為 `'sourceSentence'`，不新增錯誤碼，§4.22.5）。評估在 `public.card` 加 CHECK（`source_type <> 'news' or (source_sentence is not null and source_sentence <> '')`）後**不加**：main 上 t004、t006 的 pgTAP fixture 已有 `source_type = 'news'` 且未帶 `source_sentence` 的 insert，加約束會讓既有測試失敗；種子轉卡與 upgrade 路徑無此衝突。`create_card` 若撞到 `23514` 仍回 500 `db_failed`。QA 以 API 層 400 案例驗這條規則；DB 層 pgTAP 等將來若補 CHECK 再加。②重複收藏時「最近新增」不加列、只顯示「已收藏」提示（PM 已接受；提示句須讓人知道沒有新增第二張卡、也沒有失敗；文字與樣式為 Designer 待辦，§4.22.10）。<br>• **第四輪修改（補 RPC 缺口）**：`create_card` 在 `insert` 之前（重複路徑同樣先檢查）對 `p_source_type = 'news'` 且原句為 null 或 `''` 執行 `raise`，`errcode 22023`（`invalid_parameter_value`；不用 `22004`，以免與 `p_priority_new` null 混淆，也不用 `23514`，留給表 CHECK），訊息寫死。非空定義與 schema 相同，都不 trim。handler 一律回 500 `db_failed`，不映射成 400（代表規則漂移，屬伺服器錯誤）。pgTAP 補 news＋null／空字串、合法原句、manual＋null、以及「已有同 key 再以 news＋null 呼叫」等案例（§4.22.8）。表級 CHECK 仍因 t004／t006 fixture 不加；檢查只保護經由 RPC 的寫入。`authenticated` 依現行 grant／`card_insert_own` 仍可直接 insert 自己的 `card`（剩餘缺口，不確定是否收回 INSERT 權限）。<br>• **第五輪修改（Hansheng 2026-12-06 02:30 決定，由幕僚長轉達）**：**`seed_chunk` 新增生成欄位** `chunk_key`（`generated always as (public.card_chunk_key(chunk)) stored not null`）與 unique 約束 `seed_chunk_norm_chunk_key_key unique (chunk_key)`、以及 `chunk_key <> ''` 檢查（§4.22.2、§4.22.6、§4.22.8）。函式名稱維持 `card_chunk_key`。同一支 T-063 migration 加此欄位。補位與 `seed_remaining` 改用 `not exists (… c.chunk_key = s.chunk_key)`，不再多報。查證 T-024／T-050 drift 與 t004：生成欄位不改既有 insert 欄位清單與 fixture，無 `columns_are` 需同步，不必改 QA 擁有的檔。<br>• 權限與錯誤碼（§4.22.7）：RLS 與資料表權限不變，新增兩個函式的 `EXECUTE`；錯誤碼與 `AppError` 不變，重複不用 409。<br>• Migration 規格（§4.22.8）、backfill 兩種情況與將來去重規則（§4.22.9，**待 SRE 結果**）、對 T-063／T-027a／T-025b／T-040／T-034／T-031 的影響（§4.22.10）。<br>• 未驗證／不確定：Supabase 正式庫 collation 與 CLI 交易行為、PostgREST 對 `returns table` 含複合型別欄位的 `rpc` 回傳形狀、`pnpm build` 與 Deno 端不受 JSON 檔影響、`readPlan` 對不存在 `card_id` 的處理、新聞原句的 DB CHECK 因 t004／t006 fixture 衝突本版不加（直接 `insert` 仍可能寫入無原句的 news 卡；`authenticated` 依現行權限可以這樣做，是否收回 INSERT 標不確定）。經由 `create_card` 的 RPC 路徑已有前置檢查。**上線前由 SRE 對各環境的 `seed_chunk` 與 `card` 做唯讀重複檢查**（`group by chunk_key`／`(user_id, chunk_key)`，`having count(*) > 1`），必須 0 列才套用 migration（§4.22.9 情況 A）。 |
