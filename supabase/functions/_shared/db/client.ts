@@ -46,9 +46,29 @@ export interface PlanQuery extends PromiseLike<DbResponse<unknown>> {
 }
 export interface PlanDbClient {
   from(table: string): PlanQuery;
+  /** 選填（T-025b）：以字面值建 `PlanDbClient` 的既有測試不必補；沒有時 `topUpSeedCards`、`countUnusedSeeds`、`enrichCards` 回 `err`。 */
+  rpc?(fn: string, args: Readonly<Record<string, unknown>>): PromiseLike<DbResponse<unknown>>;
 }
 
 const isPlanQuery = (x: unknown): x is PlanQuery => typeof x === 'object' && x !== null;
+
+const isDbResponse = (x: unknown): x is DbResponse<unknown> => {
+  if (typeof x !== 'object' || x === null || !('data' in x) || !('error' in x)) return false;
+  const e: unknown = x.error;
+  return e === null || (typeof e === 'object' && 'message' in e && typeof e.message === 'string');
+};
+
+const unexpectedRpc = (): DbResponse<unknown> => ({ data: null, error: { message: 'unexpected rpc response' } });
+
+/** supabase-js 的 `rpc` 丟例外、reject 或回了意料之外的東西時，一律變成 `error`（不丟例外）。 */
+async function settleRpc(call: () => unknown): Promise<DbResponse<unknown>> {
+  try {
+    const settled: unknown = await call();
+    return isDbResponse(settled) ? settled : unexpectedRpc();
+  } catch {
+    return unexpectedRpc();
+  }
+}
 
 /** supabase-js 回了意料之外的東西時用：任何鏈式呼叫都回自己，await 時是 `error`（不丟例外）。 */
 const brokenQuery: PlanQuery = {
@@ -71,13 +91,16 @@ const brokenQuery: PlanQuery = {
 };
 
 /** supabase-js 的 builder 本來就是這個形狀；用型別守衛接上，避免把泛型型別直接指定給介面（TS2589）。 */
-export function planDbClientFrom(sb: { from(table: string): unknown }): PlanDbClient {
-  return {
-    from: (table) => {
-      const q = sb.from(table);
-      return isPlanQuery(q) ? q : brokenQuery;
-    },
+export function planDbClientFrom(sb: {
+  from(table: string): unknown;
+  rpc?(fn: string, args: Readonly<Record<string, unknown>>): unknown;
+}): PlanDbClient {
+  const from: PlanDbClient['from'] = (table) => {
+    const q = sb.from(table);
+    return isPlanQuery(q) ? q : brokenQuery;
   };
+  if (sb.rpc === undefined) return { from };
+  return { from, rpc: (fn, args) => settleRpc(() => sb.rpc?.(fn, args)) };
 }
 
 export type StorageError = { readonly message: string; readonly statusCode?: string | undefined };
@@ -155,24 +178,30 @@ export function createUserClient(ctx: AuthContext, env: SupabaseEnv): UserClient
     tts: {
       from: fromTable,
       storage: {
-        from: (bucket) => {
-          const files = sb.storage.from(bucket);
-          return {
-            list: async (path, options) => {
-              const { data, error } = await files.list(path, options);
-              return { data, error: toStorageError(error) };
-            },
-            upload: async (path, body, options) => {
-              const { error } = await files.upload(path, body, options);
-              return { error: toStorageError(error) };
-            },
-            createSignedUrl: async (path, expiresIn) => {
-              const { data, error } = await files.createSignedUrl(path, expiresIn);
-              return { data, error: toStorageError(error) };
-            },
-          };
-        },
+        from: (bucket) => ttsBucketFrom(sb.storage.from(bucket)),
       },
+    },
+  };
+}
+
+/** `tts` bucket 的轉接（使用者 client 與 secret client 共用；daily-prep 預先產生跟讀 TTS，T-025b）。 */
+export function ttsBucketFrom(files: {
+  list(path: string, options: { readonly search: string; readonly limit: number }): PromiseLike<{ readonly data: readonly { readonly name: string; readonly metadata?: Readonly<Record<string, unknown>> | null | undefined }[] | null; readonly error: { readonly message: string } | null }>;
+  upload(path: string, body: Uint8Array, options: { readonly contentType: string; readonly upsert: boolean }): PromiseLike<{ readonly error: { readonly message: string } | null }>;
+  createSignedUrl(path: string, expiresIn: number): PromiseLike<{ readonly data: { readonly signedUrl: string } | null; readonly error: { readonly message: string } | null }>;
+}): TtsStorageBucket {
+  return {
+    list: async (path, options) => {
+      const { data, error } = await files.list(path, options);
+      return { data, error: toStorageError(error) };
+    },
+    upload: async (path, body, options) => {
+      const { error } = await files.upload(path, body, options);
+      return { error: toStorageError(error) };
+    },
+    createSignedUrl: async (path, expiresIn) => {
+      const { data, error } = await files.createSignedUrl(path, expiresIn);
+      return { data, error: toStorageError(error) };
     },
   };
 }

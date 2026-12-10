@@ -4,6 +4,7 @@ import { sumPaidUsageThisMonthNtd } from '../_shared/db/paid-usage.ts';
 import { planStoreFrom } from '../_shared/db/plan-store.ts';
 import { insertProviderCall } from '../_shared/db/provider-call.ts';
 import { createServiceClient, listProfileUserIds } from '../_shared/db/service-db.ts';
+import { ttsStoreFrom } from '../_shared/db/tts-store.ts';
 import { createProviders, realFetch } from '../_shared/providers/wiring.ts';
 import { createDailyPrepHandler } from './handler.ts';
 import { makePrepareUser } from './prepare-user.ts';
@@ -23,10 +24,14 @@ Deno.serve(
           usage: (userId, at) => sumPaidUsageThisMonthNtd(client.plan, userId, at),
           providers,
           storeFor: (userId) => planStoreFrom(client.plan, userId),
+          ttsStoreFor: (userId) => ttsStoreFrom(client.tts, userId),
           recordCall: (userId, r) => insertProviderCall(client.plan, userId, r),
           fetch: realFetch,
           now,
           log: (line) => {
+            console.log(line);
+          },
+          logTiming: (line) => {
             console.log(line);
           },
         }),

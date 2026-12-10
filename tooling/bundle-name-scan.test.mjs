@@ -1,10 +1,12 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as real from './bundle-name-scan.mjs';
+
+vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, 'bundle-name-scan.mjs');

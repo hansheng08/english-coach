@@ -62,4 +62,14 @@ describe('planFailureMessage', () => {
     expect(planFailureMessage(failure({ kind: 'validation' }))).toBe('發生未預期的錯誤。');
     expect(planFailureMessage(failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached' }))).toBe('發生未預期的錯誤。');
   });
+
+  it('(AC-T26-6) (TC-24) monthly_cap_reached names the cap only when the caller passes one', () => {
+    const f = failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached', provider: 'gemini-paid', capability: 'llm' });
+    expect(planFailureMessage(f, new Date(), 300)).toBe('本月付費上限 NT$300 已用完。');
+    expect(planFailureMessage(f, new Date(), 0)).toBe('本月付費上限 NT$0 已用完。');
+    expect(planFailureMessage(f, new Date(), null)).toBe('發生未預期的錯誤。');
+    expect(planFailureMessage(f)).toBe('發生未預期的錯誤。');
+    const noConsent = failure({ kind: 'paid_not_allowed', reason: 'no_consent', provider: 'gemini-paid', capability: 'llm' });
+    expect(planFailureMessage(noConsent, new Date(), 300)).toBe('發生未預期的錯誤。');
+  });
 });
