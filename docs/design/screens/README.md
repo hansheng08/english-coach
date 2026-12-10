@@ -16,6 +16,7 @@
 | [resume.md](resume.md) | `resume-empty.html` → `resume-generating.html` → `resume.html`（短檔名、混合計數；`#del` 刪除確認）→ `resume-deleted.html`；`resume-long-name.html`、`resume-pii-zero.html`、`resume-pii-one.html`；設定長檔名 `settings-resume-long.html`、還沒上傳 `settings-resume-empty.html` | 履歷上傳、題目、刪除；檔名與去個資計數（T-036） |
 | [settings.md](settings.md) | `settings.html`；錯誤狀態 `settings-error.html`；履歷列還沒上傳 `settings-resume-empty.html`、長檔名 `settings-resume-long.html` | 設定：外觀、時段、複習間隔、供應商、付費、履歷、帳號 |
 | [theme.md](theme.md) | 任一頁 `#account`、`system.html` | 主題三段切換 |
+| [nav.md](nav.md) | （共用殼，不另做原型頁） | 主導覽：哪些頁用 `.tabbar`／`.dnav`、哪些只用 `.navbar`；選中態；圖示；「紀錄」過渡期 |
 
-- 元件展示：`../prototype/screens/system.html`。D2b 佔位：`later.html`（字卡清單與搜尋）。所有頁的底部分頁／頂部導覽：今天 `index.html`；中午 0 張完成態 `index-noon-zero.html`、字卡 `later.html?s=cards`、紀錄 `records.html`、設定 `settings.html`（D2b 第 2 批統一）。
-- 共通：手機底部分頁（首頁）或頂部返回列（子頁）；電腦頂部導覽＋右側 rail。右上頭像開「帳號與外觀」。
+- 元件展示：`../prototype/screens/system.html`。D2b 佔位：`later.html`（字卡清單與搜尋；本版不設字卡分頁、不成為產品分頁根，見 [nav.md](nav.md) §6）。
+- **主導覽（以 [nav.md](nav.md) 為準，解消舊文衝突）：** 不是每一頁都放底部分頁。分頁根（首頁各態、紀錄的儀表板／成長曲線／練習紀錄清單、設定）手機用 `.tabbar`、電腦用 `.dnav`；子頁（早上閱讀／跟讀闖關、中午複習、新增字卡、晚上流程、履歷、練習紀錄明細、額度錯誤等）手機與電腦都只用頂部 `.navbar`（返回＋標題＋頭像），不放 `.dnav`。登入兩種導覽都不放。本版分頁是今天／紀錄／設定（「紀錄」在 T-044 前停用）；分頁目的地仍是今天 `index.html`、紀錄 `records.html`、設定 `settings.html`。右上頭像開「帳號與外觀」。電腦分頁根才有頂部導覽＋右側 rail。
