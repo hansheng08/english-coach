@@ -45,7 +45,7 @@
       "before": "if (minOk && maxOk && minDurationMs > maxDurationMs) {",
       "after": "if (minOk && maxOk && minDurationMs >= maxDurationMs) {",
       "expectFail": [
-        "(AC-T30-13) (TC-29)"
+        "(AC-T30-16) (TC-38)"
       ]
     },
     {
@@ -99,7 +99,7 @@
       "before": "if (bytes.length - offset < 8) return invalid('truncated chunk header');",
       "after": "",
       "expectFail": [
-        "(AC-T30-12) (TC-24)"
+        "(AC-T30-16) (TC-34)"
       ]
     },
     {
@@ -108,7 +108,7 @@
       "before": "if (size > remaining) return invalid('chunk is larger than the file');",
       "after": "",
       "expectFail": [
-        "(AC-T30-12) (TC-23)"
+        "(AC-T30-16) (TC-33)"
       ]
     },
     {
@@ -217,7 +217,7 @@
       "before": "if (fmt.byteRate !== BYTE_RATE) return invalid('byteRate is not 32000');",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-36)"
       ]
     },
     {
@@ -226,7 +226,7 @@
       "before": "if (fmt.sampleRate !== SAMPLE_RATE) return invalid('sample rate is not 16 kHz');",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-36)"
       ]
     },
     {
@@ -235,7 +235,7 @@
       "before": "if (fmt.channels !== 1) return invalid('audio is not mono');",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-36)"
       ]
     },
     {
@@ -244,7 +244,7 @@
       "before": "if (fmt.bitsPerSample !== 16) return invalid('not 16-bit audio');",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-36)"
       ]
     },
     {
@@ -253,7 +253,7 @@
       "before": "if (dataBytes === null) return invalid('missing data chunk');",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-37)"
       ]
     },
     {
@@ -318,7 +318,7 @@
       "before": "normalized.set(data, HEADER_BYTES);",
       "after": "",
       "expectFail": [
-        "(AC-T30-14) (TC-28)"
+        "(AC-T30-16) (TC-32)"
       ]
     },
     {
@@ -337,7 +337,7 @@
       "before": "sameBytes(bytes.subarray(0, HEADER_BYTES), header)",
       "after": "true",
       "expectFail": [
-        "(AC-T30-14) (TC-28)"
+        "(AC-T30-16) (TC-35)"
       ]
     },
     {
@@ -346,7 +346,7 @@
       "before": " || tag(bytes, 8) !== 'WAVE'",
       "after": "",
       "expectFail": [
-        "(AC-T30-11) (TC-18)"
+        "(AC-T30-16) (TC-37)"
       ]
     },
     {
@@ -554,7 +554,7 @@
       "before": "deps.providers.resolve('stt', settings, used.value)",
       "after": "deps.providers.resolve('stt', settings, used.value + 1)",
       "expectFail": [
-        "(AC-T30-10) (TC-14)"
+        "(AC-T30-16) (TC-40)"
       ]
     },
     {
@@ -581,8 +581,7 @@
       "before": "errorKind: transcript.ok ? null : transcript.error.kind,",
       "after": "errorKind: null,",
       "expectFail": [
-        "(AC-T30-9) (TC-13)",
-        "(AC-T30-6) (TC-9)"
+        "(AC-T30-16) (TC-39)"
       ]
     },
     {
@@ -709,7 +708,7 @@
       "before": "if (Number.isInteger(durationMs) && durationMs > 0) {",
       "after": "if (true) {",
       "expectFail": [
-        "(AC-T30-3) (TC-21)"
+        "(AC-T30-16) (TC-41)"
       ]
     },
     {
