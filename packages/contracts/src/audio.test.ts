@@ -203,3 +203,71 @@ describe('parseWav16kMono chunk 與門檻（T-030）', () => {
     expect(paths(30_000, -1)).toEqual(['minDurationMs']);
   });
 });
+
+// ---- T-030-fix1：補殺 QA-54 未殺死的突變（AC-T30-16） ----
+
+describe('parseWav16kMono 補測（T-030-fix1）', () => {
+  it('(AC-T30-16) (TC-32) (AC-T30-14) (TC-28) normalization keeps the non-zero samples of data after ignored chunks', () => {
+    const samples = Uint8Array.from({ length: 640 }, (_, i) => (i * 7 + 1) % 251);
+    const wav = expectOk(parseWav16kMono(riff(chunk('LIST', new Uint8Array(10)), FMT, chunk('data', samples), chunk('JUNK', new Uint8Array(4)))));
+    expect(wav.bytes.length).toBe(44 + samples.length);
+    expect(Array.from(wav.bytes.subarray(44))).toEqual(Array.from(samples));
+  });
+
+  it('(AC-T30-16) (TC-33) (AC-T30-12) (TC-23) a non-data chunk declaring more than the remaining bytes is rejected without throwing', () => {
+    const bytes = riff(FMT, chunk('data', SECOND), chunk('JUNK', new Uint8Array(4), 100));
+    expect(expectErr(parseWav16kMono(bytes)).kind).toBe('validation');
+    const list = riff(FMT, chunk('data', SECOND), chunk('LIST', new Uint8Array(8), 1_000));
+    expect(expectErr(parseWav16kMono(list)).kind).toBe('validation');
+  });
+
+  it('(AC-T30-16) (TC-34) (AC-T30-12) (TC-24) a printable tail shorter than 8 bytes is rejected without throwing', () => {
+    for (const tail of ['LIST', 'LISTa', 'LISTab', 'LISTabc']) {
+      const bytes = concat(riff(FMT, chunk('data', SECOND)), text(tail));
+      expect(expectErr(parseWav16kMono(bytes)).kind).toBe('validation');
+    }
+  });
+
+  it('(AC-T30-16) (TC-35) (AC-T30-14) (TC-28) a wrong RIFF size field is rewritten to 36 + data bytes', () => {
+    const bytes = makeWav({});
+    new DataView(bytes.buffer).setUint32(4, 12_345, true);
+    expect(bytes.length).toBe(44 + 32_000);
+    const wav = expectOk(parseWav16kMono(bytes));
+    const v = new DataView(wav.bytes.buffer, wav.bytes.byteOffset, wav.bytes.byteLength);
+    expect(v.getUint32(4, true)).toBe(36 + 32_000);
+  });
+
+  it('(AC-T30-16) (TC-36) (AC-T30-11) (TC-18) rejects a wrong byteRate, sampleRate, channel count or bit depth, one at a time', () => {
+    const patched = (apply: (v: DataView) => void): Uint8Array => {
+      const bytes = makeWav({});
+      apply(new DataView(bytes.buffer));
+      return bytes;
+    };
+    const cases = [
+      patched((v) => {
+        v.setUint32(28, 16_000, true);
+      }),
+      patched((v) => {
+        v.setUint32(24, 8_000, true);
+      }),
+      patched((v) => {
+        v.setUint16(22, 2, true);
+      }),
+      patched((v) => {
+        v.setUint16(34, 8, true);
+      }),
+    ];
+    for (const bytes of cases) expect(expectErr(parseWav16kMono(bytes)).kind).toBe('validation');
+  });
+
+  it('(AC-T30-16) (TC-37) (AC-T30-11) (TC-18) rejects a file without a data chunk and one whose form type is not WAVE', () => {
+    expect(expectErr(parseWav16kMono(riff(FMT))).kind).toBe('validation');
+    const notWave = makeWav({});
+    notWave.set(text('WAVX'), 8);
+    expect(expectErr(parseWav16kMono(notWave)).kind).toBe('validation');
+  });
+
+  it('(AC-T30-16) (TC-38) (AC-T30-13) (TC-29) accepts equal minDurationMs and maxDurationMs when the duration fits', () => {
+    expect(expectOk(parseWav16kMono(makeWav({}), 1000, 1000)).durationMs).toBe(1000);
+  });
+});

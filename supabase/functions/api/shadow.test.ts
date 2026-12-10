@@ -639,4 +639,16 @@ describe('POST /shadow/attempts writes (AC-T30-8, AC-T30-9)', () => {
     expect((await noProvider.post(goodForm())).status).toBe(503);
     expect(noProvider.calls).toHaveLength(0);
   });
+
+  it('(AC-T30-16) (TC-39) (AC-T30-9) (TC-13) (AC-T30-6) (TC-9) an STT failure in "off" mode is recorded with its error kind', async () => {
+    const h = setup({ scoring: false, transcribe: () => Promise.resolve(err(providerError('quota_exhausted', 'stt'))) });
+    expect((await h.post(goodForm())).status).toBe(429);
+    expect(h.calls).toEqual([expect.objectContaining({ capability: 'stt', errorKind: 'quota_exhausted' })]);
+  });
+
+  it('(AC-T30-16) (TC-40) (AC-T30-10) (TC-14) "off" mode passes the paid usage to resolve for stt', async () => {
+    const h = setup({ scoring: false, usage: NtdSchema.parse(42) });
+    expect((await h.post(goodForm())).status).toBe(200);
+    expect(h.resolve.mock.calls.some((c) => c[0] === 'stt' && c[2] === 42)).toBe(true);
+  });
 });

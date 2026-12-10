@@ -63,6 +63,14 @@ describe('ensureTtsAudio (AC-T30-3)', () => {
     expect(h.upload).toHaveBeenCalledTimes(1);
   });
 
+  it('(AC-T30-16) (TC-41) (AC-T30-3) (TC-21) a 1- or 2-byte object (duration computes to 0) is treated as a miss', async () => {
+    for (const bytes of [1, 2]) {
+      const h = setup(() => Promise.resolve(ok({ bytes })));
+      expect(expectOk(await h.run()).cached).toBe(false);
+      expect(h.synthesize).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('(AC-T30-3) (TC-21) a storage error from find is returned without synthesizing', async () => {
     const h = setup(() => Promise.resolve(err({ kind: 'storage_failed' as const, op: 'download' as const, message: 'x' })));
     expect(expectErr(await h.run()).kind).toBe('storage_failed');
