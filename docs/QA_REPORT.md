@@ -107,3 +107,91 @@ QA 擁有的工作文件。每個進 QA 的 PR 追加一節，不覆寫舊內容
 - 非阻擋備註（不構成缺陷）：① `classifyGroqError` 多了選用的第二個參數 `apiKey`。② `AzureSpeechConfig` 型別宣告等號後面少一個空白。③ 真實回應格式由 A-002 驗證。
 - 缺陷：無。
 - 待補驗 AC：本單無。真實回應格式由 A-002 驗證（任務單「不在本單」）。
+
+## PR #259：T-036 履歷上傳與面試題（含 T-036-fix1、T-036-fix2、T-036-fix3）（2026-12-06 16:34 台北時間；G3 合併 2026-12-07 10:55）
+
+- PR：https://github.com/hansheng08/english-coach/pull/259（`task/T-036`，有畫面的前端＋後端＋資料庫 PR）
+- head SHA：`1803b61c0e63f498ac8bc4bfe8a8cc9988466764`（Claude T-036-fix3 `3278f7cd4d51b259449e0252bea0474e12408c28`＋合併 `main` 的 `40a907b3c983180e99f029c821179bc51d9ce84d`；QA 檔以 `[QA]` commit `a1afa1d40ef8619445d7cb8aabf387b7b98d7cfe` 加上，只含 QA 擁有檔）。合併進 main 的 merge commit 為 `89a4c230a1a10a420d910d62e110c26e99ae449c`。
+- CI run：https://github.com/hansheng08/english-coach/actions/runs/47624666085（`pull_request`，同 head，mode full，2026-12-06 15:48:30–16:25:40 台北時間，`## ci-ok: PASS`，`Skipped (not verified): none`）。Vitest 329 個檔、3203 個測試全過；db-test `OK 16 file(s), 505 test(s)`；e2e 160／160；taskcheck：`scope-check: OK`、`ac-coverage: OK`、`report-lint: OK`（T-036、T-036-fix1、T-036-fix2、T-036-fix3），突變 92／92 KILLED。驗收留言：https://github.com/hansheng08/english-coach/pull/259#issuecomment-7454459359
+- 結論：通過。AC-T36-1～AC-T36-10、AC-T36-12～AC-T36-23 通過。AC-T36-11 無法驗證：憲章 §15.9 的 UI 檢查尚未接進 CI（O-022）；E2E TC-13 只覆蓋「有履歷」與刪除確認兩個狀態（360、412、768、1280、1440 五個寬度），需 Hansheng 開預覽網址在手機與電腦上看。
+- 先前退件：
+  - D-1（刪原檔失敗後重試永遠 404、原檔留在雲端）已由 T-036-fix2 修正：依 ARCHITECTURE v1.29 §4.9 第 4 點改成退休 → 刪原檔 → 刪列，物件已不存在視為成功。
+  - D-2（E2E TC-9 的測試 PDF 沒有個資）已由 T-036-fix3 關閉：測資改含虛構電話與 Email，並新增全 0 案例；產品程式未改。
+- QA 探針：`packages/contracts/src/resume.qa.test.ts`、`supabase/functions/_shared/ai/resume-questions.qa.test.ts`、`supabase/functions/_shared/db/resume-store.qa.test.ts`、`supabase/functions/api/resume.qa.test.ts`、`supabase/functions/api/resume-delete-retry.qa.test.ts`、`apps/web/src/api/supabase/resume.qa.test.ts`、`apps/web/src/features/resume/ResumePage.qa.test.ts`、`apps/web/src/features/resume/ResumePage-delete-retry.qa.test.ts`（QA-T36-1～19、QA-T36-R1a、R1b、R2）。
+- 突變：`docs/qa/mutants/T-036.json` 92 筆（M1～M83 沿用，M52 因 fix2 改寫重新定位、不放寬；M84～M92 針對 fix2 的刪除順序與「物件已不存在」判斷），PR run 的 taskcheck 92／92 KILLED。SQL 的突變不在清單（Vitest 執行器跑不到），由 pgTAP 負責。
+- 非阻擋備註（不構成缺陷）：
+  - 部分文案不在 `resume.md`（載入中、讀不到履歷、錯誤卡標題、「舊的履歷與題目沒有變。」、「重新上傳」等），任務單允許文案待 Designer，已集中在 `apps/web/src/features/resume/text.ts`。
+  - `generateResumeQuestions` 多一個 `model` 參數：使用者選的模型確實送到 LLM（QA-T36-8、11）。
+  - `ApiClient` 多 `removeResumeFile`：用組成根注入的 bucket，`fakes.ts` 有預設值。
+  - `file_name`、`pii_removed` 有預設值，資料庫接受空檔名與負數／小數計數（只有 API 擋）：影響僅限本人繞過 API 改自己的列；建議 Architect 後續加 `char_length(file_name) > 0` 與非負整數檢查。
+  - `createResumeStore` 把 Storage 錯誤的 `statusCode` 交出來的轉接沒有單元測試（只靠讀程式）；Storage 刪不存在物件時回不回錯仍未驗證（ARCH v1.29 亦標未驗證），兩種都當成功。訊息含 `not found` 一律視為成功，是任務單 AC-T36-19 指定的規則。
+  - 換新履歷時刪舊檔失敗、或 `POST /resume` 失敗後刪剛上傳的檔失敗，會留下孤兒檔；任務單明文接受（只記 log）。
+- 缺陷：無（D-1、D-2 已修正）。
+- 待補驗 AC：AC-T36-11（預覽網址與憲章 §15.9 UI 檢查，屬 O-022）。
+
+## T-027a：建卡、lookup、enrich 後端與 `ApiClient`（含 T-027a-fix1；`task/T-027a`；2026-12-07 台北時間）
+
+- PR：https://github.com/hansheng08/english-coach/pull/264（`task/T-027a`，library PR，沒有畫面，只驗單元層與 AC 語意）
+- head SHA：`f5ba25de0eaef38343d86b83d09f6378b176217b`（合併 `main` 的 `a8df32245c63daf552f44b2627cc3c36eefe6bd9`；父提交為 `[QA] T-027a mutants` `587b724c1d3992975fcfa8d88230ad6685f3479d`）。合併乾淨：combined diff 為空；`diff(587b724, f5ba25d)` 與 main 一側（`docs/TASKS.md`、`docs/tasks/T-027a-fix1.md`）相同，沒有產品檔重疊。`mergeStateStatus` 為 CLEAN。
+- CI run：https://github.com/hansheng08/english-coach/actions/runs/47756505114（`pull_request`，同 head，attempt 1，2026-12-07 13:28:12–13:44:13 台北時間，`## ci-ok: PASS`，`Skipped (not verified): none`）。Vitest 335 個檔、3271 個測試全過；db-test `OK 17 file(s), 523 test(s)`（db job `Result: PASS`）；e2e 160 通過、0 失敗；突變 15／15 KILLED（M1～M15）；`scope-check`、`ac-coverage`、`report-lint`（`T-027a.md`、`T-027a-fix1.md`）均 OK。同一 head 的 push run https://github.com/hansheng08/english-coach/actions/runs/47756499071 success（`ci-ok (push)`，依設計略過 db／e2e／taskcheck）。`g3-comment-guard`（commits/f5ba25d/status）success，「0 comment(s), no violation」。
+- 驗收範圍：依憲章 2026-12-06 修訂第 1 點，fix1 只看 `861ad8d..7a44d76`；update-branch 只核對合併是否乾淨與 main 帶入的檔。沒有重跑突變、全量 vitest、db、e2e。
+- 結論：通過。AC-T27-1～AC-T27-9、AC-T27-15～AC-T27-18 通過；D-1 已關閉。AC-T27-3 為單元層通過（見前置 5）。
+- AC：
+  - AC-T27-1 通過：D-1 已由 fix1 修正。
+  - AC-T27-2 通過；E1「含 chunk」與 S1 比對改由 AC-T27-18 規定。
+  - AC-T27-3 通過（單元層）；PostgREST 實際回傳形狀見前置 5。
+  - AC-T27-4～AC-T27-9、AC-T27-15、AC-T27-16 通過。
+  - AC-T27-17 通過：TC-14～16 與 trim／省略案例。
+  - AC-T27-18 通過：檔案不含 `chunkKey`／`detectChunkHits`；大小寫與連續空白折疊、連字號不折疊。
+- 範圍：產品與測試變更都在任務單「要做」清單內；main 併入的只有任務單與 TASKS.md。
+- 缺陷：無（D-1 已關閉）。
+- 非阻擋備註：
+  - TC-16 不能單獨證明 handler 有呼叫 `checkMeaningZh`（請求 schema 先擋 `'OK'`）；trim 案例有鎖住寫入。不另開修正單。
+  - E1 的「含 chunk」改為內部子字串＋詞界，不再用 `detectChunkHits`，這是 AC-T27-18 的規定。
+  - 規則名 `adr027-01` 沒有對應 ADR-027。
+- 前置 5（§4.22.6 PostgREST 四項）：EVENTS.log 有 2026-12-07 11:05 派 SRE，以及標為 11:13、註明「補記於 13:14」的完成紀錄（本機 supabase start，main `89a4c23`，CLI 3.2.0，未連雲端）。已記下：回傳長度 1 的陣列、`r_card` 為巢狀物件且含 `chunk_key`、`p_priority_new` 為 null 時 HTTP 400 與 code `22004`。未記錄 ARCH 寫死的 message（`create_card: p_priority_new must not be null`）。另記了 `r_already_collected` 新建 false、重複 true（同 id），不在四項之內。因此不以該紀錄把 AC-T27-3 改為完整通過。QA 未自行實測。
+- 突變：`docs/qa/mutants/T-027a.json` 15 筆，PR run 15／15 KILLED。
+
+## T-025b：備料補齊——種子補位、批次 enrich、中午素材、跟讀 TTS 預先產生（含 T-025b-fix1、T-025b-fix2；`task/T-025b`；2026-12-07～2026-12-08 台北時間）
+
+- PR：https://github.com/hansheng08/english-coach/pull/268（`task/T-025b`，library PR，沒有畫面，只驗單元層與 AC 語意）。2026-12-08 09:22 台北時間合併，merge commit `569609f50e4b7dafa917f8300880203709b4b9e1`（父提交為 main 的 `2454c361e79e801905d5aec344b381cd928d4407` 與 PR head）。
+- 最終驗收 head：`0e291ec59a267361bbc2ab5fb5aa390dd8a48815`（`Merge branch 'main' into task/T-025b`，父提交為 `[QA] T-025b mutants: remove equivalent M38` `ec1e19e5e7ceb0bc1ed47aa4f95e4c25ad6e36d0` 與 main `2454c361e79e801905d5aec344b381cd928d4407`）。相對 fix2 `2765155` 與 `ec1e19e` 的差異只有 `docs/TASKS.md`、`docs/tasks/T-025b.md`、`docs/tasks/T-025b-fix1.md`、`docs/tasks/T-025b-fix2.md`（純 docs 的 main 合併）。`mergeStateStatus` 為 CLEAN。
+- CI run：https://github.com/hansheng08/english-coach/actions/runs/47841012806（`pull_request`，同 head，attempt 1，2026-12-07 22:21:59–22:44:27 台北時間，`## ci-ok: PASS`，`Skipped (not verified): none`；ci-guard、e2e、db、bundle、check、taskcheck、ci-ok 全部實際執行且成功）。Vitest 336 個檔、3335 個測試全過；db-test `OK 18 file(s), 556 test(s)`（含 `t025b_top_up_seed_cards_test.sql`，db job `Result: PASS`）；e2e 160 通過；突變 48／48 KILLED；`scope-check`、`ac-coverage`、`report-lint`（`T-025b.md`、`T-025b-fix1.md`、`T-025b-fix2.md`）均 OK。同一 head 的 push run https://github.com/hansheng08/english-coach/actions/runs/47840997286 success（`ci-ok (push)`，依設計略過 db／e2e／taskcheck）。`g3-comment-guard` success。前一個 head `ec1e19e` 的 PR run https://github.com/hansheng08/english-coach/actions/runs/47837422917 也是 success。合併後 main 上 `569609f` 的 push run https://github.com/hansheng08/english-coach/actions/runs/47961991670 success。
+- G3 驗收留言：https://github.com/hansheng08/english-coach/pull/268#issuecomment-7485744704 （第一行為「QA 通過：AC-T25-20～AC-T25-29、AC-T25-33～AC-T25-43」，已與預先備好的最終版逐位元組比對相同）。
+- 驗收範圍：依憲章 2026-12-06 修訂第 1 點，CI 已涵蓋的（vitest、e2e、pgTAP、突變、taskcheck）取 PR CI，不重跑。QA 做 AC 語意、CI 測不到的行為與範圍，並以單點修改探測測試是否真的鎖住 AC。第一輪驗收讀了 `eae290d`（含 `[QA] ae13f3c`）與 fix1 `028ac23` 的全部產品與測試檔；fix2 審查 `1b6bbc6..2765155`；最後一個 head 只複驗增量（純 docs）。
+- 範圍檢查：34 個檔案（第一輪）全在任務單允許清單內；fix1 只動 2 個檔案；fix2 只動 4 個測試檔與 `docs/reports/T-025b-fix2.md`（+171／−1，−1 是 import 行），沒有產品程式、`*.qa.test.ts`、突變檔的變更。PR 的 taskcheck 列 37 個變更檔，多出的是 fix2 與 `[QA]` 突變檔。
+- 結論：通過。AC-T25-20～AC-T25-29、AC-T25-33～AC-T25-43 通過，修正輪新增的 AC-T25-44（fix1）與 AC-T25-45（fix2）通過；D-1 已關閉。
+- 驗收歷程：
+  - 第一輪（head `028ac23`）：產品行為與 ARCH 一致，但單點修改探測顯示 20 處修改後測試仍全過，退件（D-1，測試鎖定不足，中）。同時寫入 `docs/qa/mutants/T-025b.json`（49 筆，`1b6bbc6`）。
+  - fix2（`2765155`）：只補測試（TC-68～73）。Claude run 的 run-mutants 有 19 筆 `MU-UNEXPECTED`（被 fix2 新測試殺死、不含原 expectFail）與 M38 存活。QA 逐筆找出殺死它們的測試並更新 expectFail（`8678dce`）。
+  - M38：見下方「突變 M38」。
+- AC：
+  - AC-T25-20 通過（單元層）：補位 limit、順序、rpc 參數有測試鎖住；PostgREST 實際回傳形狀未實測。
+  - AC-T25-21 通過：`enrichBatch` 有直接測試（逾時、輸出上限、重複與未送出的 `i`、去標記）與只補空欄位（fix2 TC-71、TC-72）。
+  - AC-T25-22 通過：單次請求、`i` 序號、8192／30000、補位卡不送、任何 err 不讓計畫失敗。
+  - AC-T25-23 通過：重複與未送出 `i`；§4.14.2 各欄邊界（`plain_en` 5～25 詞、換行、虛詞、`context_zh` 1～60 字與漢字、恰 3 個干擾項）由 fix2 TC-68～70 鎖住。
+  - AC-T25-24 通過：`shuffleBlocks` 固定輸出（與獨立參考實作一致）；blocks 3～6 個與語塊只佔 1 塊由 fix2 TC-70 鎖住。
+  - AC-T25-25 通過：順延、補位、`noon_items`／`card_ids` 對應、state／due_date 不變。
+  - AC-T25-26 通過（單元層）：快取、合成、上傳、`recordCall`、失敗不重試有鎖；真實 TTS 服務未驗證。
+  - AC-T25-27 通過（單元層）：`seed_remaining` 取自 `countUnusedSeeds`，錯誤形狀 → null；PostgREST 實際回傳形狀未實測。
+  - AC-T25-28 通過：`prng.ts` 未改動，測試固定前 5 個輸出。
+  - AC-T25-29 通過：新 `PlanStore` 函式皆帶 `user_id`；`PlanDeps` 新欄位必填、預設值與 `AppError` 型別。
+  - AC-T25-33 通過：`category_skipped` 只記實際 `news_unavailable` 的類別。
+  - AC-T25-34 通過：`claimed_at.lt."…"` 雙引號有鎖。
+  - AC-T25-35～AC-T25-41 通過：重試路徑單一快照與一次用量查詢；失敗路徑不呼叫 LLM 且計畫仍 `ready`；已凍結名單的重試不搶租約；六種原因與優先順序（兩個入口一致）；`llm_batch_failed` 只在有卡被送進且請求失敗時寫入；`/noon/today` 與 `/plan/today` 回凍結的 `noonFallbackReason`；`PlanLlm` 型別與 `toPlanLlmFailure` 接線。
+  - AC-T25-42 通過：migration 與 pgTAP 檔符合 ARCH 清單，PR run 的 db job 通過。
+  - AC-T25-43 通過：缺口公式與 `PlanDbClient.rpc` 轉接。
+  - AC-T25-44（fix1）、AC-T25-45（fix2）通過。
+- 缺陷：無（D-1 已關閉）。
+- 突變 M38：`docs/qa/mutants/T-025b.json` 原有 49 筆，其中 M38（`packages/domain/src/noon.ts` 的 `contextOf`，`length >= 1` 改成 `length >= 0`）是等價突變：`contextOf` 先 `trim`，再對同一個 `trim` 後的字串要求 `length >= 1 && length <= 60 && HAN.test(t)`；長度 0 代表空字串，而 `HAN.test('')` 為 false，所以 `>= 1` 與 `>= 0` 對任何輸入結果相同，任何測試都殺不死。`tooling/run-mutants.mjs` 的 schema 只允許 `id`、`file`、`before`、`after`、`expectFail`，沒有等價或略過標記。刪除 M38 經 Hansheng 於 2026-12-07 核准，以獨立 `[QA]` 提交 `ec1e19e` 執行；刪除後共 48 筆，本機實跑與 PR run 都是 48／48 KILLED。
+- 非阻擋備註：
+  - TC-73（低）：`PREGENERATE_TTS_TIMEOUT_MS` 的測試只斷言常數值，不驗證實際傳入 `synthesize` 的逾時（假 TTS 不看逾時）；呼叫處若改成別的字面值，測試不會抓到。
+  - 干擾選項與同義詞比對只做 `toLowerCase`、`trim`、壓空白，與 T-027a 一致，連字號與標點不折疊。
+  - `enrichBatch` 部分寫回失敗時整批不採用（保守作法，不讓計畫失敗）。
+  - `seed_chunk_id` 為全域唯一，多使用者時第二位無法轉同一顆種子；目前單一使用者不影響。
+  - `PREGENERATE_TTS_TIMEOUT_MS` 與 T-021 的 TTS 逾時常數重複定義。
+  - T-061a 的「reason 為 null」測試，因重試需要可用的 LLM，預期值被合理調整（報告已列）。
+- 未驗證：
+  - PostgREST（supabase-js）對 `top_up_seed_cards`（陣列）與 `count_unused_seeds`（數字）的實際回傳形狀；SRE 只記錄過 `create_card`。AC-T25-20、AC-T25-27 因此只算單元層通過。
+  - 真實 TTS 服務與 Edge Function 執行環境的接線（本機沒有 Deno）；AC-T25-26 只算單元層通過。
+- 突變：`docs/qa/mutants/T-025b.json` 48 筆，PR run 48／48 KILLED。

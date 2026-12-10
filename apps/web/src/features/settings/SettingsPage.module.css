@@ -321,3 +321,26 @@
     transition: background var(--motion-duration-fast) var(--motion-ease-standard);
   }
 }
+
+.resumeSummary {
+  display: flex;
+  min-width: 0;
+}
+
+.resumeName {
+  display: flex;
+  min-width: 0;
+}
+
+.resumeBase {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resumeExt,
+.resumeCount {
+  flex: none;
+  white-space: nowrap;
+}

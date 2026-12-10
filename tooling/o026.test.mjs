@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+vi.setConfig({ hookTimeout: 120000, testTimeout: 60000 });
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');

@@ -1,0 +1,608 @@
+{
+  "task": "T-037b",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "export const EVENING_MAX_DURATION_MS = 180_000;",
+      "after": "export const EVENING_MAX_DURATION_MS = 179_000;",
+      "expectFail": [
+        "(AC-T37-21) (TC-1)",
+        "(AC-T37-24) (TC-5)",
+        "(AC-T37-24) (TC-6)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "export const EVENING_MIME = 'audio/webm;codecs=opus';",
+      "after": "export const EVENING_MIME = 'audio/webm';",
+      "expectFail": [
+        "(QA-T37B-1)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "const EVENING_BITS_PER_SECOND = 32_000;",
+      "after": "const EVENING_BITS_PER_SECOND = 24_000;",
+      "expectFail": [
+        "(AC-T37-21) (TC-1)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "const TIMESLICE_MS = 1000;",
+      "after": "const TIMESLICE_MS = 500;",
+      "expectFail": [
+        "(AC-T37-21) (TC-1)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "const NOTIFY_EVERY_MS = 100;",
+      "after": "const NOTIFY_EVERY_MS = 200;",
+      "expectFail": [
+        "(AC-T37-23) (TC-4)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    case 'SecurityError':\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-22) (TC-2)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    case 'OverconstrainedError':\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-22) (TC-2)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    case 'TypeError': // `navigator.mediaDevices` 不存在時，呼叫 `getUserMedia` 會丟 TypeError\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-22) (TC-2)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "return fail('failed', 'could not start recording');",
+      "after": "return fail('unsupported', 'could not start recording');",
+      "expectFail": [
+        "(AC-T37-22) (TC-2)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "Math.floor(Math.min(maxMs, Math.max(0, deps.now() - s.startedAt)))",
+      "after": "Math.floor(Math.max(0, deps.now() - s.startedAt))",
+      "expectFail": [
+        "(QA-T37B-4)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    stopRecorder(s);\n    s.releaseHold();\n    for (const track of s.stream?.getTracks() ?? []) track.stop();\n    setState({ kind: 'limit'",
+      "after": "    stopRecorder(s);\n    for (const track of s.stream?.getTracks() ?? []) track.stop();\n    setState({ kind: 'limit'",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    s.releaseHold();\n    for (const track of s.stream?.getTracks() ?? []) track.stop();\n    setState({ kind: 'limit'",
+      "after": "    s.releaseHold();\n    setState({ kind: 'limit'",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    s.limited = true;\n    stopRecorder(s);",
+      "after": "    s.limited = true;",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "setState({ kind: 'limit', capturedMs: maxMs });",
+      "after": "setState({ kind: 'limit', capturedMs: maxMs - 1 });",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)",
+        "(AC-T37-24) (TC-7)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "      s.cancelAuto = deps.schedule(maxMs, () => {\n        enterLimit(s);\n      });",
+      "after": "      s.cancelAuto = null;",
+      "expectFail": [
+        "(QA-T37B-3)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    if (!deps.isTypeSupported(EVENING_MIME)) return err(fail('unsupported', 'webm/opus recording is not supported'));\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-22) (TC-3)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "deps.getUserMedia({ audio: { channelCount: 1 } })",
+      "after": "deps.getUserMedia({ audio: true })",
+      "expectFail": [
+        "(AC-T37-21) (TC-1)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    s.startedAt = deps.now();",
+      "after": "    s.startedAt = 0;",
+      "expectFail": [
+        "(QA-T37B-2)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "      if (state.kind !== 'idle') return err(fail('failed', 'recorder is already in use'));",
+      "after": "      if (state.kind === 'recording') return err(fail('failed', 'recorder is already in use'));",
+      "expectFail": [
+        "(QA-T37B-5)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "        if (released) return;\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)",
+        "(AC-T37-26) (TC-10)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "(state.kind !== 'recording' && state.kind !== 'limit')",
+      "after": "state.kind === 'idle'",
+      "expectFail": [
+        "(AC-T37-25) (TC-9)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "      if (audio.byteLength === 0) return err(fail('failed', 'no audio was recorded'));\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-25) (TC-9)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "      cancelWait();\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)",
+        "(AC-T37-25) (TC-8)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "      s.markStopped();\n      teardown(s);\n      if (state.kind !== 'idle')",
+      "after": "      s.markStopped();\n      if (state.kind !== 'idle')",
+      "expectFail": [
+        "(AC-T37-26) (TC-10)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    teardown(s);\n    setState({ kind: 'idle' });\n  }\n\n  async function open",
+      "after": "    teardown(s);\n  }\n\n  async function open",
+      "expectFail": [
+        "(AC-T37-22) (TC-3)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "    s.markStopped();\n    teardown(s);\n    setState({ kind: 'idle' });\n  }\n\n  async function open",
+      "after": "    s.markStopped();\n    setState({ kind: 'idle' });\n  }\n\n  async function open",
+      "expectFail": [
+        "(AC-T37-22) (TC-3)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "        stopRecorder(s);\n        teardown(s);\n        if (session === s) {",
+      "after": "        stopRecorder(s);\n        if (session === s) {",
+      "expectFail": [
+        "(AC-T37-22) (TC-2)",
+        "(AC-T37-22) (TC-3)",
+        "(AC-T37-26) (TC-10)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "        listeners.delete(listener);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-23) (TC-4)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "return ok({ audio, mime: 'audio/webm' as const, durationMs, limited });",
+      "after": "return ok({ audio, mime: 'audio/webm' as const, durationMs, limited: false });",
+      "expectFail": [
+        "(AC-T37-24) (TC-6)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "apps/web/src/audio/evening-recorder.ts",
+      "before": "  for (const part of parts) {",
+      "after": "  for (const part of [...parts].reverse()) {",
+      "expectFail": [
+        "(AC-T37-25) (TC-8)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "apps/web/src/audio/evening-pending.ts",
+      "before": "meta: { questionId: info.questionId, kind: info.kind },",
+      "after": "meta: { questionId: info.questionId },",
+      "expectFail": [
+        "(AC-T37-27) (TC-11)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "apps/web/src/audio/evening-pending.ts",
+      "before": "durationMs: rec.durationMs,",
+      "after": "durationMs: 0,",
+      "expectFail": [
+        "(AC-T37-27) (TC-11)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "apps/web/src/audio/evening-pending.ts",
+      "before": "createdAt: info.createdAt,",
+      "after": "createdAt: new Date().toISOString(),",
+      "expectFail": [
+        "(AC-T37-28) (TC-12)",
+        "(AC-T37-27) (TC-11)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "apps/web/src/audio/evening-pending.ts",
+      "before": "audio: rec.audio,",
+      "after": "audio: rec.audio.slice(0, Math.max(0, rec.audio.byteLength - 1)),",
+      "expectFail": [
+        "(AC-T37-27) (TC-11)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "  if (known.success) return { kind: 'needs_retry', answerId: known.data };\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "  if (!uploaded.ok) return { kind: 'failed', error: uploaded.error };\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-33) (TC-19)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "    await deps.store.remove(rec.id);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "    await rememberAnswerId(sent.value.answerId);\n    await deps.store.remove",
+      "after": "    await deps.store.remove",
+      "expectFail": [
+        "(QA-T37B-6)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "    await rememberAnswerId(error.answerId);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "    return { kind: 'needs_retry', answerId: error.answerId };",
+      "after": "    await deps.store.remove(rec.id);\n    return { kind: 'needs_retry', answerId: error.answerId };",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "  if (error.kind === 'conflict' && error.answerId !== undefined) {",
+      "after": "  if (error.kind === 'conflict' && error.answerId === 'never') {",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)",
+        "(AC-T37-33) (TC-19)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "error.issues.some((i) => i.path === 'audio')",
+      "after": "error.issues.length >= 0",
+      "expectFail": [
+        "(AC-T37-33) (TC-19)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "return { kind: 'rejected', error };",
+      "after": "return { kind: 'failed', error };",
+      "expectFail": [
+        "(AC-T37-33) (TC-19)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "submitEveningAnswer({ uploadId: rec.id,",
+      "after": "submitEveningAnswer({ uploadId: String(rec.meta['questionId']),",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "apps/web/src/audio/evening-submit.ts",
+      "before": "deps.uploadEveningAudio(rec.id, rec.audio)",
+      "after": "deps.uploadEveningAudio(`${rec.id}-x`, rec.audio)",
+      "expectFail": [
+        "(AC-T37-33) (TC-18)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "`${user.id}/evening/${uploadId}.webm`",
+      "after": "`evening/${user.id}/${uploadId}.webm`",
+      "expectFail": [
+        "(AC-T37-30) (TC-13)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "{ contentType: 'audio/webm', upsert: false }",
+      "after": "{ contentType: 'audio/webm;codecs=opus', upsert: false }",
+      "expectFail": [
+        "(AC-T37-30) (TC-13)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "{ contentType: 'audio/webm', upsert: false }",
+      "after": "{ contentType: 'audio/webm', upsert: true }",
+      "expectFail": [
+        "(AC-T37-30) (TC-13)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "[e.status, originalStatus, e.statusCode]",
+      "after": "[originalStatus, e.statusCode]",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "[e.status, originalStatus, e.statusCode]",
+      "after": "[e.status, originalStatus]",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": " || e.error === 'Duplicate';",
+      "after": ";",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "(v) => v === 409 || v === '409'",
+      "after": "(v) => v === 409",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "(v) => v === 409 || v === '409'",
+      "after": "(v) => v === '409'",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "      if (error === null || isAlreadyExists(error)) return ok(null);\n      return err({ kind: 'storage_failed', op: 'upload', message: 'upload failed' });",
+      "after": "      return ok(null);",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "      if (error === null || isAlreadyExists(error)) return ok(null);\n      return err({ kind: 'storage_failed', op: 'upload',",
+      "after": "      if (error === null || isAlreadyExists(error)) return ok(null);\n      return err({ kind: 'storage_failed', op: 'download',",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "() => ({ kind: 'storage_failed' as const, op: 'upload' as const, message: 'upload failed' }),",
+      "after": "() => ({ kind: 'storage_failed' as const, op: 'download' as const, message: 'upload failed' }),",
+      "expectFail": [
+        "(AC-T37-30) (TC-14)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "postApi('/evening/answers', body.data)",
+      "after": "postApi('/evening/answer', body.data)",
+      "expectFail": [
+        "(AC-T37-31) (TC-15)"
+      ]
+    },
+    {
+      "id": "M58",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const parsed = EveningAnswerResponseSchema.safeParse(json.value);",
+      "after": "const parsed = { success: true as const, data: json.value as EveningAnswerResponse };",
+      "expectFail": [
+        "(AC-T37-31) (TC-15)"
+      ]
+    },
+    {
+      "id": "M59",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": ": { kind: 'conflict', entity: 'answer', message: body.message, answerId: body.answerId };",
+      "after": ": { kind: 'conflict', entity: 'card', message: body.message, answerId: body.answerId };",
+      "expectFail": [
+        "(AC-T37-31) (TC-16)"
+      ]
+    },
+    {
+      "id": "M60",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": ": { kind: 'conflict', entity: 'answer', message: body.message, answerId: body.answerId };",
+      "after": ": { kind: 'conflict', entity: 'answer', message: body.message };",
+      "expectFail": [
+        "(AC-T37-31) (TC-16)"
+      ]
+    },
+    {
+      "id": "M61",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "? { kind: 'conflict', entity: 'card', message: body.message }",
+      "after": "? { kind: 'conflict', entity: 'answer', message: body.message }",
+      "expectFail": [
+        "(AC-T37-31) (TC-16)"
+      ]
+    },
+    {
+      "id": "M62",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "audioBucket: supabase.storage.from('audio'),",
+      "after": "audioBucket: supabase.storage.from('tts'),",
+      "expectFail": [
+        "(QA-T37B-7)"
+      ]
+    },
+    {
+      "id": "M63",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "uploadEveningAudio: () => Promise.resolve(ok(null)),",
+      "after": "uploadEveningAudio: () => Promise.resolve(err({ kind: 'internal' as const, message: 'mock' })),",
+      "expectFail": [
+        "(AC-T37-32) (TC-17)"
+      ]
+    },
+    {
+      "id": "M64",
+      "file": "apps/web/src/api/mock/index.ts",
+      "before": "export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';",
+      "after": "export const MOCK_EVENING_TRANSCRIPT = '';",
+      "expectFail": [
+        "(AC-T37-32) (TC-17)"
+      ]
+    },
+    {
+      "id": "M65",
+      "file": "apps/web/src/api/test/fakes.ts",
+      "before": "notStubbed('uploadEveningAudio')",
+      "after": "notStubbed('upload')",
+      "expectFail": [
+        "(AC-T37-32) (TC-17)"
+      ]
+    },
+    {
+      "id": "M66",
+      "file": "apps/web/src/api/test/fakes.ts",
+      "before": "notStubbed('submitEveningAnswer')",
+      "after": "notStubbed('submit')",
+      "expectFail": [
+        "(AC-T37-32) (TC-17)"
+      ]
+    }
+  ]
+}

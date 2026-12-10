@@ -3,17 +3,46 @@ import {
   err,
   httpStatusOf,
   NoonTodaySchema,
+  NtdSchema,
   ok,
   toApiErrorBody,
+  type LlmProvider,
+  type LlmRequest,
   type NoonFallbackReason,
   type PlanFailure,
+  type ProviderError,
+  type Result,
 } from '@english-coach/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TokenClaims } from '../_shared/db/auth.ts';
-import { makeTestPlanStore } from '../_shared/db/test/fakes.ts';
+import { makeTestPlanStore, makeTestSettingsStore, makeTestUserDb } from '../_shared/db/test/fakes.ts';
+import { createRegistry, type Registry } from '../_shared/providers/registry.ts';
 import { cardId, date, dbFailed, memStore, newCard, readyPlanFrom, type MemOptions, type MemRow } from '../_shared/plan/test/mem-store.ts';
 import { createRouter, ROUTES } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
+
+/** A fake `gemini` LlmProvider: validates the reply with the request's own schema (like an adapter) and records every request. */
+function fakeLlm(reply: (req: LlmRequest<unknown>) => Result<unknown, ProviderError>) {
+  const calls: LlmRequest<unknown>[] = [];
+  const provider: LlmProvider = {
+    id: 'gemini',
+    capability: 'llm',
+    tier: 'free',
+    displayName: 'Fake',
+    generate<T>(req: LlmRequest<T>): Promise<Result<T, ProviderError>> {
+      calls.push(req);
+      const r = reply(req);
+      if (!r.ok) return Promise.resolve(err(r.error));
+      const parsed = req.schema.safeParse(r.value);
+      return Promise.resolve(
+        parsed.success ? ok(parsed.data) : err({ kind: 'invalid_response', provider: 'gemini', capability: 'llm', message: 'fake' }),
+      );
+    },
+    stream: () => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.resolve({ done: true as const, value: undefined }) }) }),
+  };
+  return { provider, calls };
+}
+const registryOf = (provider: LlmProvider) => createRegistry({ providers: [provider], env: () => undefined });
 
 const GOOD: TokenClaims = { role: 'authenticated', sub: '3f2b8c1e-5a4d-4e7b-9c1a-0d2e6f7a8b9c', is_anonymous: false };
 const NOW = new Date('2026-11-27T04:00:00Z'); // Taipei 2026-11-27 12:00
@@ -65,12 +94,14 @@ const readyRow = (reason: NoonFallbackReason | null): MemRow => {
   return { plan, claimedAt: ago(7200), noon: frozenNoon(reason), frozen: FROZEN_LIST };
 };
 
-function setup(opts: MemOptions = {}) {
+type RouteOverrides = Parameters<typeof makeTestRouteDeps>[0];
+
+function setup(opts: MemOptions = {}, route: RouteOverrides = {}) {
   const { store, state } = memStore(opts);
   const handle = createRouter(
     makeTestRouterDeps({
       auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
-      routeDeps: ok(makeTestRouteDeps({ now: () => NOW, planStore: () => store })),
+      routeDeps: ok(makeTestRouteDeps({ now: () => NOW, planStore: () => store, ...route })),
     }),
   );
   const post = async (path: string, body: string | undefined, headers: Record<string, string> = bearer) => {
@@ -253,9 +284,10 @@ describe('POST /noon/today after the list is frozen (§4.14.6)', () => {
   });
 });
 
-describe('the reason is always null in T-061a (§4.14.6)', () => {
-  it('(AC-T61-12) (TC-20) a retry freezes with reason null and answers noonFallbackReason null, not unknown', async () => {
-    const s = setup({ row: failedRow(), cards: [newCard(1)] });
+describe('the reason on the retry path (§4.14.6)', () => {
+  it('(AC-T61-12) (TC-20) a retry with a working LLM that has nothing to fix freezes with reason null and answers noonFallbackReason null, not unknown', async () => {
+    const llm = fakeLlm(() => ok({ items: [] }));
+    const s = setup({ row: failedRow(), cards: [newCard(1)] }, { providers: registryOf(llm.provider) });
     const { json } = await s.noon({ retry: true });
     expect(s.state.noonFreezes.map((f) => f.reason)).toEqual([null]);
     expect(json.status === 'ready' ? json.noonFallbackReason : 'x').toBeNull();
@@ -268,6 +300,95 @@ describe('the reason is always null in T-061a (§4.14.6)', () => {
     const r = await s.post('/plan/today', undefined);
     expect(r.status).toBe(200);
     expect(JSON.parse(r.text)).toMatchObject({ status: 'ready', noonFallbackReason: null });
+  });
+});
+
+const usageOf = (value: number) => () => Promise.resolve(ok(NtdSchema.parse(value)));
+
+describe('T-025b: the retry path assembles settings, usage and resolve (§4.14.6)', () => {
+  it('(AC-T25-35) (TC-49) a retry reads settings once, usage once, resolves with the pick snapshot and records one provider_call per sent request; the check path does none of it', async () => {
+    const read = vi.fn(() => Promise.resolve(ok({ settings: {}, slotStart: {} })));
+    const usage = vi.fn(usageOf(0));
+    const insertProviderCall = vi.fn(() => Promise.resolve(ok(null)));
+    const llm = fakeLlm(() => ok({ items: [] }));
+    const real = registryOf(llm.provider);
+    const resolveCalls: { readonly capability: string; readonly pick: unknown }[] = [];
+    const resolve: Registry['resolve'] = (capability, pick, used) => {
+      resolveCalls.push({ capability, pick });
+      return real.resolve(capability, pick, used);
+    };
+    const route = {
+      providers: { ...real, resolve },
+      settingsStore: () => makeTestSettingsStore({ read, paidUsageThisMonthNtd: usage }),
+      userDb: () => makeTestUserDb({ insertProviderCall }),
+    };
+
+    const check = setup({ row: failedRow(), cards: [newCard(1)] }, route);
+    expect((await check.noon({ retry: false })).json.status).toBe('failed');
+    expect([read.mock.calls.length, usage.mock.calls.length, resolveCalls.length, insertProviderCall.mock.calls.length]).toEqual([0, 0, 0, 0]);
+
+    const retry = setup({ row: failedRow(), cards: [newCard(1)] }, route);
+    expect((await retry.noon({ retry: true })).json.status).toBe('ready');
+    expect([read.mock.calls.length, usage.mock.calls.length, resolveCalls.length]).toEqual([1, 1, 2]); // llm and tts share the one snapshot
+    expect(resolveCalls[0]?.capability).toBe('llm');
+    expect(resolveCalls[0]?.pick).toMatchObject({ llm: { provider: 'gemini' } });
+    expect(resolveCalls[1]?.pick).toBe(resolveCalls[0]?.pick);
+    expect(llm.calls).toHaveLength(1); // the one noon material request (the card has an example and a meaning, so no enrich)
+    expect(insertProviderCall).toHaveBeenCalledTimes(llm.calls.length);
+  });
+
+  it('(AC-T25-36) (TC-50) a settings read failure and a usage read failure on the retry path freeze the plain list: no LLM call, no noon_failure, ready', async () => {
+    const llm = fakeLlm(() => ok({ items: [] }));
+    const cases: readonly [string, Parameters<typeof makeTestSettingsStore>[0], NoonFallbackReason][] = [
+      ['settings', { read: () => Promise.resolve(err(dbFailed())) }, 'settings_read_failed'],
+      ['usage', { paidUsageThisMonthNtd: () => Promise.resolve(err(dbFailed())) }, 'usage_read_failed'],
+    ];
+    for (const [, settings, reason] of cases) {
+      const s = setup({ row: failedRow(), cards: [newCard(1)] }, { providers: registryOf(llm.provider), settingsStore: () => makeTestSettingsStore(settings) });
+      const { json } = await s.noon({ retry: true });
+      expect(json.status === 'ready' ? json.noonFallbackReason : 'x').toBe(reason);
+      expect(s.state.noonFails).toEqual([]);
+      expect(s.state.noonFreezes[0]?.noonItems[0]).toMatchObject({ card_id: cardId(1), plain_en: null, distractors: null, context_zh: null });
+    }
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('(AC-T25-37) (TC-51) a frozen list (even the no-LLM one) is answered as is on retry: no lease, no seeds, no enrich, no LLM, no settings read', async () => {
+    const read = vi.fn(() => Promise.resolve(ok({ settings: {}, slotStart: {} })));
+    const llm = fakeLlm(() => ok({ items: [] }));
+    const s = setup(
+      { row: failedRow({ noon: frozenNoon('resolve_failed'), frozen: FROZEN_LIST }), cards: [newCard(1)], seeds: [{ chunk: 'seed one', batch: 1 }] },
+      { providers: registryOf(llm.provider), settingsStore: () => makeTestSettingsStore({ read }) },
+    );
+    const { json } = await s.noon({ retry: true });
+    expect(json).toMatchObject({ status: 'ready', cardIds: FROZEN_LIST.cardIds, seedRemaining: 4, noonFallbackReason: 'resolve_failed' });
+    expect(s.state.noonClaims).toEqual([]);
+    expect(s.state.topUps).toEqual([]);
+    expect(s.state.enrichWrites).toEqual([]);
+    expect(llm.calls).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T25-37) (TC-58) a list frozen with usage_read_failed keeps its reason when a retry comes in with a working LLM', async () => {
+    const llm = fakeLlm(() => ok({ items: [] }));
+    const s = setup({ row: failedRow({ noon: frozenNoon('usage_read_failed'), frozen: FROZEN_LIST }) }, { providers: registryOf(llm.provider) });
+    const { json } = await s.noon({ retry: true });
+    expect(json).toMatchObject({ status: 'ready', cardIds: FROZEN_LIST.cardIds, noonFallbackReason: 'usage_read_failed' });
+    expect(s.state.noonClaims).toEqual([]);
+  });
+
+  it('(AC-T25-40) (TC-56) both ready answers carry the frozen reason; failed and pending carry no such key; never unknown', async () => {
+    const viaNoon = setup({ row: failedRow({ noon: frozenNoon('no_consent'), frozen: FROZEN_LIST }) });
+    expect((await viaNoon.noon({ retry: false })).json).toMatchObject({ status: 'ready', noonFallbackReason: 'no_consent' });
+    const viaPlan = setup({ row: readyRow('no_consent') });
+    const plan = JSON.parse((await viaPlan.post('/plan/today', undefined)).text) as Record<string, unknown>;
+    expect(plan).toMatchObject({ status: 'ready', noonFallbackReason: 'no_consent' });
+    const failed = JSON.parse((await setup({ row: failedRow() }).post('/noon/today', JSON.stringify({}))).text) as Record<string, unknown>;
+    const pending = JSON.parse((await setup({ row: pendingRow(ago(30)) }).post('/noon/today', JSON.stringify({}))).text) as Record<string, unknown>;
+    expect(failed['status']).toBe('failed');
+    expect(pending['status']).toBe('pending');
+    for (const body of [failed, pending]) expect('noonFallbackReason' in body).toBe(false);
+    expect(JSON.stringify([plan, failed, pending])).not.toContain('unknown');
   });
 });
 

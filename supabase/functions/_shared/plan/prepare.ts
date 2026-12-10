@@ -10,8 +10,6 @@ import {
   type AppError,
   type ArticleId,
   type DailyPlan,
-  type LlmProvider,
-  type LlmRequest,
   type NewsCategory,
   type NewsChunk,
   type NewsSettings,
@@ -19,10 +17,13 @@ import {
   type PlanFailure,
   type PlanMeta,
   type ProviderError,
+  type ProviderId,
   type Result,
   type ShadowItem,
   type TtsProvider,
   type UserId,
+  type VoiceId,
+  normalizeTtsText,
 } from '@english-coach/contracts';
 import {
   categoryTryOrder,
@@ -33,17 +34,37 @@ import {
 } from '@english-coach/domain';
 import type { CompleteInput, NoonList, PlanStore } from '../db/plan-store.ts';
 import type { ProviderCallRecord } from '../db/provider-call.ts';
+import type { TtsStore } from '../db/tts-store.ts';
 import type { FetchLike } from '../news/http.ts';
 import { findArticle, type IngestDeps, type NewsEvent } from '../news/ingest.ts';
-import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle, type RewriteDeps } from '../news/rewrite.ts';
-import { failing, leaseAndFreeze, noonNotReady, type Failing } from './prepare-noon.ts';
+import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle } from '../news/rewrite.ts';
+import { ttsObjectPath } from '../tts/cache.ts';
+import {
+  failing,
+  leaseAndFreeze,
+  noonNotReady,
+  recordLlmCalls,
+  type Failing,
+  type PlanLlm,
+} from './prepare-noon.ts';
+
+// 兩個入口與重試路徑組 `PlanDeps.llm` 時共用（§4.14.6）：定義在 prepare-noon.ts（避免 prepare ↔ prepare-noon 循環相依），這裡轉出。
+export { noonFallbackFromLlmFailure, toPlanLlmFailure } from './prepare-noon.ts';
+export type { PlanLlm, PlanLlmFailure, PlanLlmStage } from './prepare-noon.ts';
+
+/** 預先產生跟讀 TTS 的逾時（與 `POST /tts` 的 `TTS_TIMEOUT_MS` 同值；`_shared` 不能 import `api/`，所以另列一份）。 */
+export const PREGENERATE_TTS_TIMEOUT_MS = 8000;
 
 export type PlanDeps = {
   readonly store: PlanStore;
-  /** resolve 的結果，或讀設定、解析、取用量的錯誤（`AppError`）；認領成功後才使用（§4.13.4）。 */
-  readonly llm: Result<RewriteDeps, AppError>;
-  /** 同上，TTS 格；預先產生由 T-025b 使用，本單只負責放進來（TTS 格的錯誤不讓計畫失敗）。 */
+  /** resolve 的結果，或讀設定、取用量、resolve 的錯誤（帶階段，`PlanLlmFailure`）；認領成功後才使用（§4.13.4、§4.14.6）。 */
+  readonly llm: PlanLlm;
+  /** 同上，TTS 格；任何錯誤都跳過整段預先產生（不讓計畫失敗）。 */
   readonly tts: Result<TtsProvider, AppError>;
+  /** 預先產生跟讀 TTS 的語音（與 `tts` 同一份 `pick`；快取路徑與合成都用它）。 */
+  readonly ttsVoice: VoiceId;
+  /** 預先產生跟讀 TTS 要查、要上傳的 `tts` bucket。 */
+  readonly ttsStore: TtsStore;
   /** 每次實際送出的 LLM 請求記一筆 provider_call（§4.13.4）；失敗不改變備料結果。 */
   readonly recordCall: (r: ProviderCallRecord) => Promise<Result<null, AppError>>;
   readonly fetch: FetchLike;
@@ -51,6 +72,8 @@ export type PlanDeps = {
   readonly log: (e: NewsEvent) => void;
   /** 一行文字 log（只用於 `plan recordCall kind=…`，不含內容）。 */
   readonly logLine: (line: string) => void;
+  /** 一行各步驟毫秒數（備料、中午、TTS；不含內容與 id），讓 G4 部署時量 150 秒上限；沒給就不記（§4.14.3「時間」）。 */
+  readonly logTiming?: ((line: string) => void) | undefined;
 };
 
 export type ClaimResult =
@@ -156,8 +179,8 @@ async function chooseArticle(
   const { store, llm } = deps;
   // T-055：付費被擋不退回舊文章（ADR-013 決定 6 的例外）；讀設定、解析、取用量失敗寫 internal；都不抓新聞。
   if (!llm.ok) {
-    if (llm.error.kind === 'paid_not_allowed') return err(failing('rewrite', llm.error));
-    if (llm.error.kind === 'db_failed' || llm.error.kind === 'internal') return err(failing('internal', llm.error));
+    if (llm.error.error.kind === 'paid_not_allowed') return err(failing('rewrite', llm.error.error));
+    if (llm.error.error.kind === 'db_failed' || llm.error.error.kind === 'internal') return err(failing('internal', llm.error.error));
   }
   const order = categoryTryOrder(planned, settings.rotation_order);
   const sources = await store.listNewsSources();
@@ -168,7 +191,7 @@ async function chooseArticle(
     now: deps.now(),
     lookbackHours: settings.lookback_hours,
     isUsed: (key) => store.isArticleUsed(key),
-    judge: llm.ok ? createCategoryJudge(llm.value) : () => Promise.resolve(err(llm.error)),
+    judge: llm.ok ? createCategoryJudge(llm.value) : () => Promise.resolve(err(llm.error.error)),
     log: deps.log,
     robots: new Map(),
   };
@@ -187,7 +210,7 @@ async function chooseArticle(
       break;
     }
     if (!llm.ok) {
-      llmFailure = failing('rewrite', llm.error);
+      llmFailure = failing('rewrite', llm.error.error);
       break;
     }
     const content = await rewriteArticle(llm.value, found.value);
@@ -235,7 +258,8 @@ async function chooseArticle(
     articleId: older.value.id,
     category: older.value.category,
     isFallback: true,
-    skipped: order,
+    // 只記實際因 `news_unavailable` 跳過的類別（§11.2 第 2 步）；供應商錯誤中斷迴圈時，沒試過的類別不算（T-025a QA 備註 ①）。
+    skipped,
     sentences: older.value.sentences,
     chunks: older.value.chunks,
     fallbackReason: llmFailure === null ? null : toPlanFailure(deps, llmFailure),
@@ -325,39 +349,48 @@ async function build(
   });
 }
 
-type SentLlm = { provider: LlmProvider['id']; model: LlmRequest<unknown>['model'] };
+type SentTts = { provider: ProviderId; voice: VoiceId };
 
 /**
- * 包住 LLM provider：每次實際送出的 generate 請求（成功或失敗）記一筆 provider_call，並記下送出的那組名稱（§4.13.4）。
- * `llm` 本身是錯誤時沒有請求可送，原樣回傳。記帳失敗只 log 一行，不改變結果。
+ * 預先產生跟讀 TTS（§4.12.1、§4.19、§4.13.3）：每句依序算 `ttsObjectPath(userId, 語音, normalizeTtsText(text))`。
+ * 物件已在 → 直接寫 `tts_path`（不 synthesize、不記帳）；不在 → synthesize＋upload，成功或失敗都記一筆。
+ * 任一句失敗只讓那句 `tts_path` 是 null，不重試、不讓計畫失敗；`tts` 格是任何錯誤時整段跳過。
+ * `sent` 是本次實際送出 `synthesize` 的那一組名稱（沒送出就是 null，§4.13.4）。
  */
-function recordLlm(deps: PlanDeps): { readonly llm: PlanDeps['llm']; readonly sent: () => SentLlm | null } {
-  let sent: SentLlm | null = null;
-  if (!deps.llm.ok) return { llm: deps.llm, sent: () => null };
-  const { llm: inner, model } = deps.llm.value;
-  const wrapped: LlmProvider = {
-    id: inner.id,
-    capability: inner.capability,
-    tier: inner.tier,
-    displayName: inner.displayName,
-    generate: async <T>(req: LlmRequest<T>): Promise<Result<T, ProviderError>> => {
-      sent ??= { provider: inner.id, model: req.model };
-      const startedAt = deps.now().getTime();
-      const r = await inner.generate(req);
-      const recorded = await deps.recordCall({
-        capability: 'llm',
-        provider: inner.id,
-        model: req.model,
-        tier: inner.tier,
-        errorKind: r.ok ? null : r.error.kind,
-        latencyMs: deps.now().getTime() - startedAt,
-      });
-      if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);
-      return r;
-    },
-    stream: (req) => inner.stream(req),
-  };
-  return { llm: ok({ llm: wrapped, model }), sent: () => sent };
+async function pregenerateTts(
+  deps: PlanDeps,
+  userId: UserId,
+  items: readonly ShadowItem[],
+): Promise<{ readonly items: readonly ShadowItem[]; readonly sent: SentTts | null }> {
+  if (!deps.tts.ok) return { items, sent: null };
+  const provider = deps.tts.value;
+  const voice = deps.ttsVoice;
+  let sent: SentTts | null = null;
+  const out: ShadowItem[] = [];
+  for (const item of items) {
+    const text = normalizeTtsText(item.text);
+    const path = await ttsObjectPath(userId, voice, text);
+    const found = await deps.ttsStore.find(path);
+    if (found.ok && found.value !== null) {
+      out.push({ ...item, tts_path: path });
+      continue;
+    }
+    sent ??= { provider: provider.id, voice };
+    const startedAt = deps.now().getTime();
+    const audio = await provider.synthesize(text, voice, { timeoutMs: PREGENERATE_TTS_TIMEOUT_MS });
+    const recorded = await deps.recordCall({
+      capability: 'tts',
+      provider: provider.id,
+      model: null,
+      tier: provider.tier,
+      errorKind: audio.ok ? null : audio.error.kind,
+      latencyMs: deps.now().getTime() - startedAt,
+    });
+    if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);
+    const uploaded = audio.ok ? await deps.ttsStore.upload(path, audio.value.audio, audio.value.mime) : null;
+    out.push({ ...item, tts_path: uploaded !== null && uploaded.ok ? path : null });
+  }
+  return { items: out, sent };
 }
 
 /** 被別人接手（complete／fail 回 false）時，丟掉自己的結果，回資料庫現在的內容。 */
@@ -379,7 +412,7 @@ async function writeFailure(deps: PlanDeps, planDate: PlanDate, claimedAt: strin
 /** 先 claimPlan；existing 就直接回；搶到就備料並用一次 update 完成（§4.13.2）。 */
 export async function runPrepare(
   deps: PlanDeps,
-  _userId: UserId,
+  userId: UserId,
   planDate: PlanDate,
   options: { readonly noonBeforeFail?: boolean } = {},
 ): Promise<Result<PrepareOutcome, AppError>> {
@@ -392,25 +425,32 @@ export async function runPrepare(
   if (claim.value.kind === 'existing') return ok({ plan: claim.value.plan, existing: true });
   const { claimedAt } = claim.value;
 
-  const recording = recordLlm(deps);
+  const recording = recordLlmCalls(deps.llm, deps);
+  const recorded: PlanDeps = { ...deps, llm: recording.llm };
   const tracker: NoonTracker = { handled: false };
-  const built = await build({ ...deps, llm: recording.llm }, planDate, planned, settings.value, claimedAt, tracker);
+  const startedAt = deps.now().getTime();
+  const built = await build(recorded, planDate, planned, settings.value, claimedAt, tracker);
   if (!built.ok) {
     // §4.14.6 路徑 3：daily-prep 在寫計畫 failed 之前先算中午名單；結果不改變計畫的 failure。
-    if (options.noonBeforeFail === true && !tracker.handled) await leaseAndFreeze(deps, planDate);
+    if (options.noonBeforeFail === true && !tracker.handled) await leaseAndFreeze(recorded, planDate);
     const failed = await writeFailure(deps, planDate, claimedAt, built.error);
     return failed.ok ? ok({ plan: failed.value, existing: false }) : err(failed.error);
   }
+  const preparedAt = deps.now().getTime();
 
-  // 名稱只來自實際送出的請求；沒送出就是 null，不用設定或預設值補（§4.13.4）。沒有 synthesize 時 TTS 兩欄也是 null。
+  // 預先產生跟讀 TTS 在「完成」之前（§4.13.3）；失敗只讓那句 null。
+  const spoken = await pregenerateTts(deps, userId, built.value.shadowItems);
+  deps.logTiming?.(`plan ms build=${String(preparedAt - startedAt)} tts=${String(deps.now().getTime() - preparedAt)}`);
+
+  // 名稱只來自實際送出的請求；沒送出就是 null，不用設定或預設值補（§4.13.4）。TTS 兩欄只看本次實際送出的 synthesize。
   const sentLlm = recording.sent();
   const meta: PlanMeta = {
     llmProvider: sentLlm?.provider ?? null,
     llmModel: sentLlm?.model ?? null,
-    ttsProvider: null,
-    ttsVoice: null,
+    ttsProvider: spoken.sent?.provider ?? null,
+    ttsVoice: spoken.sent?.voice ?? null,
   };
-  const done = await deps.store.complete({ ...built.value, meta });
+  const done = await deps.store.complete({ ...built.value, shadowItems: spoken.items, meta });
   if (!done.ok) {
     const failed = await writeFailure(deps, planDate, claimedAt, failing('save', done.error));
     return failed.ok ? ok({ plan: failed.value, existing: false }) : err(failed.error);

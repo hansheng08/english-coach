@@ -1,26 +1,47 @@
 import {
+  AnswerIdSchema,
+  CardIdSchema,
+  CardLookupRequestSchema,
+  CheckinEventSchema,
+  CreateCardRequestSchema,
   DEFAULT_TTS_VOICE,
   err,
   NtdSchema,
   ok,
   PlanDateSchema,
+  ResumeUploadSchema,
   SettingsPatchSchema,
   SettingsSchema,
   SlotStartSchema,
   SrsSettingsSchema,
   StoragePathSchema,
 } from '@english-coach/contracts';
-import type { AppError, Card, DailyPlan, NoonToday, PlanDate, Settings, SettingsPatch, SettingsResponse } from '@english-coach/contracts';
-import { applyReview, toTaipeiPlanDate } from '@english-coach/domain';
+import type {
+  AppError,
+  Card,
+  CheckinRecord,
+  DailyPlan,
+  NoonToday,
+  PlanDate,
+  ResumeView,
+  Settings,
+  SettingsPatch,
+  SettingsResponse,
+} from '@english-coach/contracts';
+import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
+import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
 import { noonFixture } from './fixtures/noon';
+import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
 import type { NoonFixtureSize } from './fixtures/noon';
 
 export const MOCK_MARKER = '__EC_MOCK__';
 /** public/mock/tts.wav（約 0.1 秒的靜音）。 */
 export const MOCK_TTS_URL = '/mock/tts.wav';
 const MOCK_TTS_DURATION_MS = 100;
+export const MOCK_EVENING_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e01');
+export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';
 export const MOCK_SCENARIOS = ['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline'] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 
@@ -136,13 +157,22 @@ export function createMockApi(search: string): ApiRuntime {
   const variant = noonVariantOf(search);
   const size = noonSizeOf(scenario, variant);
   const simplified = variant === 'simplified' || variant === 'simplified-short';
-  const fixture = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const base = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
+  const fixture = {
+    ...base,
+    plan: base.plan.status === 'ready' ? withMorningContent(base.plan, scenario === 'fallback-article') : base.plan,
+  };
+  /** 本次執行的打卡：`?checkins=` 給的初始列，加上這次送出的（只在記憶體，重新整理就沒了）。 */
+  const checkins: CheckinRecord[] = [...parseCheckinsParam(search, today, new Date().toISOString())];
   const listFailed = variant === 'list-failed' || variant === 'list-pending';
   let listFrozen = false; // list-failed：第一次「重試」之後名單就凍結了
   const planFailed: DailyPlan = noonFailure(today);
   const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
   const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
   const reviewed = loadReviewed(reviewKey);
+  const resumeVariant = resumeVariantOf(search);
+  let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
+  const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -188,7 +218,63 @@ export function createMockApi(search: string): ApiRuntime {
       saveReviewed(reviewKey, reviewed);
       return Promise.resolve(ok(next));
     },
-    checkin: () => Promise.resolve(ok(null)),
+    checkin: (event) => {
+      const parsed = CheckinEventSchema.safeParse(event);
+      if (!parsed.success) return Promise.resolve(err(issuesOf(parsed.error)));
+      const known = checkins.some((r) => r.planDate === parsed.data.planDate && r.slot === parsed.data.slot && r.step === parsed.data.step && r.status === parsed.data.status);
+      if (!known) checkins.push(recordOf(parsed.data, new Date().toISOString()));
+      return Promise.resolve(ok(null));
+    },
+    listCheckins: (planDate) => Promise.resolve(ok(checkins.filter((r) => r.planDate === planDate))),
+    // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
+    createCard: (req) => {
+      const body = CreateCardRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const key = chunkKey(body.data.chunk);
+      const existing = [...cards.values()].find((c) => chunkKey(c.chunk) === key);
+      if (existing !== undefined) return Promise.resolve(ok({ card: existing, alreadyCollected: true }));
+      const id = CardIdSchema.parse(`00000000-0000-4000-8000-${String(0x1000 + cards.size).padStart(12, '0')}`);
+      const card: Card = {
+        id,
+        chunk: body.data.chunk,
+        meaningZh: body.data.meaningZh ?? null,
+        exampleEn: body.data.exampleEn ?? null,
+        synonyms: [...(body.data.synonyms ?? [])],
+        sourceSentence: body.data.sourceSentence ?? null,
+        sourceType: body.data.sourceType,
+        schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+        priorityNew: false,
+        ttsPath: null,
+        generatedBy: null,
+        createdAt: new Date().toISOString(),
+        masteredAt: null,
+      };
+      cards.set(id, card);
+      return Promise.resolve(ok({ card, alreadyCollected: false }));
+    },
+    lookupSelection: (req) => {
+      const body = CardLookupRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      return Promise.resolve(
+        ok({ meaningZh: '（預覽）假的中文意思', meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }),
+      );
+    },
+    enrichCard: (id) => {
+      const card = cards.get(id);
+      if (card === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock card not found' }));
+      const next: Card = {
+        ...card,
+        exampleEn: card.exampleEn ?? `Mock example: ${card.chunk} in a sentence for the preview.`,
+        meaningZh: card.meaningZh ?? '（預覽）假的中文意思',
+        synonyms: card.synonyms.length === 0 ? ['mock synonym one', 'mock synonym two'] : card.synonyms,
+        generatedBy: card.generatedBy ?? settings.llm.model,
+      };
+      cards.set(id, next);
+      return Promise.resolve(ok(next));
+    },
+    markArticleRead: () => Promise.resolve(ok(null)),
+    getArticlePublishedAt: () =>
+      Promise.resolve(ok(scenario === 'fallback-article' ? MOCK_FALLBACK_PUBLISHED_AT : new Date().toISOString())),
     getSession: () => Promise.resolve(demoSession()),
     signInWithPassword: () =>
       Promise.resolve(
@@ -207,6 +293,45 @@ export function createMockApi(search: string): ApiRuntime {
         }),
       ),
     ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 履歷（T-036）：資料只在記憶體；`?resume=` 決定初始狀態與哪一步第一次會失敗（見 fixtures/resume.ts）。
+    getResume: () => Promise.resolve(ok(resume)),
+    uploadResumeFile: () => {
+      if (resumeFailures.has('storage-fail')) {
+        resumeFailures.delete('storage-fail');
+        return Promise.resolve(err({ kind: 'storage_failed', op: 'upload', message: 'mock: resume upload failed' }));
+      }
+      return Promise.resolve(ok(StoragePathSchema.parse(`${DEMO_USER_ID}/resume/${'0'.repeat(8)}-0000-4000-8000-000000000000.pdf`)));
+    },
+    removeResumeFile: () => Promise.resolve(ok(null)),
+    createResume: (req) => {
+      if (resumeFailures.has('fail')) {
+        resumeFailures.delete('fail');
+        return Promise.resolve(
+          err({ kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'mock: question generation timed out' }),
+        );
+      }
+      const body = ResumeUploadSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      const questions = mockResumeQuestions();
+      resume = {
+        fileName: body.data.originalFilename,
+        piiRemoved: body.data.piiRemoved,
+        uploadedAt: new Date().toISOString(),
+        questions,
+      };
+      return Promise.resolve(ok({ questions, meta: { llmModel: settings.llm.model, provider: settings.llm.provider } }));
+    },
+    deleteResume: () => {
+      if (resumeFailures.has('delete-fail')) {
+        resumeFailures.delete('delete-fail');
+        return Promise.resolve(err({ kind: 'db_failed', message: 'mock: resume delete failed' }));
+      }
+      resume = null;
+      return Promise.resolve(ok(null));
+    },
+    // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
+    uploadEveningAudio: () => Promise.resolve(ok(null)),
+    submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
   };
   return { client, preview: { marker: MOCK_MARKER, unknownScenario: unknown } };
 }

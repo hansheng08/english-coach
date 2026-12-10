@@ -1,5 +1,7 @@
 import { err, ok, type AppError, type Result } from '@english-coach/contracts';
-import { makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
+import { makeTestCardDb, makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
+import type { EveningStore } from '../../_shared/db/evening-store.ts';
+import type { ResumeStore } from '../../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../../_shared/db/reviews.ts';
 import { createRegistry } from '../../_shared/providers/registry.ts';
 import type { RouteDeps, RouterDeps } from '../router.ts';
@@ -19,6 +21,31 @@ function makeTestReviewDb(): ReviewDb {
   };
 }
 
+/** 測試用 EveningStore：每個方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`；覆寫的值取代預設值。 */
+export function makeTestEveningStore(overrides?: Partial<EveningStore>): EveningStore {
+  return {
+    findByPath: () => notStubbed('findByPath'),
+    questionReadable: () => notStubbed('questionReadable'),
+    download: () => notStubbed('download'),
+    insert: () => notStubbed('insert'),
+    recordCall: () => notStubbed('recordCall'),
+    ...overrides,
+  };
+}
+
+/** 測試用 ResumeStore：每個方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`；覆寫的值取代預設值。 */
+export function makeTestResumeStore(overrides?: Partial<ResumeStore>): ResumeStore {
+  return {
+    readStoragePath: () => notStubbed('readStoragePath'),
+    replace: () => notStubbed('replace'),
+    retireQuestions: () => notStubbed('retireQuestions'),
+    deleteRow: () => notStubbed('deleteRow'),
+    removeFile: () => notStubbed('removeFile'),
+    recordCall: () => notStubbed('recordCall'),
+    ...overrides,
+  };
+}
+
 /**
  * 測試用 RouteDeps：`userDb`、`reviewDb`、`planStore` 都是全部回 not stubbed 的版本；`providers` 是空的 registry；
  * `fetch` reject `not stubbed: fetch`；`now` 固定 2026-11-27T00:00:00Z。
@@ -33,6 +60,9 @@ export function makeTestRouteDeps(overrides?: Partial<RouteDeps>): RouteDeps {
     fetch: () => Promise.reject(new Error('not stubbed: fetch')),
     ttsStore: () => makeTestTtsStore(),
     settingsStore: () => makeTestSettingsStore(),
+    eveningStore: () => makeTestEveningStore(),
+    resumeStore: () => makeTestResumeStore(),
+    cardDb: () => makeTestCardDb(),
     log: () => undefined,
     ...overrides,
   };

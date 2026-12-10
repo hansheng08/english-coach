@@ -1,5 +1,5 @@
 import { err, ok } from '@english-coach/contracts';
-import type { Result, Transcript, ValidationError } from '@english-coach/contracts';
+import type { Result, Transcript, ValidationError, WordTiming } from '@english-coach/contracts';
 
 /** PRD AC-15：相鄰兩字間隔超過 2 秒算一次停頓。 */
 export const PAUSE_THRESHOLD_MS = 2000;
@@ -41,6 +41,17 @@ function countFillers(words: readonly string[], phrases: readonly string[][]): n
     }
   }
   return count;
+}
+
+/**
+ * 說話時長（`evening_answer.speech_duration_ms`，§4.8.2）：最後一個字的 `endMs` 減第一個字的 `startMs`（照陣列順序）；
+ * 沒有字或結果為負時 0。和 §4.6 語速比的分母同一定義。
+ */
+export function speechDurationMs(words: readonly WordTiming[]): number {
+  const first = words[0];
+  const last = words[words.length - 1];
+  if (first === undefined || last === undefined) return 0;
+  return Math.max(0, last.endMs - first.startMs);
 }
 
 export function computeSpeechMetrics(

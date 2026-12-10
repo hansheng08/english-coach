@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { lintTask } from './task-lint.mjs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { lintTask, run } from './task-lint.mjs';
+import { multiPathScopeItems } from './task-file.mjs';
+import { lintText } from '../.github/scripts/fail-open-lint.mjs';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const BASE = read('./fixtures/tasks/O-901.md').split('\n').slice(0, -1);
@@ -250,5 +254,123 @@ describe('task-lint O-035', () => {
     expect(only(lintCtx(fix({ deny: ['x/a.qa.test.ts'] }), [mk({ allow: ['x/**'] })]), 'TL-FIX-OVERLAP')).toEqual([]);
     expect(only(lintCtx(mk({ ac: ['- `docs/q.md`'] }), [mk({ id: 'O-901-fix1', allow: ['docs/q.md'] })]), 'TL-PATH-IN-SCOPE')).toHaveLength(1);
     expect(only(lintCtx(mk({ ac: ['- 含文：`docs/q.md`「x」'], deny: ['docs/**'] }), []), 'TL-ASSERT-OWNER')).toHaveLength(1);
+  });
+});
+
+// ---- O-045 ---------------------------------------------------------------
+const PA = '`tooling/a.mjs`';
+const PB = '`docs/b.md`';
+const PC = '`apps/c.ts`';
+const scoped = ({ doItems = ['- `tooling/*.mjs`（新增）'], other = [], deny = ['- `apps/**`'], bg = [] } = {}) => {
+  const out = [];
+  for (const l of BASE) {
+    if (l.startsWith('- `tooling/*.mjs`')) out.push(...doItems);
+    else if (l === '### 範圍外') out.push(...(other.length > 0 ? ['### 其他角色', ...other] : []), l, ...deny);
+    else if (l.startsWith('- `apps/**`')) continue;
+    else if (l === '## 背景') out.push(l, ...bg);
+    else out.push(l);
+  }
+  return out;
+};
+const multiOf = (fs) => fs.filter((f) => f.rule === 'TL-SCOPE-MULTI');
+const lintWithCtx = (lines) => lintTask({ id: 'O-901', path: 'O-901.md', text: `${lines.join('\n')}\n` }, { siblings: [] });
+
+describe('task-lint O-045', () => {
+  it('(AC-O45-1) (TC-1) (TC-2) three sections each report once with the item line; three paths listed in one message', () => {
+    const lines = scoped({ doItems: [`- ${PA} ${PB}`], other: [`- ${PA} ${PB}`], deny: [`- ${PA} ${PB}`, `- ${PA} ${PB} ${PC}`] });
+    const hits = multiOf(lint(lines));
+    expect(hits).toHaveLength(4);
+    expect(hits.map((h) => h.line)).toEqual([
+      lines.indexOf(`- ${PA} ${PB}`) + 1,
+      lines.indexOf(`- ${PA} ${PB}`, lines.indexOf('### 其他角色')) + 1,
+      lines.indexOf(`- ${PA} ${PB}`, lines.indexOf('### 範圍外')) + 1,
+      lines.indexOf(`- ${PA} ${PB} ${PC}`) + 1,
+    ]);
+    expect(hits[0]?.message).toContain('要做');
+    expect(hits[1]?.message).toContain('其他角色');
+    expect(hits[2]?.message).toContain('範圍外');
+    for (const p of ['tooling/a.mjs', 'docs/b.md', 'apps/c.ts']) expect(hits[3]?.message).toContain(p);
+  });
+
+  it('(AC-O45-2) (TC-3) (TC-4) (TC-5) (TC-6) (TC-7) (TC-8) lint level: pass and fail boundaries', () => {
+    const pass = [`- ${PA}（不改 ${PB}）`, `- ${PA} \`pnpm check\``, `- ${PA} ${PB} <!-- tl-not-path -->`, `- ${PA}（外（內 ${PB}）${PC}）`];
+    expect(multiOf(lint(scoped({ doItems: pass })))).toEqual([]);
+    const fail = [`- ${PA}（說明）${PB}`, `- ${PA} ${PB}`, `- ${PA}(說明) ${PB}`, `- ${PA} ${PA}`, `- [ ] ${PA} ${PB}`, `  - ${PA} ${PB}`, `- ${PA}（未閉合 ${PB}`];
+    expect(multiOf(lint(scoped({ doItems: fail })))).toHaveLength(fail.length);
+  });
+
+  it('(AC-O45-2) (TC-9) the same writing in 背景, 驗收標準 and 驗證方式 is not reported by this rule', () => {
+    const lines = scoped({ bg: [`- ${PA} ${PB}`] }).map((l) => (l.startsWith('- **AC-O901-2**') ? `${l} ${PA} ${PB}` : l));
+    expect(multiOf(lint(lines))).toEqual([]);
+    const ver = scoped().map((l) => (l === '範例。' ? `${PA} ${PB}` : l));
+    expect(multiOf(lint(ver))).toEqual([]);
+  });
+
+  it('(AC-O45-3) (TC-11) the finding is the same with and without ctx', () => {
+    const lines = scoped({ doItems: [`- ${PA} ${PB}`], deny: [`- ${PA} ${PB}`] });
+    const without = multiOf(lint(lines));
+    expect(without).toHaveLength(2);
+    expect(multiOf(lintWithCtx(lines))).toEqual(without);
+  });
+
+  it('(AC-O45-3) (TC-10) CLI run(): failure line format, exit 1, error count and line ordering', () => {
+    const phrase = `請${['照', '抄'].join('')}`;
+    const lines = scoped({ doItems: [`- ${PA} ${PB}`], bg: [phrase] });
+    const dir = mkdtempSync(join(tmpdir(), 'o045-'));
+    const file = join(dir, 'O-901.md');
+    writeFileSync(file, `${lines.join('\n')}\n`);
+    try {
+      const r = run([file]);
+      expect(r.code).toBe(1);
+      const out = r.stderr.trimEnd().split('\n');
+      expect(out).toHaveLength(3);
+      expect(out[0]).toMatch(new RegExp(`^task-lint: FAIL .*O-901\\.md:${String(lines.indexOf(phrase) + 1)}: TL-PHRASE: `));
+      const multiLine = lines.indexOf(`- ${PA} ${PB}`) + 1;
+      expect(out[1]).toMatch(new RegExp(`^task-lint: FAIL .*O-901\\.md:${String(multiLine)}: TL-SCOPE-MULTI: .*要做.*tooling/a\\.mjs.*docs/b\\.md`));
+      expect(out[2]).toBe('task-lint: 2 error(s)');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('(AC-O45-5) (TC-13) distinguishing cases for each weakening hold at lint level', () => {
+    expect(multiOf(lint(scoped({ deny: [`- ${PA} ${PB}`] })))).toHaveLength(1); // w1
+    expect(multiOf(lint(scoped({ other: [`- ${PA} ${PB}`] })))).toHaveLength(1); // w2
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA} ${PB}`] })))).toHaveLength(1); // w3
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA}（說明）${PB}`] })))).toHaveLength(1); // w4
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA}（${PB} ${PC}）`] })))).toEqual([]); // w5
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA}（x ${PB}`] })))).toHaveLength(1); // w6
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA}(x) ${PB}`] })))).toHaveLength(1); // w7
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA} ${PB}${'x'.repeat(41)}<!-- tl-not-path -->`] })))).toHaveLength(1); // w8
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA} ${PB}`] })))).toHaveLength(1); // w9 (no ctx)
+    expect(multiOf(lint(scoped({ bg: [`- ${PA} ${PB}`] })))).toEqual([]); // w10
+    expect(multiOf(lint(scoped({ doItems: [`- ${PA} ${PB} ${PC}`] })))).toHaveLength(1); // w11
+  });
+
+  it('(AC-O45-6) (TC-14) O-008, O-901 fixture and O-045 stay clean; mutant anchors appear once; no fail-open', () => {
+    expect(lint(BASE)).toEqual([]);
+    for (const id of ['O-008', 'O-045']) {
+      const text = read(`../docs/tasks/${id}.md`);
+      expect(lintTask({ id, path: `docs/tasks/${id}.md`, text }), id).toEqual([]);
+      expect(multiPathScopeItems(text), id).toEqual([]);
+    }
+    const files = { 'tooling/task-file.mjs': read('./task-file.mjs'), 'tooling/task-lint.mjs': read('./task-lint.mjs') };
+    const mutants = JSON.parse(read('../docs/qa/mutants/O-034.json')).mutants.filter((m) => m.file in files);
+    expect(mutants).toHaveLength(3);
+    for (const m of mutants) expect(files[m.file].split(m.before).length - 1, m.id).toBe(1);
+    for (const [name, text] of Object.entries(files)) expect(lintText(text, name), name).toEqual([]);
+  });
+
+  it('(AC-O45-7) (TC-15) every AC and TC id of this task appears in a test name carrying both; the report lists unrooted names', () => {
+    const names = [];
+    for (const f of ['./task-file.test.mjs', './task-lint.test.mjs']) {
+      for (const m of read(f).matchAll(/^\s*it\('(\([^']*)'/gm)) if (m[1].includes('O45')) names.push(m[1]);
+    }
+    const tcAc = { 1: 1, 2: 1, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 2, 10: 3, 11: 3, 12: 4, 13: 5, 14: 6, 15: 7 };
+    for (const [tc, ac] of Object.entries(tcAc)) {
+      expect(names.some((n) => n.includes(`(AC-O45-${String(ac)})`) && n.includes(`(TC-${tc})`)), `TC-${tc}`).toBe(true);
+    }
+    for (let ac = 1; ac <= 7; ac += 1) expect(names.some((n) => n.includes(`(AC-O45-${String(ac)})`)), `AC-O45-${String(ac)}`).toBe(true);
+    expect(read('../docs/reports/O-045.md')).toContain('不以根目錄開頭');
   });
 });

@@ -1,4 +1,4 @@
-import { DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
+import { ArticleIdSchema, DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
 import { selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
@@ -180,6 +180,50 @@ describe('mock api: noon', () => {
   });
 });
 
+describe('mock api: morning and check-ins (T-026)', () => {
+  const planDate = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+
+  it('(AC-T26-14) (TC-23) the three new methods are in the mock; check-ins sent in this run are read back', async () => {
+    const { client } = createMockApi('');
+    expect(typeof client.markArticleRead).toBe('function');
+    expect(typeof client.getArticlePublishedAt).toBe('function');
+    expect(await client.listCheckins(planDate)).toEqual({ ok: true, value: [] });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened']);
+  });
+
+  it('(AC-T26-14) (TC-23) ?checkins= seeds the initial check-ins; unknown items are skipped', async () => {
+    const { client } = createMockApi('?checkins=morning.opened,morning.reading.completed,nonsense');
+    const r = await client.listCheckins(planDate);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened', 'morning.reading.completed']);
+  });
+
+  it('(AC-T26-14) (TC-23) the plan carries a five-chunk article, and fallback-article answers an old article', async () => {
+    const normal = await createMockApi('').client.planToday?.();
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.article.chunks.length).toBe(5);
+    expect(normal?.ok && normal.value.status === 'ready' && normal.value.isFallbackArticle).toBe(false);
+    const { client } = createMockApi('?scenario=fallback-article');
+    const old = await client.planToday?.();
+    expect(old?.ok && old.value.status === 'ready' && old.value.isFallbackArticle).toBe(true);
+    const published = await client.getArticlePublishedAt(old?.ok && old.value.status === 'ready' ? old.value.article.id : ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'));
+    expect(published.ok && published.value.startsWith('2026-11-24')).toBe(true);
+  });
+
+  it('(AC-T26-14) (TC-23) MOCK_SCENARIOS is unchanged', () => {
+    expect([...MOCK_SCENARIOS]).toEqual(['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline']);
+  });
+
+  it('(AC-T26-14) (TC-23) makeTestApiClient answers not stubbed: for the three new methods', async () => {
+    const client = makeTestApiClient();
+    for (const r of [await client.listCheckins(planDate), await client.markArticleRead(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001')), await client.getArticlePublishedAt(ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'))]) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toMatch(/^not stubbed:/);
+    }
+  });
+});
+
 describe('merge union (T-020-fix3)', () => {
   it('(AC-T20-25) (TC-36) App registers both /settings and /noon behind RequireSession', () => {
     const route = (path: string) => new RegExp(`path="${path}"\\s+element=\\{\\s*<RequireSession>\\s*<\\w+Page />\\s*</RequireSession>`);
@@ -198,5 +242,84 @@ describe('merge union (T-020-fix3)', () => {
     const signed = await makeTestApiClient().ttsSignedUrl(StoragePathSchema.parse(`${DEMO_USER_ID}/${'0'.repeat(64)}.mp3`));
     expect(!tts.ok && tts.error.message).toMatch(/^not stubbed:/);
     expect(!signed.ok && signed.error.message).toMatch(/^not stubbed:/);
+  });
+});
+
+describe('mock api: resume (T-036)', () => {
+  const upload = {
+    storagePath: StoragePathSchema.parse(`${DEMO_USER_ID}/resume/abc.pdf`),
+    redactedText: 'text',
+    originalFilename: 'My Resume.pdf',
+    piiRemoved: { phone: 2, email: 1, address: 0 },
+  };
+
+  it('(AC-T36-7) (TC-9) default: no resume; createResume gives 15 questions and getResume then returns the new file name and counts', async () => {
+    const { client } = createMockApi('');
+    const before = await client.getResume();
+    expect(before).toEqual({ ok: true, value: null });
+    const made = await client.createResume(upload);
+    expect(made.ok && made.value.questions).toHaveLength(15);
+    const after = await client.getResume();
+    expect(after.ok && after.value?.fileName).toBe('My Resume.pdf');
+    expect(after.ok && after.value?.piiRemoved).toEqual({ phone: 2, email: 1, address: 0 });
+    const removed = await client.deleteResume();
+    expect(removed.ok).toBe(true);
+    expect(await client.getResume()).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T36-8) (TC-10) ?resume=fail fails the first generation only; ?resume=storage-fail and delete-fail likewise', async () => {
+    const gen = createMockApi('?resume=fail').client;
+    const first = await gen.createResume(upload);
+    expect(!first.ok && first.error.kind).toBe('timeout');
+    expect((await gen.createResume(upload)).ok).toBe(true);
+
+    const storage = createMockApi('?resume=storage-fail').client;
+    const up = await storage.uploadResumeFile(new Blob(['x']), 'pdf');
+    expect(!up.ok && up.error.kind).toBe('storage_failed');
+    expect((await storage.uploadResumeFile(new Blob(['x']), 'pdf')).ok).toBe(true);
+
+    const del = createMockApi('?resume=delete-fail').client;
+    expect((await del.getResume()).ok).toBe(true);
+    const failed = await del.deleteResume();
+    expect(!failed.ok && failed.error.kind).toBe('db_failed');
+    const still = await del.getResume();
+    expect(still.ok && still.value).not.toBeNull();
+    expect((await del.deleteResume()).ok).toBe(true);
+  });
+
+  it('(AC-T36-7) ?resume=has starts with a resume of 15 questions', async () => {
+    const { client } = createMockApi('?resume=has');
+    const view = await client.getResume();
+    expect(view.ok && view.value?.questions).toHaveLength(15);
+    expect((await client.deleteResume()).ok).toBe(true);
+  });
+});
+
+describe('mock api: cards (T-027a)', () => {
+  it('(AC-T27-15) (TC-12) createCard twice with the same chunk (different case and hyphen) returns the same card and alreadyCollected true', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const first = await client.createCard({ chunk: 'Take ownership', sourceType: 'manual' });
+    const second = await client.createCard({ chunk: 'take-ownership', sourceType: 'manual', meaningZh: '不該寫入' });
+    expect(first.ok && first.value.alreadyCollected).toBe(false);
+    expect(second.ok && second.value.alreadyCollected).toBe(true);
+    expect(second.ok && second.value.card.id).toBe(first.ok ? first.value.card.id : null);
+    expect(second.ok && second.value.card.meaningZh).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T27-15) (TC-12) createCard rejects an invalid request; lookupSelection returns a fixed fake; enrichCard fills only empty fields', async () => {
+    const { client } = createMockApi('');
+    const bad = await client.createCard({ chunk: 'news without sentence', sourceType: 'news' });
+    expect(!bad.ok && bad.error.kind).toBe('validation');
+    const looked = await client.lookupSelection({ selection: 'a', sentence: 'b' });
+    expect(looked.ok && looked.value.meaningZh).not.toBe('');
+    const made = await client.createCard({ chunk: 'zebra crossing ahead', sourceType: 'manual', meaningZh: '自己的意思' });
+    if (!made.ok) throw new Error('create failed');
+    const enriched = await client.enrichCard(made.value.card.id);
+    expect(enriched.ok && enriched.value.meaningZh).toBe('自己的意思');
+    expect(enriched.ok && enriched.value.synonyms.length).toBeGreaterThan(0);
+    expect(enriched.ok && enriched.value.exampleEn).not.toBeNull();
   });
 });

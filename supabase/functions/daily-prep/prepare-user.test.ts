@@ -2,7 +2,7 @@ import { err, NtdSchema, ok, PlanDateSchema, UserIdSchema, type Ntd } from '@eng
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { makeTestPlanStore } from '../_shared/db/test/fakes.ts';
-import { defaultFallback, memStore, readyPlanFrom } from '../_shared/plan/test/mem-store.ts';
+import { defaultFallback, memStore, newCard, readyPlanFrom } from '../_shared/plan/test/mem-store.ts';
 import { DEFAULT_SETTINGS } from '../_shared/providers/registry.ts';
 import type { Registry } from '../_shared/providers/registry.ts';
 import { makePrepareUser } from './prepare-user.ts';
@@ -32,6 +32,38 @@ function fakeRegistry(seen: Ntd[]): Registry {
     resolvePaid: refuse,
   };
 }
+
+describe('makePrepareUser marks the failing stage before the noon list is frozen (T-025b, ARCHITECTURE §4.14.6)', () => {
+  const dbFailure = { kind: 'db_failed', message: 'x' } as const;
+
+  const prepareWith = async (settingsFails: boolean) => {
+    const m = memStore({
+      cards: [newCard(1)],
+      fallback: ok(null),
+      overrides: { readProviderSettings: () => Promise.resolve(settingsFails ? err(dbFailure) : ok({})) },
+    });
+    const prepare = makePrepareUser({
+      usage: () => Promise.resolve(settingsFails ? ok(NtdSchema.parse(0)) : err(dbFailure)),
+      providers: fakeRegistry([]),
+      storeFor: () => m.store,
+      recordCall: () => Promise.resolve(ok(null)),
+      fetch: () => Promise.reject(new Error('not stubbed: fetch')),
+      now: () => NOW,
+      log: () => undefined,
+    });
+    await prepare(U1, PLAN_DATE);
+    return m.state;
+  };
+
+  it('(AC-T25-38) (TC-54) a settings read failure freezes settings_read_failed and a usage failure freezes usage_read_failed, together with the list and before the plan is written failed', async () => {
+    const settings = await prepareWith(true);
+    expect(settings.noonFreezes.map((f) => f.reason)).toEqual(['settings_read_failed']);
+    expect(settings.calls).toEqual(['claimNoonLease', 'freezeNoon', 'fail']);
+    const usage = await prepareWith(false);
+    expect(usage.noonFreezes.map((f) => f.reason)).toEqual(['usage_read_failed']);
+    expect(usage.noonFails).toEqual([]);
+  });
+});
 
 describe('makePrepareUser (daily-prep usage wiring)', () => {
   it('(AC-T20-20) (TC-28) each user is queried once and resolve receives that user usage', async () => {
