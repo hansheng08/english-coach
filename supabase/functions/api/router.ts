@@ -6,6 +6,7 @@ import type { PlanStore } from '../_shared/db/plan-store.ts';
 import type { ResumeStore } from '../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../_shared/db/reviews.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
+import type { ShadowStore } from '../_shared/db/shadow-store.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import type { UserDb } from '../_shared/db/user-db.ts';
 import type { FetchLike } from '../_shared/news/http.ts';
@@ -20,6 +21,7 @@ import { postPlanToday } from './plan.ts';
 import { deleteResume, postResume } from './resume.ts';
 import { postReviews } from './reviews.ts';
 import { getSettings, postSettings } from './settings.ts';
+import { postShadowAttempt } from './shadow.ts';
 import { postTts } from './tts.ts';
 
 export type RouteDeps = {
@@ -40,6 +42,8 @@ export type RouteDeps = {
   readonly resumeStore: (ctx: AuthContext) => ResumeStore;
   /** POST /cards*：建卡、讀卡、補齊的資料入口（使用者 client，受 RLS 限制；ARCHITECTURE §4.17、§4.22）。 */
   readonly cardDb: (ctx: AuthContext) => CardDb;
+  /** POST /shadow/attempts：讀跟讀題、上傳錄音、寫 `shadow_attempt`（使用者 client，受 RLS 限制；ARCHITECTURE §4.18.1）。 */
+  readonly shadowStore: (ctx: AuthContext) => ShadowStore;
   /** 單行 log（不含使用者文字、路徑；§4.19）。 */
   readonly log: (line: string) => void;
   /** 只由路由器在路徑含 `:參數` 時帶入（已驗證是 UUID；§5.1.1）。 */
@@ -53,6 +57,7 @@ export type RouteKey =
   | 'POST /plan/today'
   | 'POST /noon/today'
   | 'POST /tts'
+  | 'POST /shadow/attempts'
   | 'POST /evening/answers'
   | 'GET /settings'
   | 'POST /settings'
@@ -85,6 +90,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /plan/today': postPlanToday,
   'POST /noon/today': postNoonToday,
   'POST /tts': postTts,
+  'POST /shadow/attempts': postShadowAttempt,
   'POST /evening/answers': postEveningAnswer,
   'GET /settings': getSettings,
   'POST /settings': postSettings,
