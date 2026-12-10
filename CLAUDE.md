@@ -77,6 +77,7 @@ supabase start        # 本機後端（需要 Docker）——模式 C 的 Claude
 20. 測試（含 QA probe）建 `RouteDeps`、`RouterDeps`、`UserDb`、`DbClient` 一律用 `makeTest…` 工廠函式（ARCHITECTURE §5.1.1），不寫完整物件字面值；在這些介面加必填欄位時，同一個 commit 補工廠函式的預設值。新依賴不要為了避開 QA 檔而改成選填（過渡期的例外以任務單為準）。
 21. 前端測試（含 QA probe）建 `ApiClient` 一律用 `makeTestApiClient`／`makeTestApiRuntime`（ARCHITECTURE §9.1.7），不寫完整物件字面值。正式接線在 `loadApi`／`createApi` 注入 `fetch` 與 token 來源；`features/**` 不直接 `fetch`、不直接打產品 API。加必填方法時，同一個 commit 補工廠預設值。
 22. `card.chunk_key` 與 `seed_chunk.chunk_key` 都是資料庫生成欄位（ARCHITECTURE §4.22、ADR-022）：任何 `insert`／`update`／`upsert` 都不得送 `chunk_key`（送了會 `428C9`）；建卡（`POST /cards`、`POST /evening/upgrade`）一律經 SQL 函式 `create_card`（`POST /cards` 傳 `p_priority_new = false`，upgrade 傳 `true`；衝突時只有 upgrade 且原卡仍是新卡才把 `priority_new` 設為 true；`p_source_type = 'news'` 且原句為 null 或空字串時，在 insert 之前 raise），種子轉卡一律經 SQL 函式 `top_up_seed_cards`（函式內才用 `on conflict do nothing`），不得用 supabase-js 的 `upsert` 或先查再寫；剩餘數經 `count_unused_seeds`；不得在正式程式自己算 key（TS 的 `chunkKey` 只給測試與 mock）。改正規化算法或字元集合要走 G2，並同步改 PG 函式 `card_chunk_key`、`packages/domain/src/chunk-key.ts` 與 `chunk-key-vectors.json`（同一批向量 vitest、pgTAP 都要跑，`packages/seed-data/src/chunk-key-drift.test.ts` 擋兩邊向量不一致）；`create_card` 的 `p_priority_new` 不得傳 null。
+23. 贅詞與「候選」只依 ARCHITECTURE §4.23 的規則表（`filler-rules-v1`）算：不問 LLM、不自己加字或改條件、不把候選併入 `filler_count`；候選只寫進 `diagnosis jsonb` 的 `stats.filler_candidates`，**不進 API 回應**、不新增欄位或 migration；贅詞計數走 `computeSpeechMetrics(transcript, FILLER_RULES_CONFIG)`，不用舊的清單簽名；`EVENING_STT_PROMPT` 不是計數清單（PRD AC-15 (d)）。規則或向量要改就停下回報（要先改 PRD 與 ARCH）。
 
 ## 6. 寫法規定
 - `tsconfig`：`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noFallthroughCasesInSwitch`。不得使用 `any`、`as unknown as`、`@ts-ignore`（`@ts-expect-error` 只能出現在型別測試）。
@@ -115,7 +116,7 @@ supabase start        # 本機後端（需要 Docker）——模式 C 的 Claude
 
 ## 9. Git（摘自憲章 v4 §5、§13）
 - 只在任務單指定的分支工作；commit 訊息 `[ClaudeCode] <編號> <摘要>`；`git push -u origin <分支>`。
-- 分支：T-xxx、O-xxx → `task/<編號>`；QA 修復 → `fix/Q-xxx`；PoC A-xxx → `poc/A-xxx`（**永遠不合併到 main**）。pushguard（O-001）只放行「推送目前所在的 `task/*`、`fix/*`、`poc/*` 分支到 origin 同名分支」，其他 push 一律拒絕或問人。
+- 分支：T-xxx、O-xxx → `task/<編號>`；QA 修復 → `fix/Q-xxx`；PoC A-xxx → `poc/A-xxx`；A-002 依 Hansheng 2026-12-08 決定改用 `task/A-002`。**A 開頭的 PoC 任務分支（如 task/A-002）永不合併進 main**。pushguard（O-001）只放行「推送目前所在的 `task/*`、`fix/*`、`poc/*` 分支到 origin 同名分支」，其他 push 一律拒絕或問人。
 - 不碰 main、不 merge、不開 PR、不 force push、不刪分支或既有檔案。
 - 例外（O-034）：仍不得執行 `git merge`、`git merge --abort`，也不得把 HEAD 重設回遠端舊尖端。若派工的可信步驟已把 origin/main 併入任務分支、衝突留在 index（有 `MERGE_HEAD`），可以用編輯、`git add <明確路徑>`、`git commit --no-edit` 或 `git commit -m` 完成這個進行中的 merge。
 - 完成後寫 `docs/reports/<編號>.md`，每個驗證項目貼原始輸出（最後 20 行以內）。
