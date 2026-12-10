@@ -1,12 +1,21 @@
 import { err, ok, type AppError, type Result } from '@english-coach/contracts';
-import { makeTestCardDb, makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
+import {
+  makeTestCardDb,
+  makeTestPlanStore,
+  makeTestSettingsStore,
+  makeTestShadowStore,
+  makeTestTtsStore,
+  makeTestUserDb,
+} from '../../_shared/db/test/fakes.ts';
 import type { EveningStore } from '../../_shared/db/evening-store.ts';
 import type { ResumeStore } from '../../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../../_shared/db/reviews.ts';
 import { createRegistry } from '../../_shared/providers/registry.ts';
 import type { RouteDeps, RouterDeps } from '../router.ts';
 
-const TEST_USER = '00000000-0000-4000-8000-0000000000aa';
+export { makeTestShadowStore };
+
+const TEST_USER ='00000000-0000-4000-8000-0000000000aa';
 const TEST_ORIGIN = 'http://localhost:5173';
 
 const notStubbed = (name: string): Promise<Result<never, AppError>> =>
@@ -63,6 +72,7 @@ export function makeTestRouteDeps(overrides?: Partial<RouteDeps>): RouteDeps {
     eveningStore: () => makeTestEveningStore(),
     resumeStore: () => makeTestResumeStore(),
     cardDb: () => makeTestCardDb(),
+    shadowStore: () => makeTestShadowStore(),
     log: () => undefined,
     ...overrides,
   };

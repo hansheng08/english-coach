@@ -19,7 +19,14 @@ export type { Brand } from './brand.ts';
 export * from './result.ts';
 export type { ValidationError, ValidationIssue } from './validation.ts';
 export * from './ids.ts';
-export { parseWav16kMono } from './audio.ts';
+export {
+  parseWav16kMono,
+  SHADOW_AUDIO_MAX_BYTES,
+  SHADOW_AUDIO_MAX_DATA_BYTES,
+  SHADOW_AUDIO_MAX_DURATION_MS,
+  SHADOW_AUDIO_MIN_DATA_BYTES,
+  SHADOW_AUDIO_MIN_DURATION_MS,
+} from './audio.ts';
 export type { AudioPayload, Wav16kMono } from './audio.ts';
 export * from './speech.ts';
 export * from './errors.ts';
@@ -33,3 +40,4 @@ export * from './evening.ts';
 export * from './plan.ts';
 export * from './tts.ts';
 export * from './resume.ts';
+export * from './shadow.ts';
