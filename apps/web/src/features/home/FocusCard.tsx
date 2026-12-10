@@ -89,6 +89,32 @@ function DisabledAction({ label, note }: { readonly label: string; readonly note
   );
 }
 
+const SKIPPED_NOTE = '跳過的步驟不算完成，還可以再做。';
+
+/** 未完成態（`home.md` §2.1、§2.2）：每一步不是 done 就是 skipped、至少一步 skipped，沒有下一步。 */
+const isUnfinished = (states: readonly StepState[]): boolean => states.every((s) => s === 'done' || s === 'skipped') && states.some((s) => s === 'skipped');
+
+/** 未完成卡的次按鈕：目的頁上線（`to`）就是連結，否則停用並沿用原說明句（`home.md` §4）。 */
+type SkipAction = { readonly label: string; readonly to: string | null; readonly note: string | null };
+
+function SkipActions({ actions }: { readonly actions: readonly SkipAction[] }) {
+  return (
+    <div className={styles['actionList']}>
+      {actions.map((a) =>
+        a.to !== null ? (
+          <div key={a.label} className={styles['actions']}>
+            <Link to={a.to} className={styles['btn2']}>
+              {a.label}
+            </Link>
+          </div>
+        ) : (
+          <DisabledAction key={a.label} label={a.label} note={a.note ?? ''} />
+        ),
+      )}
+    </div>
+  );
+}
+
 function PrimaryLink({ to, label }: { readonly to: string; readonly label: string }) {
   return (
     <div className={styles['actions']}>
@@ -163,6 +189,22 @@ function MorningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
       <Shell eyebrow={eyebrow} title="早上完成了">
         <p className={styles['body']}>{names.join('、')}。</p>
         <Segments states={states} />
+      </Shell>
+    );
+  }
+  if (isUnfinished(states)) {
+    const opened = slotOpened('morning', p.events);
+    const actions: readonly SkipAction[] = [
+      { label: opened ? '繼續閱讀' : '開始閱讀', to: '/morning', note: null },
+      { label: '繼續跟讀', to: null, note: NOT_OPEN.shadowing },
+    ];
+    return (
+      <Shell eyebrow={eyebrow} title="早上還沒完成">
+        <p className={styles['body']}>{CATEGORY_NAMES[plan.actualCategory]}</p>
+        <p className={styles['body']}>{SKIPPED_NOTE}</p>
+        {opened ? null : <p className={styles['body']}>要先開始閱讀，早上才算有進入。</p>}
+        <Segments states={states} />
+        <SkipActions actions={actions.filter((_, i) => states[i] === 'skipped')} />
       </Shell>
     );
   }
@@ -258,6 +300,21 @@ function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
       <Shell eyebrow={eyebrow} title="晚上完成了">
         <p className={styles['body']}>{names.join('、')}。</p>
         <Segments states={states} />
+      </Shell>
+    );
+  }
+  if (isUnfinished(states)) {
+    const actions = EVENING_ACTIONS.filter((_, i) => states[i] === 'skipped').map((a): SkipAction => ({ label: a.label, to: null, note: a.note }));
+    return (
+      <Shell eyebrow={eyebrow} title="晚上還沒完成">
+        <p className={styles['question']}>{plan.tonightQuestion.text}</p>
+        {plan.tonightQuestion.citedExperience === null ? null : (
+          <p className={styles['body']}>{`題目引用你的履歷：${plan.tonightQuestion.citedExperience}`}</p>
+        )}
+        <p className={styles['body']}>{SKIPPED_NOTE}</p>
+        {slotOpened('evening', p.events) ? null : <p className={styles['body']}>要先開始錄音，今晚才算有進入。</p>}
+        <Segments states={states} />
+        <SkipActions actions={actions} />
       </Shell>
     );
   }
