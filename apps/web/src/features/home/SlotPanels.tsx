@@ -126,6 +126,29 @@ function Panel({ slot, p }: { readonly slot: Slot; readonly p: SlotPanelsProps }
   );
 }
 
+/** 「隨時可用」面板（`noon.md` §3 入口 1）：不算步驟，永遠可按（素材沒備好或額度用完都不停用）。 */
+function AnytimePanel() {
+  const headingId = useId();
+  return (
+    <section className={styles['panel']} aria-labelledby={headingId}>
+      <div className={styles['head']}>
+        <h3 id={headingId} className={styles['heading']}>
+          隨時可用
+        </h3>
+        <p className={styles['note']}>不算步驟，不影響打勾與連續</p>
+      </div>
+      <ul className={styles['list']}>
+        <li className={styles['item']}>
+          <Link to="/cards/new" className={styles['row']}>
+            <span className={styles['name']}>新增字卡</span>
+            <span className={styles['state']}>單字、短句或中文意思</span>
+          </Link>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 /** 三個時段面板（`home.md` 第 7 行）。標題的時間來自設定的 `slotStart`，任何時段與計畫狀態都顯示。 */
 export function SlotPanels(p: SlotPanelsProps) {
   return (
@@ -145,6 +168,7 @@ export function SlotPanels(p: SlotPanelsProps) {
           <Panel key={slot} slot={slot} p={p} />
         ))}
       </div>
+      <AnytimePanel />
     </div>
   );
 }

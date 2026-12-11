@@ -422,6 +422,28 @@ describe('NoonPage layout and loading', () => {
     expect(screen.getAllByText('不用出聲・不需要麥克風')).toHaveLength(1);
   });
 
+  it('(AC-T34-10) (TC-12) the wide-screen rail has a secondary "新增字卡" link to /cards/new; the narrow screen has none', async () => {
+    renderNoon({ plan: makePlan([makeItem(1)]), cards: [makeCard(1)] });
+    await screen.findByText('中午｜複習 1／1', { selector: 'h1' });
+    expect(screen.queryByRole('link', { name: '新增字卡' })).toBeNull();
+    cleanup();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        media: query,
+        matches: query === '(min-width: 900px)',
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    renderNoon({ plan: makePlan([makeItem(1)]), cards: [makeCard(1)] });
+    await screen.findByText('今日進度');
+    expect(within(screen.getByRole('complementary')).getByRole('link', { name: '新增字卡' }).getAttribute('href')).toBe('/cards/new');
+  });
+
   it('(AC-T33-9) the whole flow never asks for the microphone', async () => {
     const getUserMedia = vi.fn();
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });

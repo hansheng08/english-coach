@@ -508,3 +508,113 @@ describe('supabase api client: card methods (T-027a)', () => {
     });
   });
 });
+
+describe('supabase api client: add-card methods (T-034)', () => {
+  const MANUAL_ROW = {
+    id: CARD_ID,
+    chunk: 'ramp up',
+    meaning_zh: '加速',
+    example_en: null,
+    synonyms: [],
+    source_sentence: null,
+    source_type: 'manual',
+    state: 'collected',
+    correct_count: 0,
+    interval_step: 0,
+    due_date: null,
+    priority_new: false,
+    tts_path: null,
+    generated_by: null,
+    created_at: '2026-11-01T00:00:00+00:00',
+    mastered_at: null,
+  };
+  const ndjson = (lines: readonly string[], split: readonly number[] = []): Response => {
+    const text = lines.map((l) => `${l}\n`).join('');
+    const parts: string[] = [];
+    let from = 0;
+    for (const at of split) {
+      parts.push(text.slice(from, at));
+      from = at;
+    }
+    parts.push(text.slice(from));
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const p of parts) controller.enqueue(encoder.encode(p));
+        controller.close();
+      },
+    });
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+  };
+  const L1 = '{"type":"chunk","chunk":"ramp up","meaningZh":"加速"}';
+  const L2 = '{"type":"example","en":"We need to ramp up quickly.","zh":"我們要快速上手。"}';
+  const L3 = '{"type":"synonyms","items":["get up to speed","onboard"]}';
+  const LD = '{"type":"done","meta":{"llmModel":"gemini-3.5-flash-lite"}}';
+  const collect = async (client: ReturnType<typeof noonClient>['client'], signal = new AbortController().signal) => {
+    const out: { type: string; kind?: string }[] = [];
+    for await (const e of client.generateCard('ramp up', signal)) out.push(e.type === 'error' ? { type: e.type, kind: e.error.kind } : { type: e.type });
+    return out;
+  };
+
+  it('(AC-T34-13) (TC-15) listRecentManualCards uses only the injected fetch and token (global fetch 0 calls) and asks for manual cards, newest first', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const seen: string[] = [];
+    const { client, fetchFake } = noonClient((url) => {
+      seen.push(url);
+      return json(200, [MANUAL_ROW]);
+    });
+    const r = await client.listRecentManualCards(5);
+    expect(r.ok && r.value.map((c) => c.chunk)).toEqual(['ramp up']);
+    expect(fetchFake).toHaveBeenCalledTimes(1);
+    const init = fetchFake.mock.calls[0]?.[1];
+    expect(seen[0]).toContain('source_type=eq.manual');
+    expect(seen[0]).toContain('order=created_at.desc');
+    expect(seen[0]).toContain('limit=5');
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer fake-token', apikey: 'pk-fake' });
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T34-13) (TC-15) makeTestApiClient: listRecentManualCards is not stubbed by default (internal, "not stubbed:")', async () => {
+    const r = await makeTestApiClient().listRecentManualCards(5);
+    expect(!r.ok && r.error.kind).toBe('internal');
+    expect(!r.ok && r.error.message).toContain('not stubbed:');
+    const events = [];
+    for await (const e of makeTestApiClient().generateCard('x', new AbortController().signal)) events.push(e);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type === 'error' && events[0].error.message).toContain('not stubbed:');
+  });
+
+  it('(AC-T34-13) (TC-15) generateCard posts {input} with the injected fetch and token, and yields each NDJSON line even when a line is split across reads', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = noonClient(() => ndjson([L1, L2, L3, LD], [10, 70, 71]));
+    const events = await collect(client);
+    expect(events.map((e) => e.type)).toEqual(['chunk', 'example', 'synonyms', 'done']);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/cards/generate`);
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer fake-token', apikey: 'pk-fake' });
+    expect(JSON.parse(typeof init?.body === 'string' ? init.body : '')).toEqual({ input: 'ramp up' });
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T34-13) (TC-15) generateCard turns no token, an HTTP error body, a dropped network and an early end into one error event', async () => {
+    const none = noonClient(() => json(200, {}), null);
+    expect(await collect(none.client)).toEqual([{ type: 'error', kind: 'unauthenticated' }]);
+    expect(none.fetchFake).not.toHaveBeenCalled();
+    const quota = noonClient(() => json(429, { error: { kind: 'quota_exhausted', message: 'q', retryable: true, provider: 'gemini', capability: 'llm' } }));
+    expect(await collect(quota.client)).toEqual([{ type: 'error', kind: 'quota_exhausted' }]);
+    const down = createSupabaseApiClient(fakeAuth(), { fetch: () => Promise.reject(new Error('offline')), getAccessToken: () => Promise.resolve('t') }, { functionsUrl: FUNCTIONS });
+    expect(await collect(down)).toEqual([{ type: 'error', kind: 'internal' }]);
+    const early = noonClient(() => ndjson([L1]));
+    expect(await collect(early.client)).toEqual([{ type: 'chunk' }, { type: 'error', kind: 'internal' }]);
+  });
+
+  it('(AC-T34-13) (TC-15) generateCard stops without an event once the signal is aborted', async () => {
+    const controller = new AbortController();
+    const { client } = noonClient(() => ndjson([L1, L2, L3, LD]));
+    controller.abort();
+    expect(await collect(client, controller.signal)).toEqual([]);
+  });
+});

@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import {
   ApiErrorBodySchema,
+  CardGenerateRequestSchema,
   CardIdSchema,
+  CardStreamEventSchema,
   CardLookupRequestSchema,
   CardLookupResponseSchema,
   CardSchema,
@@ -21,6 +23,8 @@ import {
   SettingsResponseSchema,
   SrsSettingsSchema,
   StoragePathSchema,
+  toApiErrorBody,
+  tryCatch,
   tryCatchAsync,
   TtsResponseSchema,
   UserIdSchema,
@@ -33,6 +37,7 @@ import type {
   CardId,
   CardLookupRequest,
   CardLookupResponse,
+  CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
   CreateCardRequest,
@@ -394,6 +399,95 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = CardSchema.safeParse(json.value);
       return parsed.success ? ok<Card>(parsed.data) : err(internal('enrich response has an unexpected shape'));
+    },
+    async *generateCard(input: string, signal: AbortSignal): AsyncGenerator<CardStreamEvent> {
+      const errorEvent = (e: AppError): CardStreamEvent => ({ type: 'error', error: toApiErrorBody(e).error });
+      const body = CardGenerateRequestSchema.safeParse({ input });
+      if (!body.success) {
+        yield errorEvent(internal('generate request has an unexpected shape'));
+        return;
+      }
+      const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
+      if (!token.ok || token.value === null) {
+        yield errorEvent(token.ok ? unauthenticated() : token.error);
+        return;
+      }
+      const { value: accessToken } = token;
+      const res = await tryCatchAsync(
+        () =>
+          deps.fetch(`${functionsUrl}/cards/generate`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+              ...(config.publishableKey === undefined ? {} : { apikey: config.publishableKey }),
+            },
+            body: JSON.stringify(body.data),
+            signal,
+          }),
+        () => internal('generate request failed'),
+      );
+      // 每次 await 之後重讀（TypeScript 會把 `signal.aborted` 縮成 false）。
+      const aborted = (): boolean => signal.aborted;
+      if (aborted()) return;
+      if (!res.ok) {
+        yield errorEvent(res.error);
+        return;
+      }
+      const response = res.value;
+      if (!response.ok) {
+        const json = await tryCatchAsync(() => response.json() as Promise<unknown>, () => internal('generate response is not JSON'));
+        const parsed = json.ok ? ApiErrorBodySchema.safeParse(json.value) : null;
+        if (aborted()) return;
+        yield parsed?.success === true
+          ? { type: 'error', error: parsed.data.error }
+          : errorEvent(json.ok ? internal('generate error response has an unexpected shape') : json.error);
+        return;
+      }
+      const reader = response.body?.getReader();
+      if (reader === undefined) {
+        yield errorEvent(internal('generate response has no body'));
+        return;
+      }
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const chunk = await tryCatchAsync(() => reader.read(), () => internal('generate stream failed'));
+        if (aborted()) return;
+        if (!chunk.ok) {
+          yield errorEvent(chunk.error);
+          return;
+        }
+        buffer += decoder.decode(chunk.value.value, { stream: !chunk.value.done });
+        const lines = buffer.split('\n');
+        buffer = chunk.value.done ? '' : (lines.pop() ?? '');
+        for (const line of lines) {
+          if (line.trim() === '') continue;
+          const parsedLine = tryCatch(() => JSON.parse(line) as unknown, () => internal('generate line is not JSON'));
+          const event = parsedLine.ok ? CardStreamEventSchema.safeParse(parsedLine.value) : null;
+          if (event === null || !event.success) {
+            yield errorEvent(internal('generate line has an unexpected shape'));
+            return;
+          }
+          yield event.data;
+          if (event.data.type === 'done' || event.data.type === 'error') return;
+        }
+        if (chunk.value.done) {
+          yield errorEvent(internal('generate stream ended early'));
+          return;
+        }
+      }
+    },
+    async listRecentManualCards(limit: 5) {
+      const rows = await getRows(`/card?select=*&source_type=eq.manual&order=created_at.desc&limit=${String(limit)}`);
+      if (!rows.ok) return rows;
+      const cards: Card[] = [];
+      for (const row of rows.value) {
+        const parsed = CardSchema.safeParse(cardCandidate(row));
+        if (!parsed.success) return err(internal('card row has an unexpected shape'));
+        cards.push(parsed.data);
+      }
+      return ok<readonly Card[]>(cards);
     },
     async markArticleRead(id: ArticleId) {
       const r = await send(

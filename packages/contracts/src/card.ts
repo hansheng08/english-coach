@@ -182,6 +182,10 @@ export const CardLookupRequestSchema = z.strictObject({
 });
 export type CardLookupRequest = z.infer<typeof CardLookupRequestSchema>;
 
+/** POST /cards/generate 的請求（§5.8.4）：trim 後 1～200 字元。 */
+export const CardGenerateRequestSchema = z.strictObject({ input: z.string().trim().min(1).max(200) });
+export type CardGenerateRequest = z.infer<typeof CardGenerateRequestSchema>;
+
 /** POST /cards/lookup 的回應：中文意思＋模型與供應商（AC-24）。 */
 export const CardLookupResponseSchema = z.strictObject({
   meaningZh: z.string().min(1),

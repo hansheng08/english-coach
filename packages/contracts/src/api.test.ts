@@ -8,7 +8,7 @@ describe('CardStreamEventSchema', () => {
     { type: 'chunk', chunk: 'take off', meaningZh: '起飛' },
     { type: 'example', en: 'The plane took off.', zh: '飛機起飛了。' },
     { type: 'synonyms', items: ['depart', 'lift off'] },
-    { type: 'done', cardId: UUID, meta: { llmModel: 'gemini-3.5-flash-lite' } },
+    { type: 'done', meta: { llmModel: 'gemini-3.5-flash-lite' } },
     { type: 'error', error: { kind: 'timeout', message: 'm', retryable: true, provider: 'gemini', capability: 'llm' } },
   ];
   for (const event of valid) {
@@ -24,9 +24,12 @@ describe('CardStreamEventSchema', () => {
     expect(CardStreamEventSchema.safeParse({ type: 'chunk', chunk: '', meaningZh: 'x' }).success).toBe(false);
     expect(CardStreamEventSchema.safeParse({ type: 'synonyms', items: ['one'] }).success).toBe(false);
   });
-  it('rejects a done event whose cardId is not a UUID', () => {
-    const r = CardStreamEventSchema.safeParse({ type: 'done', cardId: 'x', meta: { llmModel: 'gemini-3.5-flash-lite' } });
+  it('(AC-T34-4) (TC-6) rejects a done event that carries a cardId (generate never writes a card)', () => {
+    const r = CardStreamEventSchema.safeParse({ type: 'done', cardId: UUID, meta: { llmModel: 'gemini-3.5-flash-lite' } });
     expect(r.success).toBe(false);
+  });
+  it('(AC-T34-4) (TC-6) rejects a done event without meta.llmModel', () => {
+    expect(CardStreamEventSchema.safeParse({ type: 'done' }).success).toBe(false);
   });
 });
 
