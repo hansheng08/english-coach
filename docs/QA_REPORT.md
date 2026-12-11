@@ -195,3 +195,40 @@ QA 擁有的工作文件。每個進 QA 的 PR 追加一節，不覆寫舊內容
   - PostgREST（supabase-js）對 `top_up_seed_cards`（陣列）與 `count_unused_seeds`（數字）的實際回傳形狀；SRE 只記錄過 `create_card`。AC-T25-20、AC-T25-27 因此只算單元層通過。
   - 真實 TTS 服務與 Edge Function 執行環境的接線（本機沒有 Deno）；AC-T25-26 只算單元層通過。
 - 突變：`docs/qa/mutants/T-025b.json` 48 筆，PR run 48／48 KILLED。
+
+## T-030 驗收（QA，Hansheng 團隊）— 2026-12-08（台北時間）
+
+### 驗收對象
+- 分支 `task/T-030`。第一輪驗收 head `682ca31337493e91970e629d9c1a684b751e6ec3`（Claude run 47997645046，`repository_dispatch`，分支 head 取自 run log；run 前的 head 為 `37a2290`）；之後 `[QA] 1d0b81b` 加入突變檔，Claude run 48580537950（T-030-fix1，head `6d76f6c`）只補測試，QA 再提交 `d0a4104`（只改突變檔 expectFail）；update-branch 把 main `5a63744` 併入得 `1b660f3`（帶進的只有 `CLAUDE.md` 與 `docs/**` 文件）。最終驗收 head：`1b660f348f34f4f99a05bdecb9c4ca71175d57a1`。`origin/main`（`5a63744`）為此 head 的祖先（update-branch 已併入 main）。
+- 合併：PR https://github.com/hansheng08/english-coach/pull/279（`task/T-030`，library PR，畫面是 T-031）由 hansheng08 於 2026-12-11 03:03 台北時間合併，merge commit `38ef978197205c612b38003d70e6ed798c984de8`；G3 驗收留言 https://github.com/hansheng08/english-coach/pull/279#issuecomment-7595569822 與 PR 本文已逐位元比對，和定稿一致；main 的 push run https://github.com/hansheng08/english-coach/actions/runs/48623588706（head `38ef978`）success（push 觸發，依設計略過 db、e2e，不算完整驗證；db、e2e、突變在合併前的 PR run 48602191391 已實際執行）。
+- 範圍：變更 18 個檔案，全在任務單 v1.5「要做」清單內；沒有動範圍外檔案、`docs/qa/**`、`*.qa.test.ts`；`router.test.ts` 列為修改但未動（報告說明：避免改動 `t032-regression-static` 釘住的 `it` 數量）。
+- QA 的 T-030 測試案例（`docs/qa/T-030-test-cases.md` v5）已在 main；沒有 Q-xxx 任務單。QA 派工前探針（本機提交 `6642800`，QA-1～QA-11）從未 push，不在此 head 上；其中 QA-3（釘住舊的少報大小行為）與 QA-6（`UNDECIDED` 命名）需先更新才能併入分支（須經 Hansheng 核准）。
+
+### 方法
+依憲章 2026-12-06 修訂：vitest、突變、taskcheck、e2e、pgTAP 以 PR CI 為準，不重跑、不手動跑突變。QA 做 AC 語意審查（讀測試是否真的斷言 AC 的預期行為）、與規格逐條對照，並用 QA 自己的探針（不提交）測 CI 測不到的邊界：奇數 chunk 省略 padding 後接完整 chunk、`0xFFFFFFFF` 後接 `LIST` 的各種長度、chunk id 的 `0x7f`／`0x1f`／前導空白／高位元、fmt 長度 17／18、extensible／8-bit、尾巴 1／7 位元組、重複 `data`、參數邊界；handler 層的空文字加 `timing: 'none'`、Azure `NoMatch`（空文字、分數 0）、0 位元組快取連續兩次、快取 1 位元組；T-029 瀏覽器 WAV 對 parser 的相容（1 秒、30 秒、0.2 秒）。
+
+### 逐條結果
+- 通過：AC-T30-1～AC-T30-16。
+- AC-T30-3 的「覆寫」子句豁免（延後至後續單（編號由 TechLead 定）；Hansheng 已同意，ARCH v1.31 對齊）；其餘（快取命中取長度、未命中與 0 位元組重新合成、`find` 失敗回 502 `storage_failed`（`download`）、合成失敗不評分、`POST /tts` 的 0 位元組不回 500）通過。
+
+### 缺陷
+- **D-1（中低，已豁免）損壞（0 位元組）TTS 快取物件不會被覆寫。** 重現：`find` 回 0 位元組 → `ensureTtsAudio` 合成成功 → `TtsStore.upload`（`upsert: false`，已存在視為成功）→ 物件仍是 0 位元組；再送一次請求，再合成一次（QA 探針確認 `synthesize` 兩次）。預期（任務單 AC-T30-3、ARCH v1.16 §4.18.1 順序 3）：重新合成並覆寫。實際：`POST /shadow/attempts` 回應正確；`POST /tts` 回 200、`cached: false`，簽名網址仍指向 0 位元組物件。
+  - 根因是規格互相矛盾：覆寫需要改範圍外的 `tts-store.ts`，而 `tts` bucket 只有 select／insert policy（`20261129000201_t021_tts_bucket.sql`；ARCH §4.12.1 不允許 `update`、`delete`）。
+  - 處理：Hansheng 已同意（幕僚長轉達）將該子句延後至後續單（編號由 TechLead 定）。ARCH v1.31（ARC-29）改為「損壞快取視為未命中、重新合成一次、不覆寫、不刪除」，後續單用修復副本新路徑（`<h>.r1.mp3`，只用 `insert`）；已知限制：後續單完成前 `/tts` 的簽名網址仍可能指向空檔。QA 測試案例 `docs/qa/T-030-test-cases.md` 的 X-3.2 文字已在本文件 PR 一併對齊（見 `docs/qa/T-030-test-cases.md`）。
+- **D-2（中，已關閉）QA 突變檔 93 個中 14 個未殺死**（M5、M11、M12、M24～M28、M35、M37、M38、M61、M64、M78）：產品行為正確，測試缺口（含正規化輸出的樣本內容從未被驗證，M35）。T-030-fix1 只補測試（AC-T30-16、TC-32～TC-41），QA 將這 14 筆的 expectFail 改指向新標籤後本機實跑 `run-mutants`：93／93 殺死、沒有 MU-UNEXPECTED。
+- 無其他缺陷。
+
+### 未驗證
+- 真實 Azure 發音評估與 Groq STT、Supabase Storage／RLS 與 PostgREST 的實際行為（本機沒有 Docker）；AC-06 的 ≤ 5 秒回應時間（端點只有 8 秒逾時與假依賴測試）。
+- 畫面（T-031）。
+- PR run 的 db、e2e、突變在最終 head 的結果：PR run 48602191391（pull_request，head `1b660f348f34f4f99a05bdecb9c4ca71175d57a1`，01:18:12–01:52:50 台北時間）success，`ci-ok: PASS`，`Skipped (not verified): none`；突變 93／93 殺死；`g3-comment-guard` success。
+
+### 觀察（低）
+- TC-24（任務單文字待更正）：任務單寫「奇數 chunk 後面還有 1 位元組 → 400」，那 1 位元組就是合法 padding，與 RIFF 規格及 ARCH padding 規則無法同時成立。實作與 `audio.test.ts` 取 RIFF 規格（1 位元組通過、2 位元組 400）。QA 探針確認「省略 padding 但後面接完整 chunk」「padding 之後還有 7 位元組」都是 400。任務單 TC-24 文字應更正（TechLead）。
+- 「不評分」模式文字為空且 `timing: 'none'` 回 502（ARCH 順序 5 前後兩句字面有出入）；Groq adapter 在 `wordTimestamps: true` 時沉默回 `timing: 'words'`、空 `words`，走 200 路徑，實務上遇不到。
+- `data` 之後再出現第二個 `data` chunk 回 400（ARCH 沒寫此情形）。
+- 任務單 TC-26 的「掃原始碼」沒有寫成測試（QA 以 grep 確認 `SHADOW_AUDIO_*` 只在 `audio.ts` 定義）；既有截斷測試名稱仍寫 `clamped`，預期已改 400。
+- 突變：`docs/qa/mutants/T-030.json` 共 93 個；其中 4 個（M32、M81、M84、M85）由舊任務的測試標籤殺死（`(AC-T29-3)`、`(AC-T21-15)`、`(AC-T21-6)`、`(AC-T20-6)`），T-030 自己的測試未獨立鎖住。
+
+### 結論
+QA 通過：AC-T30-1～AC-T30-16（AC-T30-3 覆寫子句豁免，延後至後續單）；PR run 48602191391（pull_request，head `1b660f348f34f4f99a05bdecb9c4ca71175d57a1`，01:18:12–01:52:50 台北時間）success，`ci-ok: PASS`，`Skipped (not verified): none`；突變 93／93 殺死；`g3-comment-guard` success。
