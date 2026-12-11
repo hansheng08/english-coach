@@ -70,6 +70,39 @@ export function checkSynonyms(list: readonly string[], chunk: string): Result<re
   return ok(out);
 }
 
+const KEEP_CHARS = /^[A-Za-z'-]+$/;
+const HAS_LETTER = /[A-Za-z]/;
+const PUNCT_OR_SYMBOL = /^[\p{P}\p{S}]$/u;
+
+/** 把標點與符號從字頭尾去掉（以 code point 計），但 `'` 與 `-` 保留（頭尾也留）。 */
+function trimEdges(word: string): string {
+  const chars = Array.from(word);
+  const isEdge = (ch: string | undefined): boolean => ch !== undefined && ch !== "'" && ch !== '-' && PUNCT_OR_SYMBOL.test(ch);
+  let start = 0;
+  let end = chars.length;
+  while (start < end && isEdge(chars[start])) start += 1;
+  while (end > start && isEdge(chars[end - 1])) end -= 1;
+  return chars.slice(start, end).join('');
+}
+
+/**
+ * 反白文字 → 收錄用的 chunk（ARCHITECTURE §4.22.11，方案 A）。整理不出符合 K1 的結果時回 `null`。
+ * 步驟：彎撇號換 `'`；以空白切字；去字頭尾標點與符號（`'`、`-` 保留）；
+ * 剩下的字若含 `[A-Za-z'-]` 以外的字元 → `null`；沒有字母的字丟掉；沒有字 → `null`；以單一空白接回。
+ */
+export function toChunkText(selection: string): string | null {
+  const words: string[] = [];
+  for (const raw of selection.replace(/[‘’]/gu, "'").split(/\s+/u)) {
+    if (raw === '') continue;
+    const word = trimEdges(raw);
+    if (word === '') continue;
+    if (!KEEP_CHARS.test(word)) return null;
+    if (!HAS_LETTER.test(word)) continue;
+    words.push(word);
+  }
+  return words.length === 0 ? null : words.join(' ');
+}
+
 /** K1：§4.7 的 chunk 格式（`ChunkTextSchema`）。 */
 export function checkChunk(text: string): Result<string, AppError> {
   return ChunkTextSchema.safeParse(text).success && text.length > 0 ? ok(text) : fail('chunk', 'K1 format');

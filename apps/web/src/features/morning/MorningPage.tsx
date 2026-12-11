@@ -6,11 +6,13 @@ import { useApi } from '../../api';
 import { AccountMenu } from '../../ui/AccountMenu';
 import { slotEyebrow } from '../../ui/noon-list';
 import { ChunkSheet } from './ChunkSheet';
+import { LookupPanel } from './LookupPanel';
 import styles from './Morning.module.css';
 import { PrepCard } from './PrepCard';
 import { startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
 import { monthDay, piecesOf } from './text';
+import { useSelectionTarget } from './useSelectionTarget';
 
 /** 類別名稱（`ARCHITECTURE` §11.2）。 */
 const CATEGORY_NAMES: Readonly<Record<NewsCategory, string>> = { ai: 'AI', software: '軟體工程', semiconductor: '半導體產業' };
@@ -92,8 +94,50 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
   const { article } = plan;
   const { chunks } = article;
   const opened = open === null ? undefined : chunks[open];
+
+  // 已收錄（新建或重複）的語塊：實線底線、清單加「已收錄」。反白的任意詞句不在文中留標記。
+  const [collected, setCollected] = useState<ReadonlySet<string>>(() => new Set());
+  const markCollected = useCallback((chunk: string) => {
+    setCollected((prev) => new Set(prev).add(chunk.toLowerCase()));
+  }, []);
+  const isCollected = (chunk: string): boolean => collected.has(chunk.toLowerCase());
+
+  // 反白後的查詢（觸控＝底部查詢列、滑鼠＝小卡）。語塊 sheet 開著時不處理。
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const holdRef = useRef(false);
+  const { target, dismiss } = useSelectionTarget({
+    enabled: open === null,
+    textRef,
+    layoutRef,
+    sentences: article.sentences,
+    chunks,
+    holdRef,
+  });
+  const closePanel = useCallback(() => {
+    dismiss(true);
+  }, [dismiss]);
+  const hasTarget = target !== null;
+  useEffect(() => {
+    if (!hasTarget) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') dismiss(true);
+    };
+    // 收錄卡不自動消失：點收錄卡以外的地方才收。
+    const onDown = (e: Event): void => {
+      if (holdRef.current && e.target instanceof Node && panelRef.current?.contains(e.target) !== true) dismiss(false);
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [hasTarget, dismiss]);
+
   return (
-    <div className={styles['layout']}>
+    <div ref={layoutRef} className={styles['layout']}>
       <article className={styles['article']}>
         <div className={styles['chips']}>
           <span className={styles['chip']}>{CATEGORY_NAMES[plan.actualCategory]}</span>
@@ -106,9 +150,9 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
         <a className={styles['source']} href={article.originalUrl} target="_blank" rel="noopener noreferrer">
           {`原文：${article.sourceName}`}
         </a>
-        <p className={styles['text']} lang="en">
+        <p ref={textRef} className={styles['text']} lang="en">
           {article.sentences.map((sentence, i) => (
-            <span key={i}>
+            <span key={i} data-sentence={i}>
               {i === 0 ? '' : ' '}
               {piecesOf(sentence, i, chunks).map((piece, k) =>
                 piece.chunkIndex === null ? (
@@ -117,7 +161,7 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
                   <button
                     key={k}
                     type="button"
-                    className={styles['chunk']}
+                    className={isCollected(chunks[piece.chunkIndex]?.chunk ?? '') ? `${styles['chunk'] ?? ''} ${styles['got'] ?? ''}` : styles['chunk']}
                     onClick={() => {
                       setOpen(piece.chunkIndex);
                     }}
@@ -143,12 +187,18 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
               >
                 <span className={styles['chunkText']}>{c.chunk}</span>
                 <span className={styles['chunkMeaning']}>{c.meaning_zh}</span>
+                {isCollected(c.chunk) ? <span className={styles['chunkGot']}>已收錄</span> : null}
               </button>
             </li>
           ))}
         </ul>
       </aside>
-      {opened === undefined ? null : <ChunkSheet chunk={opened} sentences={article.sentences} onClose={close} />}
+      {target === null || opened !== undefined ? null : (
+        <LookupPanel key={target.id} target={target} holdRef={holdRef} panelRef={panelRef} onCollected={markCollected} onClose={closePanel} />
+      )}
+      {opened === undefined ? null : (
+        <ChunkSheet key={open} chunk={opened} sentences={article.sentences} onClose={close} onCollected={markCollected} />
+      )}
     </div>
   );
 }

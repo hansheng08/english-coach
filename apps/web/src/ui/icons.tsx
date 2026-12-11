@@ -116,6 +116,35 @@ export function StepWaitIcon() {
   );
 }
 
+/** 勾（收錄成功）。 */
+export function CheckIcon() {
+  return (
+    <Svg>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Svg>
+  );
+}
+
+/** 六角徽章＋勾（已收藏，`noon.md` §3a）。 */
+export function BadgeCheckIcon() {
+  return (
+    <Svg>
+      <path d="M12 2.5l8 4.5v10l-8 4.5-8-4.5V7z" />
+      <path d="M8.5 12.2l2.5 2.5 4.5-5" />
+    </Svg>
+  );
+}
+
+/** 資訊圖示（查不到意思、格式提示；不是紅色）。 */
+export function InfoIcon() {
+  return (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8v.01" />
+    </Svg>
+  );
+}
+
 export function AlertIcon() {
   return (
     <Svg>
