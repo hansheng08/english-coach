@@ -233,7 +233,7 @@ test.describe('update card', () => {
       await page.goto('/?pwa=update');
       const button = updateCard(page).getByRole('button', { name: '更新' });
       await expect(button).toBeVisible();
-      for (let i = 0; i < 9; i += 1) {
+      for (let i = 0; i < 15; i += 1) {
         if (await button.evaluate((el) => el === document.activeElement)) break;
         await page.keyboard.press('Tab');
       }
@@ -247,7 +247,7 @@ test.describe('update card', () => {
       await page.goto('/?pwa=update');
       const button = updateCard(page).getByRole('button', { name: '更新' });
       await expect(button).toBeVisible();
-      for (let i = 0; i < 9; i += 1) {
+      for (let i = 0; i < 15; i += 1) {
         if (await button.evaluate((el) => el === document.activeElement)) break;
         await page.keyboard.press('Tab');
       }

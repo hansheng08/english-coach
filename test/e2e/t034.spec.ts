@@ -73,7 +73,7 @@ test('(AC-T34-6) (TC-8) no chunk at all: the error card, a link to /settings#pro
 });
 
 test('(AC-T34-7) (TC-9) adding shows the green banner, clears the input, returns focus and adds one recent row; adding the same chunk again shows the "已收藏" line and no new row', async ({ page }) => {
-  await start(page);
+  await start(page, '', 'cut corners');
   await page.getByRole('button', { name: '加入字卡' }).click(SLOW);
   await expect(page.getByRole('status').filter({ hasText: '已加入字卡（Collected）' })).toBeVisible();
   await expect(input(page)).toHaveValue('');
@@ -81,7 +81,7 @@ test('(AC-T34-7) (TC-9) adding shows the green banner, clears the input, returns
   const rail = page.getByRole('complementary');
   await expect(rail.getByRole('listitem')).toHaveCount(1);
 
-  await input(page).fill('ramp up');
+  await input(page).fill('cut corners');
   await generate(page).click();
   await page.getByRole('button', { name: '加入字卡' }).click(SLOW);
   await expect(page.getByRole('status').filter({ hasText: '已經在你的字卡裡了，這次沒有再新增一張。' })).toBeVisible();
@@ -90,7 +90,7 @@ test('(AC-T34-7) (TC-9) adding shows the green banner, clears the input, returns
 });
 
 test('(AC-T34-7) (TC-9) "先加入字卡" after a partial stream still adds the card', async ({ page }) => {
-  await start(page, '?gen=partial');
+  await start(page, '?gen=partial', 'cut corners');
   await page.getByRole('button', { name: '先加入字卡' }).click({ timeout: 15_000 });
   await expect(page.getByRole('status').filter({ hasText: '已加入字卡（Collected）' })).toBeVisible();
 });
@@ -167,11 +167,11 @@ for (const theme of THEMES) {
   test(`(AC-T34-12) (TC-14) ${theme.scheme}: the saved banner uses the good-soft token and the "已收藏" line the sunken token`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await page.emulateMedia({ colorScheme: theme.scheme, reducedMotion: 'reduce' });
-    await start(page);
+    await start(page, '', 'cut corners');
     await page.getByRole('button', { name: '加入字卡' }).click(SLOW);
     const saved = page.getByRole('status').filter({ hasText: '已加入字卡（Collected）' });
     await expect(saved).toHaveCSS('background-color', rgb(theme.savedBg));
-    await input(page).fill('ramp up');
+    await input(page).fill('cut corners');
     await generate(page).click();
     await page.getByRole('button', { name: '加入字卡' }).click(SLOW);
     const already = page.getByRole('status').filter({ hasText: '已經在你的字卡裡了' });
