@@ -46,6 +46,26 @@ describe('vad', () => {
     expect(countUtterances(seg(QUIET, 3000), cfg)).toBe(0);
   });
 
+  it('(AC-T28-24) (TC-8) exactly +10 dB above background counts as voiced', () => {
+    const levels = [...seg(-60, 300), ...seg(-50, 1200), ...seg(-60, 800)];
+    expect(countUtterances(levels, cfg)).toBe(1);
+  });
+
+  it('(AC-T28-24) (TC-9) just under +10 dB does not count', () => {
+    const levels = [...seg(-60, 300), ...seg(-50.001, 1200), ...seg(-60, 800)];
+    expect(countUtterances(levels, cfg)).toBe(0);
+  });
+
+  it('(AC-T28-28) (TC-11) invalid reference length uses the 1000 ms ceiling', () => {
+    const normal = vadConfigFor(2000);
+    expect(normal.minVoicedMs).toBe(800);
+    for (const bad of [0, Number.NaN, -100, Number.POSITIVE_INFINITY, null]) {
+      const c = vadConfigFor(bad);
+      expect(c.minVoicedMs).toBe(1000);
+      expect({ ...c, minVoicedMs: 0 }).toEqual({ ...normal, minVoicedMs: 0 });
+    }
+  });
+
   it('(AC-T28-4) (TC-5) rmsToDb floors at -100', () => {
     expect(rmsToDb(0)).toBe(-100);
     expect(rmsToDb(1e-9)).toBe(-100);

@@ -84,4 +84,50 @@ describe('level-meter', () => {
     expect(r.ok).toBe(false);
     expect(log.stopped).toBe(1);
   });
+
+  it('(AC-T28-27) (TC-10) a source failure stops tracks and closes the context once, returning err', async () => {
+    const { deps, log } = makeFakes(0.1);
+    const failing: LevelMeterDeps = {
+      ...deps,
+      createContext: () => ({
+        createMediaStreamSource: () => {
+          throw new Error('boom');
+        },
+        createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: () => undefined }),
+        close: () => {
+          log.closed += 1;
+          return Promise.resolve();
+        },
+      }),
+    };
+    const r = await startLevelMeter(failing, () => undefined);
+    expect(r.ok).toBe(false);
+    expect(log.stopped).toBe(1);
+    expect(log.closed).toBe(1);
+  });
+
+  it('(AC-T28-27) (TC-10) a disconnect failure on stop still stops tracks and closes the context', async () => {
+    const { deps, log } = makeFakes(0.1);
+    const failing: LevelMeterDeps = {
+      ...deps,
+      createContext: () => ({
+        createMediaStreamSource: () => ({
+          connect: () => undefined,
+          disconnect: () => {
+            throw new Error('boom');
+          },
+        }),
+        createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData: () => undefined }),
+        close: () => {
+          log.closed += 1;
+          return Promise.resolve();
+        },
+      }),
+    };
+    const r = await startLevelMeter(failing, () => undefined);
+    if (!r.ok) throw new Error('expected ok');
+    r.value.stop();
+    expect(log.stopped).toBe(1);
+    expect(log.closed).toBe(1);
+  });
 });

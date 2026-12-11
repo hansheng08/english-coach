@@ -60,7 +60,16 @@ export async function startLevelMeter(
     for (const t of stream.getTracks()) t.stop();
   };
 
-  let context: MeterContext;
+  const closeContext = (c: MeterContext | undefined): void => {
+    if (c === undefined) return;
+    try {
+      void c.close().catch(() => undefined);
+    } catch {
+      // close() 同步丟錯也不影響回傳
+    }
+  };
+
+  let context: MeterContext | undefined;
   let source: MeterSource;
   let analyser: MeterAnalyser;
   try {
@@ -71,8 +80,10 @@ export async function startLevelMeter(
     source.connect(analyser);
   } catch (e) {
     release();
+    closeContext(context);
     return err(errorOf(e));
   }
+  const readyContext = context;
 
   const buffer = new Float32Array(FFT_SIZE);
   let stopped = false;
@@ -87,9 +98,13 @@ export async function startLevelMeter(
       if (stopped) return;
       stopped = true;
       deps.clearInterval(handle);
-      source.disconnect();
+      try {
+        source.disconnect();
+      } catch {
+        // disconnect 失敗仍要釋放麥克風與 context
+      }
       release();
-      void context.close().catch(() => undefined);
+      closeContext(readyContext);
     },
   });
 }

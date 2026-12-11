@@ -16,13 +16,14 @@ export type VadConfig = {
   readonly endSilenceMs: 700;
 };
 
-/** `minVoicedMs` 為 `min(1000, referenceMs × 0.4)`。 */
-export function vadConfigFor(referenceMs: number): VadConfig {
+/** `minVoicedMs` 為 `min(1000, referenceMs × 0.4)`；`referenceMs` 不是正的有限數時用上限 1000。 */
+export function vadConfigFor(referenceMs: number | null): VadConfig {
+  const valid = referenceMs !== null && Number.isFinite(referenceMs) && referenceMs > 0;
   return {
     frameMs: VAD_FRAME_MS,
     calibrationMs: VAD_CALIBRATION_MS,
     voicedAboveNoiseDb: VAD_VOICED_ABOVE_NOISE_DB,
-    minVoicedMs: Math.min(VAD_MIN_VOICED_MAX_MS, referenceMs * VAD_MIN_VOICED_RATIO),
+    minVoicedMs: valid ? Math.min(VAD_MIN_VOICED_MAX_MS, referenceMs * VAD_MIN_VOICED_RATIO) : VAD_MIN_VOICED_MAX_MS,
     endSilenceMs: VAD_END_SILENCE_MS,
   };
 }
@@ -47,7 +48,7 @@ export function countUtterances(levelsDb: readonly number[], config: VadConfig):
   let voicedFrames = 0;
   let silentFrames = 0;
   for (let i = calibrationFrames; i < levelsDb.length; i += 1) {
-    if ((levelsDb[i] ?? -100) > threshold) {
+    if ((levelsDb[i] ?? -100) >= threshold) {
       voicedFrames += 1;
       silentFrames = 0;
     } else if (voicedFrames > 0) {
