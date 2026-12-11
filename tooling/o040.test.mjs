@@ -152,12 +152,27 @@ describe('O-040 vitest wrapper (ac-coverage)', () => {
     const budget = JSON.parse(read('.github/ci-budget.json')).max_jobs;
     expect(budget['claude-run-task.yml']).toBe(2);
     expect(budget['ci.yml']).toBe(7);
-    // The files that must not change are guarded by scope-check (they are not in the ticket's 要做).
+    // O-047 (2026-12-05 23:13 Hansheng 核准): no longer freeze
+    // .github/scripts/taskcheck.sh or .github/workflows/ci.yml. The other four stay frozen.
+    const frozen = [
+      '.github/scripts/run-task-outcome.sh',
+      'tooling/verify-summary.mjs',
+      'tooling/ac-coverage.mjs',
+      '.github/ci-budget.json',
+    ];
+    expect(frozen).toEqual([
+      '.github/scripts/run-task-outcome.sh',
+      'tooling/verify-summary.mjs',
+      'tooling/ac-coverage.mjs',
+      '.github/ci-budget.json',
+    ]);
+    expect(frozen).not.toContain('.github/scripts/taskcheck.sh');
+    expect(frozen).not.toContain('.github/workflows/ci.yml');
     const base = run('git', ['rev-parse', '--verify', '--quiet', 'origin/main^{commit}']);
     if (base.code === 0) {
       const d = run('git', ['diff', '--no-renames', '--name-only', 'origin/main...HEAD']);
       const changed = d.out.split('\n').filter(Boolean);
-      for (const f of ['.github/scripts/taskcheck.sh', '.github/scripts/run-task-outcome.sh', 'tooling/verify-summary.mjs', 'tooling/ac-coverage.mjs', '.github/workflows/ci.yml', '.github/ci-budget.json']) {
+      for (const f of frozen) {
         expect(changed, f).not.toContain(f);
       }
     }

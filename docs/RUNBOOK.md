@@ -256,6 +256,14 @@ timeout 為 20 分鐘（O-001 原為 15，因新增 serve／health／打包檢�
 
 **派工 Validate 擋關（O-036）**：`claude-run-task.yml` 拆成兩個 job。`gate` 沒有 concurrency，在 Claude 啟動前檢查三件事：`docs/TASKS.md` 主表必須有本單可解析的列（修正單可沿用父單列）、依賴欄列出的編號狀態須以「完成」開頭、「任務單已合併」不算（O-042：派工修正單 `X-fixN` 時，依賴欄裡全等於父單 `X`〔去掉最後一段 `-fixN`〕的編號不擋，不論父單狀態；其餘未完成依賴，包括較早的 `X-fix1`、`T-061a` 對 `T-061-fix1` 這類只是前綴相似的編號，仍為 `prereq_unmerged`；非修單不略過任何依賴）、同一任務不得已有進行中或排隊中的 run。比對名稱凍結為 `run-name: run-task <編號>`（對 API 的 `name` 或 `display_title` 完全相等），較小的 run id 勝出。列出 run 用既有的 `actions: read` 與 `github.token`。被擋時走既有 Notify，送 `claude-task-finished`、`outcome` 仍是 `failure`，並帶 `validate_reason`（`invalid_id`／`missing_tasks_row`／`prereq_unmerged`／`duplicate_run`／`tasks_table_invalid`）；gate 通過時不送完成事件。為了符合 CL-2 仍保留頂層 concurrency，但 group 改為依 `github.run_id` 區分，避免依任務排隊而讓 gate 開不了；原本依任務編號的 group 移到 `run-task` job（`cancel-in-progress: false` 不變），避免兩份 Claude 並行。O-032／O-033 對 `run-task` job 的步驟順序不變（此 job 仍寫在 workflow 前段）。此能力尚未在 Actions 真實派工驗證；合併後需一次故意缺列或重複派工的演練。每次派工新增 1 個短 job，GitHub 以 job 進位，約增加 1 分鐘；被擋的派工只跑 gate，不跑最多 60 分鐘的 Claude job。
 
+**未推送工作的救援（O-043）**：T-036 run 47047833244 的 Claude 把一半工作交給背景子代理後結束對話（headless 不等背景子代理），工作樹沒有 commit 也沒有 push，runner 結束後全部遺失（`branch_missing`）。兩層處理：
+- 預防：`Run Claude Code` 的 env 設 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"`，`claude_args` 加 `--disallowedTools "Agent(run_in_background:true)"`；前景 `Agent` 仍在 `--allowedTools`。兩者在真實 run 上的效果**未驗證**：接線後第一次派工看 execution JSON 的 `subagent_stats` 與 `permission_denials`。
+- 保底：`Salvage unpushed work`（`Verify push triggered CI` 之後、post-check 之前）只在 Claude 步驟或 Verify 已失敗時執行，從 `$RUNNER_TEMP/trusted` 跑 `run-task-salvage.sh`。腳本唯讀（不改工作樹、index、HEAD、refs；不 push、不 fetch、不用 token；不碰 `.git/`）。工作樹乾淨且 HEAD 等於 PRE_HEAD 時 `saved=false`、不上傳；否則由 `Upload salvage artifact` 上傳 artifact **`run-task-salvage-<task>-<run_id>`**（保留 7 天）。`outcome`／`verify_reason` 不變，Notify 照樣回報失敗。
+- artifact 內容：`manifest.txt`（task、branch、pre_head、head、commits、`commits_format`、各檔大小與 sha256、略過的路徑）、`status.txt`、`commits.patch`（PRE_HEAD..HEAD 的本機 commit；線性時為 format-patch，含 merge 或不是 PRE_HEAD 後代時為二進位 diff，`commits_format=diff`）、`worktree.patch`（已 staged 與未 staged 的追蹤檔變更）、`untracked.tar.gz`（未追蹤且未被忽略的檔）。檔名符合 `.env*`、`*.pem`、`*.key`、`id_rsa*` 的未追蹤檔不進 tarball，只列在 `omitted_sensitive`；巢狀 repo 只列在 `omitted_nested_repo`；未追蹤檔合計超過 25 MiB 時不產生 tarball，路徑列在 `untracked_omitted_too_large`。
+- 套回（box 上的 SRE，或依憲章由幕僚長指定的人）：`gh run download <run_id> -n run-task-salvage-<task>-<run_id>`；在乾淨的 clone 從 manifest 的 `pre_head` 建 `task/<id>`（遠端已有分支就從遠端分支）；有 `commits.patch` 時 `commits_format=format-patch` 用 `git am`，`diff` 用 `git apply --index --binary` 後 commit；再 `git apply --binary worktree.patch`、在 repo 根目錄 `tar -xzf untracked.tar.gz`；核對 `manifest.txt` 的 sha256 與 `status.txt`，commit 後推 `task/<id>`（`.github/**` 以外的檔，推送者依憲章 §5）。之後重派同一張單，Claude 會接在既有分支 head 上繼續（O-026）。
+- 成本：成功的 run 兩步都略過；失敗的 run 多約 10 到 20 秒（未實測）。job 數不變。
+- 未驗證：job 逾時（`timeout-minutes`）被取消時 `always()` 步驟能否跑完；保底改推 `wip/*` 分支需要權限與 ruleset 實測，未採用。
+
 
 
 ### 3.2 box 上的 SRE（共享 Linux；2026-11-24 09:55 Asia/Taipei 重新實測）
@@ -497,6 +505,33 @@ gh version 2.103.0 (2026-10-21)
 **成本（private repo）**：新增耗時都在 `claude-run-task` 的 `run-task` job 的 post-check 步驟。ac-coverage 只讀一個 JSON 與任務單，預估約 1 秒；有 `supabase/config.toml` 時多跑 `db:test`，預估 10～30 秒（不確定，taskcheck 該步驟共約 157 秒、含 Vitest，無法分開量）。進位後約 0～55 分鐘／月（2026-11-02 起 30 天有 109 次，job 318～901 秒）。job 數不變，`ci-budget.json` 不改。實測值待接線 PR 的第一次真實 run 回填。
 
 **未驗證**：實際多出的秒數；post-check 用 fresh main、CI push 用 origin/main，只有 main 的任務單在同一個 run 期間被改動時才會不同，沒有實測；Actions 上的真實 run-task 還沒跑過這個步驟。
+
+### 6.11 O-047：taskcheck 的 vitest 失敗要看得出是哪個測試，並保存 JSON 與 log
+
+**為什麼有這一節**：PR #236 的 push run 47488757477、PR #235 的 PR run 47489104817（第 2 次嘗試）在 `taskcheck` 只印 `vitest run failed (exit 1)`。當時只用 `--reporter=json`，它不印失敗的測試名，遇到 unhandled error 時連 JSON 也看不出來（`success` 為 true）；`taskcheck` job 也沒有 upload 步驟，`taskcheck-vitest.json` 沒保存。
+
+**現在的行為**（`.github/scripts/taskcheck.sh` 與 `ci.yml`）：
+- vitest 以 `--reporter=default --reporter=json --outputFile.json=<檔>` 執行，預設輸出同時進 job log 與 `$RUNNER_TEMP/taskcheck-vitest.log`；退出碼取 vitest 本身的（`PIPESTATUS[0]`），不是 `tee` 的。
+- vitest 非 0 時 `taskcheck.sh` 呼叫 `tooling/vitest-fail-summary.mjs`（O-046），再以 exit 1 結束；摘要工具找不到或自己失敗也是 exit 1，不會讓 job 變綠。成功時不呼叫它。
+- `ci.yml` 的 `taskcheck` 步驟有 `id: taskcheck`；其後的 `Upload vitest failure artifacts` 在 `always() && steps.taskcheck.outcome == 'failure'` 時執行（taskcheck 後段的檢查失敗也會上傳），只上傳 `taskcheck-vitest.json` 與 `taskcheck-vitest.log` 兩個固定檔，保留 7 天，檔案不存在只警告。
+
+**三類失敗怎麼看**（job log 的 `vitest-fail-summary:` 行）：
+- `TEST_FAILED <檔> > <測試名>`：有測試失敗，下一行是錯誤第一行（最多列 20 筆）；照測試名修；若 JSON 顯示失敗但沒有列出測試（suite 層級，例如 hook 逾時），行尾是 `(suite)` 與原因。
+- `UNHANDLED_ERROR vitest exit <n>, report shows no failed test`：JSON 沒有失敗測試，但 vitest 以非 0 結束（unhandled error 或 teardown 錯誤）；後面附 log 的 `Unhandled Errors` 區塊（最多 25 行），看那段找來源。
+- `NO_REPORT <原因>`：沒有可讀的 JSON（vitest 在寫報告前就死了、找不到 `pnpm` 或 vitest）；後面附 log 最後 20 行。
+
+**取 artifact**：名稱是 `taskcheck-vitest-<run_id>-<run_attempt>`（例如第 2 次嘗試是 `-2`）。`gh run download <run_id> -n taskcheck-vitest-<run_id>-<run_attempt> -D <目錄>`，或在 run 頁面的 Artifacts 區下載。內容只有那兩個檔；log 是 vitest 的測試輸出（預期不含 secret，沒有逐行驗證），不要把整份貼進任務單或報告，只貼失敗的測試名與錯誤第一行。
+
+**不自動重試**（Hansheng 決定）：O-038 的 `ci-autorerun.yml` 只處理 `supabase-start` 的 port-bind，不處理 vitest 失敗。同一個原因再紅就照「CI 試錯上限」停下回報；人工重跑照 §2 的作法按 **Re-run failed jobs**（不要只重跑 `ci-ok`）。
+
+**成本**：不新增 job；成功時多一個被略過的步驟（0 分鐘）；失敗時多一次上傳（預估數秒）。預設 reporter 的輸出較多，執行時間預期不變。
+
+**未驗證**（只能在 runner 上驗）：
+- `if-no-files-found: warn` 在兩個檔都不存在時只警告、步驟不失敗：待第一次 taskcheck 在 vitest 之前失敗時確認。
+- 同一個 run 的第 2 次嘗試，artifact 名稱含 `run_attempt`，不與第 1 次衝突：待第一次重跑後確認。
+- `--outputFile.json=` 搭配兩個 reporter 在 runner 上的行為（box 上 vitest 5.1.1 已驗證）：待第一次 PR run 確認。
+- `if: always() && steps.taskcheck.outcome == 'failure'` 在 taskcheck 步驟失敗時會執行：依 GitHub 文件，本 repo 未實測。
+- log 大小與 7 天保留量：未量。
 
 ## 7. 正式部署與回滾（O-037）
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。

@@ -1,0 +1,852 @@
+{
+  "task": "T-036",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "export const RESUME_QUESTIONS_MIN = 15;",
+      "after": "export const RESUME_QUESTIONS_MIN = 14;",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "export const RESUME_QUESTIONS_MAX = 20;",
+      "after": "export const RESUME_QUESTIONS_MAX = 21;",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "export const RESUME_CATEGORY_MIN = 3;",
+      "after": "export const RESUME_CATEGORY_MIN = 2;",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "export const RESUME_FILENAME_MAX = 200;",
+      "after": "export const RESUME_FILENAME_MAX = 250;",
+      "expectFail": [
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "return n >= 5 && n <= 40;",
+      "after": "return n >= 4 && n <= 40;",
+      "expectFail": [
+        "(QA-T36-1)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "return n >= 5 && n <= 40;",
+      "after": "return n >= 5 && n <= 41;",
+      "expectFail": [
+        "(QA-T36-1)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "packages/contracts/src/resume.ts",
+      "before": ".refine((t) => !HAN.test(t), 'text must not contain Chinese'),",
+      "after": ".refine((t) => !HAN.test(t) || t !== '', 'text must not contain Chinese'),",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "t.trim().length <= 200, 'cited",
+      "after": "t.trim().length <= 201, 'cited",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "t.trim().length >= 1 && t.trim().length <= 200",
+      "after": "t.trim().length >= 0 && t.trim().length <= 200",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "if (seen.has(key)) ctx.addIssue",
+      "after": "if (false && seen.has(key)) ctx.addIssue",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "  return text\n    .toLowerCase()\n",
+      "after": "  return text\n",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "packages/contracts/src/resume.ts",
+      "before": ".replace(/[^\\p{L}\\p{N}]+/gu, ' ')",
+      "after": ".replace(/\\s+/gu, ' ')",
+      "expectFail": [
+        "(AC-T36-1) (TC-2)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "phone: z.number().int().nonnegative(),",
+      "after": "phone: z.number().int(),",
+      "expectFail": [
+        "(AC-T36-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "email: z.number().int().nonnegative(),",
+      "after": "email: z.number().nonnegative(),",
+      "expectFail": [
+        "(QA-T36-2)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "  })\n  .strict();\nexport type PiiCounts",
+      "after": "  });\nexport type PiiCounts",
+      "expectFail": [
+        "(QA-T36-2)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "raw.split(/[/\\\\]/u)",
+      "after": "raw.split(/[/]/u)",
+      "expectFail": [
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "const ALLOWED_EXTENSION = /\\.(pdf|docx)$/i;",
+      "after": "const ALLOWED_EXTENSION = /\\.(pdf|docx)$/;",
+      "expectFail": [
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "return code <= 0x1f || (code >= 0x7f && code <= 0x9f);",
+      "after": "return code >= 0x7f && code <= 0x9f;",
+      "expectFail": [
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "return code <= 0x1f || (code >= 0x7f && code <= 0x9f);",
+      "after": "return code <= 0x1f;",
+      "expectFail": [
+        "(QA-T36-4)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "  return `${keep}${ext}`;",
+      "after": "  return chars.slice(0, RESUME_FILENAME_MAX).join('');",
+      "expectFail": [
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "  const chars = Array.from(base);",
+      "after": "  const chars = base.split('');",
+      "expectFail": [
+        "(QA-T36-5)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "/^[^/]+\\/resume\\/[\\w-]+\\.(pdf|docx)$/",
+      "after": "/^[^/]+\\/\\w+\\/[\\w-]+\\.(pdf|docx)$/",
+      "expectFail": [
+        "(QA-T36-3)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "/^[^/]+\\/resume\\/[\\w-]+\\.(pdf|docx)$/",
+      "after": "/^[^/]+\\/resume\\/[\\w-]+\\.(pdf|docx|txt)$/",
+      "expectFail": [
+        "(AC-T36-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "redactedText: z.string().refine((t) => t.trim().length > 0,",
+      "after": "redactedText: z.string().refine((t) => t.length > 0,",
+      "expectFail": [
+        "(AC-T36-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "(typeof v === 'string' ? (sanitizeResumeFilename(v) ?? '') : v)",
+      "after": "v",
+      "expectFail": [
+        "(AC-T36-2) (TC-3)",
+        "(AC-T36-2) (TC-15)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "packages/contracts/src/resume.ts",
+      "before": "    piiRemoved: PiiCountsSchema,\n  })\n  .strict();",
+      "after": "    piiRemoved: PiiCountsSchema,\n  });",
+      "expectFail": [
+        "(QA-T36-2)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "export const RESUME_TEXT_MAX_CHARS = 6000;",
+      "after": "export const RESUME_TEXT_MAX_CHARS = 6001;",
+      "expectFail": [
+        "(QA-T36-6)",
+        "(QA-T36-7)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "export const RESUME_QUESTIONS_TIMEOUT_MS = 45_000;",
+      "after": "export const RESUME_QUESTIONS_TIMEOUT_MS = 60_000;",
+      "expectFail": [
+        "(AC-T36-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "export const RESUME_QUESTIONS_MAX_OUTPUT_TOKENS = 4096;",
+      "after": "export const RESUME_QUESTIONS_MAX_OUTPUT_TOKENS = 2048;",
+      "expectFail": [
+        "(AC-T36-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "Array.from(out).slice(0, RESUME_TEXT_MAX_CHARS).join('')",
+      "after": "out",
+      "expectFail": [
+        "(AC-T36-1) (TC-1)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "${excerpt(redactedText)}",
+      "after": "${redactedText}",
+      "expectFail": [
+        "(AC-T36-1) (TC-1)",
+        "(AC-T36-1)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "\\n${RESUME_END}`,",
+      "after": "`,",
+      "expectFail": [
+        "(AC-T36-1) (TC-1)",
+        "(AC-T36-1)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "supabase/functions/_shared/ai/resume-questions.ts",
+      "before": "Array.from(out).slice(0, RESUME_TEXT_MAX_CHARS)",
+      "after": "out.split('').slice(0, RESUME_TEXT_MAX_CHARS)",
+      "expectFail": [
+        "(QA-T36-7)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (!request.storagePath.startsWith(`${ctx.userId}/resume/`)) {",
+      "after": "if (false) {",
+      "expectFail": [
+        "(AC-T36-2) (TC-3)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "deps.providers.resolve('llm', pick.value, used.value)",
+      "after": "deps.providers.resolve('llm', pick.value, 0)",
+      "expectFail": [
+        "(QA-T36-10)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const recorded = await store.recordCall(record);\n  if (!recorded.ok)",
+      "after": "  const recorded = { ok: true } as const;\n  if (!recorded.ok)",
+      "expectFail": [
+        "(AC-T36-4) (TC-6)",
+        "(AC-T36-3) (TC-4)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "errorKind: generated.ok ? null : generated.error.kind,",
+      "after": "errorKind: null,",
+      "expectFail": [
+        "(AC-T36-3) (TC-4)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (previous.value !== null && previous.value !== request.storagePath) {",
+      "after": "if (previous.value !== null) {",
+      "expectFail": [
+        "(QA-T36-12)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (!removed.ok) deps.log(`resume remove-old kind=${removed.error.kind}`);",
+      "after": "if (!removed.ok) return failure(removed.error);",
+      "expectFail": [
+        "(AC-T36-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const replaced = await store.replace({",
+      "after": "  if (previous.value !== null) await store.removeFile(previous.value);\n  const replaced = await store.replace({",
+      "expectFail": [
+        "(AC-T36-4)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const retired = await store.retireQuestions();\n  if (!retired.ok) return failure(retired.error);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (!retired.ok) return failure(retired.error);",
+      "after": "if (!retired.ok) deps.log('x');",
+      "expectFail": [
+        "(QA-T36-13)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "    deps.log(`resume remove kind=${removed.error.kind}`);\n    return failure(removed.error);",
+      "after": "    deps.log(`resume remove kind=${removed.error.kind}`);",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (path.value === null) return failure({ kind: 'not_found', entity: 'resume', message: 'no resume' });",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "deps.log(`resume remove-old kind=${removed.error.kind}`);",
+      "after": "deps.log(`resume remove-old ${previous.value}`);",
+      "expectFail": [
+        "(AC-T36-4) (TC-6)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const model = pick.value.llm.model;",
+      "after": "  const model = 'gemini-3.5-flash-lite' as typeof pick.value.llm.model;",
+      "expectFail": [
+        "(QA-T36-11)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "    fileName: request.originalFilename,",
+      "after": "    fileName: (body.value as { originalFilename: string }).originalFilename,",
+      "expectFail": [
+        "(AC-T36-10) (TC-15)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "if (!deleted.ok) return failure(deleted.error);",
+      "after": "if (!deleted.ok) deps.log('x');",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "if (!ids.success || ids.data.length !== input.questions.length) {",
+      "after": "if (!ids.success) {",
+      "expectFail": [
+        "(AC-T36-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "p_file_name: input.fileName,",
+      "after": "p_file_name: '',",
+      "expectFail": [
+        "(AC-T36-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "p_pii_removed: input.piiRemoved,",
+      "after": "p_pii_removed: { phone: 0, email: 0, address: 0 },",
+      "expectFail": [
+        "(AC-T36-4) (TC-5)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "return e === null || isMissingObject(e) ? ok(null) : err(deleteFailed());",
+      "after": "return ok(null);",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)",
+        "(QA-T36-19)",
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "      if (res.value === null) return ok(null);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-5) (TC-7)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "p_questions: input.questions.map((q) => ({ category: q.category, text: q.text, cited_experience: q.cited_experience })),",
+      "after": "p_questions: input.questions.map((q) => ({ category: q.category, text: q.text })),",
+      "expectFail": [
+        "(QA-T36-9)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "`${user.id}/resume/${crypto.randomUUID()}.${ext}`",
+      "after": "`${user.id}/${crypto.randomUUID()}.${ext}`",
+      "expectFail": [
+        "(AC-T36-8)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "&source=eq.resume&retired=eq.false&order",
+      "after": "&source=eq.resume&order",
+      "expectFail": [
+        "(AC-T36-9)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "return uploaded.value.error === null ? ok<StoragePath>(path.data) : err({ kind: 'storage_failed', op: 'upload', message: 'upload failed' });",
+      "after": "return ok<StoragePath>(path.data);",
+      "expectFail": [
+        "(AC-T36-8)"
+      ]
+    },
+    {
+      "id": "M58",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "return removed.value.error === null ? ok(null) : err({ kind: 'storage_failed', op: 'delete', message: 'delete failed' });",
+      "after": "return ok(null);",
+      "expectFail": [
+        "(QA-T36-14)"
+      ]
+    },
+    {
+      "id": "M59",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "send(`${functionsUrl}/resume`, { method: 'DELETE' }, '/resume')",
+      "after": "send(`${functionsUrl}/resume`, { method: 'POST' }, '/resume')",
+      "expectFail": [
+        "(AC-T36-13) (TC-16)"
+      ]
+    },
+    {
+      "id": "M60",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "if (row === undefined) return ok<ResumeView | null>(null);",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-9)"
+      ]
+    },
+    {
+      "id": "M61",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "return parsed.success ? ok<ResumeView | null>(parsed.data) : err(internal('resume row has an unexpected shape'));",
+      "after": "return ok<ResumeView | null>(parsed.success ? parsed.data : null);",
+      "expectFail": [
+        "(QA-T36-15)"
+      ]
+    },
+    {
+      "id": "M62",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "const json = await postApi('/resume', body.data);",
+      "after": "const json = await postApi('/resume', req);",
+      "expectFail": [
+        "(QA-T36-16)"
+      ]
+    },
+    {
+      "id": "M63",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      void client.removeResumeFile(uploaded.value); // 盡力而為：失敗就算了，舊履歷照常。\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M64",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      redactedText: redacted.text,",
+      "after": "      redactedText: extracted.value,",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-10) (TC-9) (TC-12)"
+      ]
+    },
+    {
+      "id": "M65",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      piiRemoved: redacted.removed,",
+      "after": "      piiRemoved: { phone: 0, email: 0, address: 0 },",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-10) (TC-9) (TC-12)"
+      ]
+    },
+    {
+      "id": "M66",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      e.preventDefault();\n    };\n    window.addEventListener('beforeunload'",
+      "after": "    };\n    window.addEventListener('beforeunload'",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-10) (TC-9) (TC-12)"
+      ]
+    },
+    {
+      "id": "M67",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "        setDeletedNotice(true);\n",
+      "after": "",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-12) (TC-9) (TC-14)",
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M68",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "setSheet({ open: true, busy: false, failed: true });",
+      "after": "setSheet({ open: true, busy: false, failed: false });",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M69",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "{resume === null ? null : <p className={styles['errReason']}>{TEXT.keepOld}</p>}",
+      "after": "{null}",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M70",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "    setSheet({ open: false, busy: false, failed: false });\n    deleteBtnRef.current?.focus();",
+      "after": "    setSheet({ open: false, busy: false, failed: false });",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-12) (TC-9) (TC-14)"
+      ]
+    },
+    {
+      "id": "M71",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "    if (ext === null) {\n      setFieldError(TEXT.onlyPdfDocx);\n      return;\n    }\n",
+      "after": "    if (ext === null) return;\n",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M72",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "  if (lower.endsWith('.docx')) return 'docx';",
+      "after": "  if (lower.endsWith('.docx')) return 'pdf';",
+      "expectFail": [
+        "(QA-T36-17)"
+      ]
+    },
+    {
+      "id": "M73",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      setPhase({ kind: 'idle' });\n      setFieldError(TEXT.unreadable);",
+      "after": "      setPhase({ kind: 'idle' });",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M74",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "      setPhase({ kind: 'idle' });\n      setErrorCard(created.error);\n      return;",
+      "after": "      setResume(null);\n      setPhase({ kind: 'idle' });\n      setErrorCard(created.error);\n      return;",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M75",
+      "file": "apps/web/src/features/resume/ResumePage.tsx",
+      "before": "const shownName = sanitizeResumeFilename(file.name) ?? file.name;",
+      "after": "const shownName = file.name;",
+      "expectFail": [
+        "(QA-T36-18)"
+      ]
+    },
+    {
+      "id": "M76",
+      "file": "apps/web/src/features/resume/text.ts",
+      "before": "if (c.phone > 0) parts.push",
+      "after": "if (c.phone >= 0) parts.push",
+      "expectFail": [
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M77",
+      "file": "apps/web/src/features/resume/text.ts",
+      "before": "return parts.length === 0 ? TEXT.noPii :",
+      "after": "return parts.length < 0 ? TEXT.noPii :",
+      "expectFail": [
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M78",
+      "file": "apps/web/src/features/resume/text.ts",
+      "before": "parts.join('、')",
+      "after": "parts.join('，')",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-9) (TC-9) (TC-11)",
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M79",
+      "file": "apps/web/src/features/resume/text.ts",
+      "before": "`${String(c.address)} 個地址`",
+      "after": "`${String(c.address)} 處地址`",
+      "expectFail": [
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M80",
+      "file": "apps/web/src/features/resume/DeleteSheet.tsx",
+      "before": "    cancelRef.current?.focus();\n",
+      "after": "\n",
+      "expectFail": [
+        "(AC-T36-7) (AC-T36-12) (TC-9) (TC-14)"
+      ]
+    },
+    {
+      "id": "M81",
+      "file": "apps/web/src/features/resume/DeleteSheet.tsx",
+      "before": "className={styles['btnDanger']} disabled={busy}",
+      "after": "className={styles['btnDanger']} disabled={false}",
+      "expectFail": [
+        "(AC-T36-8) (TC-10)"
+      ]
+    },
+    {
+      "id": "M82",
+      "file": "apps/web/src/features/settings/ResumeRow.tsx",
+      "before": "questionCount: r.value.questions.length",
+      "after": "questionCount: r.value.questions.length + 1",
+      "expectFail": [
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M83",
+      "file": "apps/web/src/features/settings/ResumeRow.tsx",
+      "before": "<p className={styles['hint']}>還沒上傳</p>",
+      "after": "<p className={styles['hint']}>尚未上傳</p>",
+      "expectFail": [
+        "(AC-T36-9) (TC-11)"
+      ]
+    },
+    {
+      "id": "M84",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const removed = await store.removeFile(path.value);\n  if (!removed.ok) {\n    deps.log(`resume remove kind=${removed.error.kind}`);\n    return failure(removed.error);\n  }\n  const deleted = await store.deleteRow();\n  if (!deleted.ok) return failure(deleted.error);\n",
+      "after": "  const deleted = await store.deleteRow();\n  if (!deleted.ok) return failure(deleted.error);\n  const removed = await store.removeFile(path.value);\n  if (!removed.ok) {\n    deps.log(`resume remove kind=${removed.error.kind}`);\n    return failure(removed.error);\n  }\n",
+      "expectFail": [
+        "(QA-T36-R1a)",
+        "(QA-T36-R1b)",
+        "(AC-T36-17) (TC-22)"
+      ]
+    },
+    {
+      "id": "M85",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "const isMissingObject = (e: StorageError): boolean => e.statusCode === '404' || e.message.toLowerCase().includes('not found');",
+      "after": "const isMissingObject = (e: StorageError): boolean => e.statusCode === 'never';",
+      "expectFail": [
+        "(QA-T36-19)",
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M86",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "e.statusCode === '404' || e.message.toLowerCase().includes('not found')",
+      "after": "e.statusCode === '404'",
+      "expectFail": [
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M87",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "e.statusCode === '404' || e.message.toLowerCase().includes('not found')",
+      "after": "e.message.toLowerCase().includes('not found')",
+      "expectFail": [
+        "(QA-T36-19)"
+      ]
+    },
+    {
+      "id": "M88",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "e.message.toLowerCase().includes('not found')",
+      "after": "e.message.includes('not found')",
+      "expectFail": [
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M89",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "e.message.toLowerCase().includes('not found')",
+      "after": "e.message.toLowerCase().includes('')",
+      "expectFail": [
+        "(QA-T36-19)",
+        "(AC-T36-5) (TC-7)",
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M90",
+      "file": "supabase/functions/_shared/db/resume-store.ts",
+      "before": "return e === null || isMissingObject(e) ? ok(null)",
+      "after": "return e === null ? ok(null)",
+      "expectFail": [
+        "(QA-T36-19)",
+        "(AC-T36-19) (TC-25)"
+      ]
+    },
+    {
+      "id": "M91",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const deleted = await store.deleteRow();\n  if (!deleted.ok) return failure(deleted.error);\n  const body",
+      "after": "  await store.deleteRow();\n  const body",
+      "expectFail": [
+        "(QA-T36-R1a)",
+        "(AC-T36-18) (TC-23)",
+        "(AC-T36-5) (TC-7) (AC-T36-18) (TC-23)"
+      ]
+    },
+    {
+      "id": "M92",
+      "file": "supabase/functions/api/resume.ts",
+      "before": "  const deleted = await store.deleteRow();\n  if (!deleted.ok) return failure(deleted.error);\n  const body",
+      "after": "  const body",
+      "expectFail": [
+        "(QA-T36-R1a)",
+        "(QA-T36-R1b)",
+        "(AC-T36-17) (TC-22)"
+      ]
+    }
+  ]
+}

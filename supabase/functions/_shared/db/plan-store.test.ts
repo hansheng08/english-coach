@@ -139,7 +139,7 @@ describe('PlanStore queries carry user_id (§4.12.5)', () => {
     expect(expectOk(await s2.reclaim({ planDate: PLAN_DATE, claimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }))).toBe(true);
     const reclaim = more.calls[0];
     expect(reclaim && has(reclaim, 'eq', 'user_id', USER) && has(reclaim, 'eq', 'plan_date', PLAN_DATE)).toBe(true);
-    expect(reclaim && has(reclaim, 'or', `status.eq.failed,and(status.eq.pending,claimed_at.lt.${STALE_BEFORE})`)).toBe(true);
+    expect(reclaim && has(reclaim, 'or', `status.eq.failed,and(status.eq.pending,claimed_at.lt."${STALE_BEFORE}")`)).toBe(true);
     expect(reclaim?.ops.find((o) => o.method === 'update')?.args[0]).toEqual({ status: 'pending', error: null, failure: null, claimed_at: CLAIMED_AT });
 
     const done = recording(() => ({ data: [], error: null }));
@@ -553,6 +553,155 @@ describe('noon lease, freeze and fail (§4.14.6)', () => {
       const r = await read(bad);
       expect(r.ok ? null : r.error.kind).toBe('db_failed');
     }
+  });
+});
+
+/** A `recording` client with an `rpc` that records every call (function name and arguments) and answers each with `respond`. */
+function recordingWithRpc(respond: (fn: string, args: Readonly<Record<string, unknown>>) => DbResponse<unknown>) {
+  const base = recording(emptyAnswer);
+  const rpcCalls: { readonly fn: string; readonly args: Readonly<Record<string, unknown>> }[] = [];
+  const client: PlanDbClient = {
+    from: (table) => base.client.from(table),
+    rpc: (fn, args) => {
+      rpcCalls.push({ fn, args });
+      return Promise.resolve(respond(fn, args));
+    },
+  };
+  return { client, calls: base.calls, rpcCalls };
+}
+
+const CARD_ROW = {
+  id: '11111111-1111-4111-8111-111111111111',
+  chunk: 'seed one',
+  example_en: 'This is a seed example.',
+  meaning_zh: '種子',
+  synonyms: [],
+  state: 'collected',
+  correct_count: 0,
+  interval_step: 0,
+  due_date: null,
+  priority_new: false,
+  created_at: '2026-11-28T00:00:00Z',
+  source_type: 'seed',
+  chunk_key: 'seed one', // the generated column comes back with the row and is ignored (§4.22.8)
+  seed_chunk_id: 'e2500000-0000-4000-8000-000000000001',
+  user_id: USER,
+};
+
+describe('T-025b: seed top up, unused seed count, enrich write-back (ARCHITECTURE §4.22.6, §4.17)', () => {
+  it('(AC-T25-29) (TC-43) the new functions only reach card with user_id, and every rpc carries p_user_id from the store, never a caller value', async () => {
+    const { client, calls, rpcCalls } = recordingWithRpc((fn) => ({ data: fn === 'count_unused_seeds' ? 3 : [], error: null }));
+    const store = planStoreFrom(client, USER);
+    expectOk(await store.topUpSeedCards(4));
+    expectOk(await store.countUnusedSeeds());
+    expect(calls.every(scopedToUser)).toBe(true);
+    expect(rpcCalls.map((c) => c.fn)).toEqual(['top_up_seed_cards', 'count_unused_seeds']);
+    expect(rpcCalls.every((c) => c.args['p_user_id'] === USER)).toBe(true);
+    // The existing coverage list also holds: every other method stays scoped.
+    const all = recordingWithRpc(() => ({ data: [], error: null }));
+    for (const call of everyMethod(planStoreFrom(all.client, USER))) await call();
+    expect(all.calls.every(scopedToUser)).toBe(true);
+  });
+
+  it('(AC-T25-20) (TC-61) top_up_seed_cards gets exactly p_user_id and p_limit; an array becomes cards in order; null and an object are db_failed; no seed_chunk query, no upsert, no chunk_key is sent', async () => {
+    const second = { ...CARD_ROW, id: '22222222-2222-4222-8222-222222222222', chunk: 'seed two' };
+    const good = recordingWithRpc(() => ({ data: [CARD_ROW, second], error: null }));
+    const cards = expectOk(await planStoreFrom(good.client, USER).topUpSeedCards(7));
+    expect(good.rpcCalls).toEqual([{ fn: 'top_up_seed_cards', args: { p_user_id: USER, p_limit: 7 } }]);
+    expect(cards.map((c) => c.chunk)).toEqual(['seed one', 'seed two']);
+    expect(cards[0]).toMatchObject({ sourceType: 'seed', exampleEn: 'This is a seed example.', meaningZh: '種子' });
+    expect(good.calls).toEqual([]); // no from() at all: nothing on seed_chunk, no upsert
+    expect(JSON.stringify(good.rpcCalls)).not.toContain('chunk_key');
+
+    const empty = recordingWithRpc(() => ({ data: [], error: null }));
+    expect(expectOk(await planStoreFrom(empty.client, USER).topUpSeedCards(3))).toEqual([]);
+    for (const data of [null, { not: 'an array' }, ['row'], [{ ...CARD_ROW, state: 'bogus' }]]) {
+      const bad = recordingWithRpc(() => ({ data, error: null }));
+      const r = await planStoreFrom(bad.client, USER).topUpSeedCards(3);
+      expect(r.ok ? null : r.error.kind).toBe('db_failed');
+    }
+    const failed = recordingWithRpc(() => ({ data: null, error: { code: '42501', message: 'x' } }));
+    const r = await planStoreFrom(failed.client, USER).topUpSeedCards(3);
+    expect(r.ok ? null : r.error).toEqual({ kind: 'db_failed', message: 'top_up_seed_cards failed (42501)' });
+  });
+
+  it('(AC-T25-27) (TC-61) count_unused_seeds gets exactly p_user_id; a non-negative integer is the count; anything else is db_failed', async () => {
+    const good = recordingWithRpc(() => ({ data: 10, error: null }));
+    expect(expectOk(await planStoreFrom(good.client, USER).countUnusedSeeds())).toBe(10);
+    expect(good.rpcCalls).toEqual([{ fn: 'count_unused_seeds', args: { p_user_id: USER } }]);
+    for (const data of [null, [10], '10', 1.5, -1, { count: 3 }]) {
+      const r = await planStoreFrom(recordingWithRpc(() => ({ data, error: null })).client, USER).countUnusedSeeds();
+      expect(r.ok ? null : r.error.kind).toBe('db_failed');
+    }
+  });
+
+  it('(AC-T25-21) enrichCards calls apply_card_enrichment per card with p_user_id and returns how many were written; one failing card is skipped', async () => {
+    const a = '11111111-1111-4111-8111-111111111111';
+    const b = '22222222-2222-4222-8222-222222222222';
+    const rec = recordingWithRpc((_, args) => (args['p_card_id'] === b ? { data: null, error: { code: 'X', message: 'x' } } : { data: { ...CARD_ROW, id: a, source_sentence: null, tts_path: null, generated_by: null, mastered_at: null }, error: null }));
+    const enrichment = { exampleEn: 'An example sentence for this card today.', meaningZh: null, synonyms: ['x y', 'z w'], generatedBy: 'gemini-3.5-flash-lite' };
+    const written = expectOk(
+      await planStoreFrom(rec.client, USER).enrichCards([
+        { cardId: CardIdSchema.parse(a), enrichment },
+        { cardId: CardIdSchema.parse(b), enrichment },
+      ]),
+    );
+    expect(written).toBe(1);
+    expect(rec.rpcCalls.map((c) => [c.fn, c.args['p_user_id'], c.args['p_card_id']])).toEqual([
+      ['apply_card_enrichment', USER, a],
+      ['apply_card_enrichment', USER, b],
+    ]);
+  });
+
+  it('(AC-T25-43) (TC-66) without an rpc on the client the three functions return err instead of throwing', async () => {
+    const { client } = recording(emptyAnswer);
+    const store = planStoreFrom({ from: (table) => client.from(table) }, USER);
+    const none = { exampleEn: null, meaningZh: null, synonyms: null, generatedBy: null };
+    const results = [
+      await store.topUpSeedCards(1),
+      await store.countUnusedSeeds(),
+      await store.enrichCards([{ cardId: CardIdSchema.parse(CARD_ROW.id), enrichment: none }]),
+    ];
+    for (const r of results) expect(r.ok).toBe(false);
+  });
+
+  it('(AC-T25-34) (TC-48) reclaim quotes the ISO time after claimed_at.lt. and has no unquoted form', async () => {
+    const { client, calls } = recording(() => ({ data: [{ plan_date: PLAN_DATE }], error: null }));
+    expectOk(await planStoreFrom(client, USER).reclaim({ planDate: PLAN_DATE, claimedAt: CLAIMED_AT, staleBefore: STALE_BEFORE }));
+    const filter = String(calls[0]?.ops.find((o) => o.method === 'or')?.args[0]);
+    expect(filter).toBe(`status.eq.failed,and(status.eq.pending,claimed_at.lt."${STALE_BEFORE}")`);
+    expect(filter).toContain('claimed_at.lt."');
+    expect(filter).not.toContain(`claimed_at.lt.${STALE_BEFORE}`);
+    expect(filter.endsWith('")')).toBe(true);
+  });
+});
+
+describe('planDbClientFrom with rpc (T-025b)', () => {
+  const sb = (rpc: (fn: string, args: Readonly<Record<string, unknown>>) => unknown) => ({ from: () => ({}), rpc });
+
+  it('(AC-T25-43) (TC-66) with an rpc it forwards the call and returns its { data, error }; an unexpected value or a rejection becomes an error, never an exception', async () => {
+    const forwarded = planDbClientFrom(sb(() => Promise.resolve({ data: 5, error: null })));
+    expect(await forwarded.rpc?.('count_unused_seeds', { p_user_id: USER })).toEqual({ data: 5, error: null });
+    const replies: readonly (() => unknown)[] = [
+      () => 'nope',
+      () => Promise.resolve({ data: 1 }),
+      () => Promise.resolve(null),
+      () => Promise.reject(new Error('boom')),
+      () => {
+        throw new Error('sync boom');
+      },
+    ];
+    for (const reply of replies) {
+      const result = await planDbClientFrom(sb(reply)).rpc?.('x', {});
+      expect(result?.error).not.toBeNull();
+      expect(result?.data).toBeNull();
+    }
+  });
+
+  it('(AC-T25-43) (TC-66) without an rpc the client has none; a client built from a literal { from } still type-checks', () => {
+    const literal: PlanDbClient = { from: (table) => recording(emptyAnswer).client.from(table) };
+    expect('rpc' in literal).toBe(false);
+    expect('rpc' in planDbClientFrom({ from: () => ({}) })).toBe(false);
   });
 });
 

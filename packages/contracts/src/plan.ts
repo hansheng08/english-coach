@@ -36,6 +36,21 @@ export const NoonItemSchema = z.object({
 export type NoonItem = z.infer<typeof NoonItemSchema>;
 export const NoonItemsSchema = z.array(NoonItemSchema).max(25);
 
+/** 中午素材 LLM 的回應（ARCHITECTURE §4.14.3）：只檢查形狀，不 strict（外部回應）；內容規則在 `buildNoonItem` 逐張檢查。 */
+export const NoonMaterialResponseSchema = z.object({
+  items: z.array(
+    z.object({
+      i: z.number().int(),
+      plain_en: z.string(),
+      distractors: z.array(z.string()),
+      context_zh: z.string(),
+      blocks: z.array(z.string()),
+    }),
+  ),
+});
+export type NoonMaterialResponse = z.infer<typeof NoonMaterialResponseSchema>;
+export type NoonMaterialItem = NoonMaterialResponse['items'][number];
+
 export const PLAN_FAILURE_STEPS = ['news', 'rewrite', 'cards', 'noon', 'tts', 'save', 'internal'] as const;
 export const PlanFailureSchema = z.object({
   step: z.enum(PLAN_FAILURE_STEPS),

@@ -1,9 +1,9 @@
-import { CardIdSchema, PlanDateSchema, SettingsResponseSchema } from '@english-coach/contracts';
+import { ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema, StoragePathSchema } from '@english-coach/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { makeTestApiClient } from '../test/fakes';
 import { createSupabaseApiClient } from './index';
 import supabaseSource from './index.ts?raw';
-import type { AuthLike } from './index';
+import type { AuthLike, ResumeBucketTarget } from './index';
 
 const USER_ID = '8c1f3b52-4d6e-4a7b-9c10-2e5d7f9a0b31';
 
@@ -265,5 +265,246 @@ describe('supabase api client: noon methods', () => {
     const missing = noonClient(() => json(200, []));
     const b = await missing.client.getSrsSettings?.();
     expect(b?.ok && b.value).toEqual({ step_days: [3, 7, 14], after_last_days: 14, forgot_days: 1 });
+  });
+});
+
+const ARTICLE_ID = ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001');
+
+const urlOf = (input: RequestInfo | URL | undefined): string =>
+  typeof input === 'string' ? input : input instanceof URL ? input.href : (input?.url ?? '');
+
+function morningClient(respond: (url: string, init: RequestInit | undefined) => Response) {
+  const fetchFake = vi.fn<typeof globalThis.fetch>((input, init) =>
+    Promise.resolve(respond(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, init)),
+  );
+  const auth = fakeAuth({ getSession: vi.fn(() => Promise.resolve({ data: { session: { user: { id: USER_ID, email: 'a@example.com' } } }, error: null })) });
+  const client = createSupabaseApiClient(auth, { fetch: fetchFake, getAccessToken: () => Promise.resolve('fake-token') }, { functionsUrl: FUNCTIONS, restUrl: REST, publishableKey: 'pk-fake' });
+  return { client, fetchFake };
+}
+
+describe('supabase api client: morning methods', () => {
+  it('(AC-T26-11) (TC-19) markArticleRead updates only the row with that id whose read_at is still null', async () => {
+    const { client, fetchFake } = morningClient(() => new Response(null, { status: 204 }));
+    const r = await client.markArticleRead(ARTICLE_ID);
+    expect(r).toEqual({ ok: true, value: null });
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${REST}/news_article?id=eq.${ARTICLE_ID}&read_at=is.null`);
+    expect(init?.method).toBe('PATCH');
+    expect(Object.keys(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<string, unknown>)).toEqual(['read_at']);
+  });
+
+  it('(AC-T26-11) (TC-19) listCheckins asks for the signed-in user and the plan date, and parses each row', async () => {
+    const row = { plan_date: TODAY, slot: 'morning', step: 'slot', status: 'opened', recorded_at: '2026-11-29T00:30:00+00:00' };
+    const { client, fetchFake } = morningClient(() => json(200, [row]));
+    const r = await client.listCheckins(PlanDateSchema.parse(TODAY));
+    expect(r).toEqual({ ok: true, value: [{ planDate: TODAY, slot: 'morning', step: 'slot', status: 'opened', recordedAt: row.recorded_at }] });
+    const url = urlOf(fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain(`plan_date=eq.${TODAY}`);
+  });
+
+  it('(AC-T26-11) (TC-19) a malformed row comes back as an error, not an exception', async () => {
+    const { client } = morningClient(() => json(200, [{ plan_date: TODAY, slot: 'dawn', step: 'slot', status: 'opened', recorded_at: 'x' }]));
+    const r = await client.listCheckins(PlanDateSchema.parse(TODAY));
+    expect(r.ok).toBe(false);
+  });
+
+  it('(AC-T26-11) (TC-19) getArticlePublishedAt reads published_at of that article', async () => {
+    const { client, fetchFake } = morningClient(() => json(200, [{ published_at: '2026-11-24T04:00:00+00:00' }]));
+    const r = await client.getArticlePublishedAt(ARTICLE_ID);
+    expect(r).toEqual({ ok: true, value: '2026-11-24T04:00:00+00:00' });
+    expect(urlOf(fetchFake.mock.calls[0]?.[0])).toBe(`${REST}/news_article?select=published_at&id=eq.${ARTICLE_ID}&limit=1`);
+  });
+
+  it('(AC-T26-14) (TC-23) the three new methods use only the injected fetch and token, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = morningClient((url) => (url.includes('slot_checkin') ? json(200, []) : url.includes('select=published_at') ? json(200, [{ published_at: 'x' }]) : new Response(null, { status: 204 })));
+    await client.listCheckins(PlanDateSchema.parse(TODAY));
+    await client.markArticleRead(ARTICLE_ID);
+    await client.getArticlePublishedAt(ARTICLE_ID);
+    expect(fetchFake).toHaveBeenCalledTimes(3);
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+});
+
+describe('supabase api client: resume methods (T-036)', () => {
+  const QID = '00000000-0000-4000-8000-0000000036a1';
+  const created = {
+    questions: [{ id: QID, category: 'intro', text: 'Tell me about yourself please now', citedExperience: 'x' }],
+    meta: { llmModel: 'gemini-3.5-flash-lite', provider: 'gemini' },
+  };
+  const upload = {
+    storagePath: StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`),
+    redactedText: 'redacted text',
+    originalFilename: 'resume.pdf',
+    piiRemoved: { phone: 1, email: 0, address: 0 },
+  };
+
+  function resumeClient(respond: (url: string, init: RequestInit | undefined) => Response, bucket?: ResumeBucketTarget) {
+    const fetchFake = vi.fn<typeof globalThis.fetch>((input, init) => Promise.resolve(respond(urlOf(input), init)));
+    const auth = fakeAuth({ getSession: vi.fn(() => Promise.resolve({ data: { session: { user: { id: USER_ID, email: 'a@example.com' } } }, error: null })) });
+    const client = createSupabaseApiClient(
+      auth,
+      { fetch: fetchFake, getAccessToken: () => Promise.resolve('fake-token') },
+      { functionsUrl: FUNCTIONS, restUrl: REST, publishableKey: 'pk-fake', ...(bucket === undefined ? {} : { resumeBucket: bucket }) },
+    );
+    return { client, fetchFake };
+  }
+
+  it('(AC-T36-13) (TC-16) createResume and deleteResume use only the injected fetch and token, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = resumeClient((_url, init) => (init?.method === 'DELETE' ? json(200, { deleted: true }) : json(200, created)));
+    const made = await client.createResume(upload);
+    const removed = await client.deleteResume();
+    expect(made.ok && made.value.questions[0]?.id).toBe(QID);
+    expect(removed).toEqual({ ok: true, value: null });
+    expect(fetchFake).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/resume`);
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer fake-token');
+    expect(fetchFake.mock.calls[1]?.[1]?.method).toBe('DELETE');
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T36-10) (TC-12) the POST body has only the four fields of ResumeUploadSchema', async () => {
+    const { client, fetchFake } = resumeClient(() => json(200, created));
+    await client.createResume(upload);
+    const sent = fetchFake.mock.calls[0]?.[1]?.body;
+    const body = JSON.parse(typeof sent === 'string' ? sent : '{}') as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(['originalFilename', 'piiRemoved', 'redactedText', 'storagePath']);
+  });
+
+  it('(AC-T36-8) a failed generation keeps its error kind; a failed delete is db_failed', async () => {
+    const timeout = { error: { kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'slow', retryable: true } };
+    const failed = await resumeClient(() => json(504, timeout)).client.createResume(upload);
+    expect(!failed.ok && failed.error.kind).toBe('timeout');
+    const del = await resumeClient(() => json(500, { error: { kind: 'db_failed', message: 'x', retryable: true } })).client.deleteResume();
+    expect(!del.ok && del.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T36-8) uploadResumeFile puts the file under <user_id>/resume/<uuid>.<ext>; any storage failure is storage_failed', async () => {
+    const uploaded: string[] = [];
+    const okBucket: ResumeBucketTarget = {
+      upload: (path) => {
+        uploaded.push(path);
+        return Promise.resolve({ data: {}, error: null });
+      },
+      remove: () => Promise.resolve({ data: [], error: null }),
+    };
+    const good = await resumeClient(() => json(200, {}), okBucket).client.uploadResumeFile(new Blob(['x']), 'docx');
+    expect(good.ok && good.value).toMatch(new RegExp(`^${USER_ID}/resume/[0-9a-f-]{36}\\.docx$`));
+    expect(uploaded).toHaveLength(1);
+
+    const badBucket: ResumeBucketTarget = {
+      upload: () => Promise.resolve({ data: null, error: { message: 'boom' } }),
+      remove: () => Promise.reject(new Error('boom')),
+    };
+    const { client } = resumeClient(() => json(200, {}), badBucket);
+    const up = await client.uploadResumeFile(new Blob(['x']), 'pdf');
+    expect(!up.ok && up.error).toMatchObject({ kind: 'storage_failed', op: 'upload' });
+    const rm = await client.removeResumeFile(StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`));
+    expect(!rm.ok && rm.error).toMatchObject({ kind: 'storage_failed', op: 'delete' });
+  });
+
+  it('(AC-T36-9) getResume reads resume and the non-retired resume questions with the user token; no resume → null', async () => {
+    const { client, fetchFake } = resumeClient((url) =>
+      url.includes('/resume?')
+        ? json(200, [{ file_name: 'resume.pdf', pii_removed: { phone: 2, email: 1, address: 0 }, uploaded_at: '2026-12-03T04:00:00.123456+00:00' }])
+        : json(200, [{ id: QID, category: 'intro', text: 'Tell me about yourself please now', cited_experience: 'x' }]),
+    );
+    const view = await client.getResume();
+    expect(view.ok && view.value?.fileName).toBe('resume.pdf');
+    expect(view.ok && view.value?.questions[0]?.citedExperience).toBe('x');
+    expect(urlOf(fetchFake.mock.calls[1]?.[0])).toContain('retired=eq.false');
+    const none = await resumeClient(() => json(200, [])).client.getResume();
+    expect(none).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T36-13) (TC-16) the test factory has defaults for the new methods: internal and "not stubbed:"', async () => {
+    const results = await Promise.all([
+      makeTestApiClient().getResume(),
+      makeTestApiClient().deleteResume(),
+      makeTestApiClient().createResume(upload),
+      makeTestApiClient().uploadResumeFile(new Blob(['x']), 'pdf'),
+      makeTestApiClient().removeResumeFile(StoragePathSchema.parse(`${USER_ID}/resume/abc.pdf`)),
+    ]);
+    for (const r of results) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toMatch(/^not stubbed:/);
+    }
+  });
+});
+
+describe('supabase api client: card methods (T-027a)', () => {
+  const CID = CardIdSchema.parse(CARD_ID);
+  const card = {
+    id: CARD_ID,
+    chunk: 'take ownership',
+    meaningZh: null,
+    exampleEn: null,
+    synonyms: [],
+    sourceSentence: null,
+    sourceType: 'manual',
+    schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+    priorityNew: false,
+    ttsPath: null,
+    generatedBy: null,
+    createdAt: '2026-11-29T00:00:00.000Z',
+    masteredAt: null,
+  };
+  const errorBody = (kind: string, extra: Record<string, unknown> = {}) => ({ error: { kind, message: kind, retryable: false, ...extra } });
+
+  it('(AC-T27-15) (TC-12) createCard posts to /cards and parses { card, alreadyCollected }', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, { card, alreadyCollected: true }));
+    const r = await client.createCard({ chunk: 'take ownership', sourceType: 'manual' });
+    expect(r.ok && r.value.alreadyCollected).toBe(true);
+    expect(r.ok && r.value.card.id).toBe(CARD_ID);
+    const [url, init] = fetchFake.mock.calls[0] ?? [];
+    expect(url).toBe(`${FUNCTIONS}/cards`);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ chunk: 'take ownership', sourceType: 'manual' }));
+  });
+
+  it('(AC-T27-15) (TC-12) lookupSelection posts to /cards/lookup and parses the meaning and meta', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, { meaningZh: '負責', meta: { llmModel: 'gemini-3.5-flash-lite', provider: 'gemini' } }));
+    const r = await client.lookupSelection({ selection: 'ownership', sentence: 'We take ownership.' });
+    expect(r.ok && r.value.meaningZh).toBe('負責');
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/cards/lookup`);
+  });
+
+  it('(AC-T27-15) (TC-12) enrichCard posts to /cards/<id>/enrich and parses the card', async () => {
+    const { client, fetchFake } = noonClient(() => json(200, card));
+    const r = await client.enrichCard(CID);
+    expect(r.ok && r.value.id).toBe(CARD_ID);
+    expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/cards/${CARD_ID}/enrich`);
+    expect(fetchFake.mock.calls[0]?.[1]?.method).toBe('POST');
+  });
+
+  it('(AC-T27-15) (TC-12) 400, 404 and an unexpected body map to AppError results', async () => {
+    const bad = noonClient(() => json(400, errorBody('validation', { issues: [{ path: 'chunk', message: 'bad' }] })));
+    const r1 = await bad.client.createCard({ chunk: 'take ownership', sourceType: 'manual' });
+    expect(!r1.ok && r1.error.kind).toBe('validation');
+    const missing = noonClient(() => json(404, errorBody('not_found')));
+    const r2 = await missing.client.enrichCard(CID);
+    expect(!r2.ok && r2.error).toMatchObject({ kind: 'not_found', entity: 'card' });
+    const odd = noonClient(() => json(200, { nope: 1 }));
+    expect((await odd.client.createCard({ chunk: 'take ownership', sourceType: 'manual' })).ok).toBe(false);
+    expect((await odd.client.lookupSelection({ selection: 'a', sentence: 'b' })).ok).toBe(false);
+    expect((await odd.client.enrichCard(CID)).ok).toBe(false);
+  });
+
+  it('(AC-T27-15) (TC-12) makeTestApiClient: the three new methods are not stubbed by default', async () => {
+    const results = await Promise.all([
+      makeTestApiClient().createCard({ chunk: 'take ownership', sourceType: 'manual' }),
+      makeTestApiClient().lookupSelection({ selection: 'a', sentence: 'b' }),
+      makeTestApiClient().enrichCard(CID),
+    ]);
+    const names = ['createCard', 'lookupSelection', 'enrichCard'];
+    results.forEach((r, i) => {
+      expect(!r.ok && r.error).toEqual({ kind: 'internal', message: `not stubbed: ${names[i] ?? ''}` });
+    });
   });
 });

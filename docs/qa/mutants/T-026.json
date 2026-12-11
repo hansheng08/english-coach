@@ -1,0 +1,657 @@
+{
+  "task": "T-026",
+  "mutants": [
+    {
+      "id": "M1",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "if (!p.planReady) return {",
+      "after": "if (p.planReady) return {",
+      "expectFail": [
+        "(QA-T26-1)",
+        "(TC-25)"
+      ]
+    },
+    {
+      "id": "M2",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "to: null, meta: notOpen, waiting: true, muted: true",
+      "after": "to: notOpen === null ? '/morning' : null, meta: notOpen, waiting: true, muted: true",
+      "expectFail": [
+        "(QA-T26-1)",
+        "(TC-25)"
+      ]
+    },
+    {
+      "id": "M3",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "to: null, meta: notOpen, waiting: true, muted: true",
+      "after": "to: null, meta: notOpen, waiting: false, muted: true",
+      "expectFail": [
+        "(QA-T26-1)",
+        "(QA-T26-2)",
+        "(TC-25)"
+      ]
+    },
+    {
+      "id": "M4",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "to: null, meta: notOpen, waiting: true, muted: true",
+      "after": "to: null, meta: null, waiting: true, muted: true",
+      "expectFail": [
+        "(QA-T26-4)"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "const waiting = p.noonRow !== 'ready';",
+      "after": "const waiting = p.noonRow === 'missing';",
+      "expectFail": [
+        "(TC-15)",
+        "(TC-30)"
+      ]
+    },
+    {
+      "id": "M6",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "return { state, name, to: '/noon', meta, waiting };",
+      "after": "return { state, name, to: p.noonRow === 'ready' ? '/noon' : null, meta, waiting };",
+      "expectFail": [
+        "(TC-15)",
+        "(TC-30)"
+      ]
+    },
+    {
+      "id": "M7",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "'中午的字卡還在準備'",
+      "after": "'中午的字卡還沒備好'",
+      "expectFail": [
+        "(TC-15)",
+        "(TC-30)"
+      ]
+    },
+    {
+      "id": "M8",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "'中午的字卡還沒備好'",
+      "after": "'中午的字卡還在準備'",
+      "expectFail": [
+        "(TC-15)",
+        "(TC-30)"
+      ]
+    },
+    {
+      "id": "M9",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "const title = p.start === null ? SLOT_TITLES[slot] : ",
+      "after": "const title = p.start === null ? `${SLOT_TITLES[slot]} 07:30 開始` : ",
+      "expectFail": [
+        "(TC-3)"
+      ]
+    },
+    {
+      "id": "M10",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "slot === 'evening' && !slotOpened('evening', p.events) ? '還沒開始'",
+      "after": "slot === 'evening' && slotOpened('evening', p.events) ? '還沒開始'",
+      "expectFail": [
+        "(TC-8)",
+        "(TC-2)",
+        "(TC-1)",
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M11",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "skipped: '已跳過'",
+      "after": "skipped: '跳過'",
+      "expectFail": [
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M12",
+      "file": "apps/web/src/features/home/SlotPanels.tsx",
+      "before": "const done = stepStates(slot, p.events).filter((s) => s === 'done').length;",
+      "after": "const done = stepStates(slot, p.events).filter((s) => s !== 'todo').length;",
+      "expectFail": [
+        "(QA-T26-3)"
+      ]
+    },
+    {
+      "id": "M13",
+      "file": "apps/web/src/features/home/today.ts",
+      "before": "if (has(step, 'completed')) return 'done';",
+      "after": "if (has(step, 'completed') && !has(step, 'skipped')) return 'done';",
+      "expectFail": [
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M14",
+      "file": "apps/web/src/features/home/today.ts",
+      "before": "if (has(step, 'skipped')) return 'skipped';",
+      "after": "if (has(step, 'skipped')) return 'todo';",
+      "expectFail": [
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M15",
+      "file": "apps/web/src/features/home/today.ts",
+      "before": "if (nextTaken) return 'todo';",
+      "after": "if (nextTaken && false) return 'todo';",
+      "expectFail": [
+        "(TC-2)"
+      ]
+    },
+    {
+      "id": "M16",
+      "file": "apps/web/src/features/home/today.ts",
+      "before": "events.filter((e) => e.slot === slot)",
+      "after": "events.filter(() => true)",
+      "expectFail": [
+        "(TC-2)",
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M17",
+      "file": "apps/web/src/features/home/labels.ts",
+      "before": "noon: '午安', evening: '晚安'",
+      "after": "noon: '午安', evening: '午安'",
+      "expectFail": [
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M18",
+      "file": "apps/web/src/features/home/labels.ts",
+      "before": "{ morning: 30, noon: 20, evening: 30 }",
+      "after": "{ morning: 25, noon: 20, evening: 30 }",
+      "expectFail": [
+        "(TC-4)",
+        "(AC-T26-3)"
+      ]
+    },
+    {
+      "id": "M19",
+      "file": "apps/web/src/features/home/labels.ts",
+      "before": "record: '晚上作答還沒開放。'",
+      "after": "record: '晚上作答尚未開放。'",
+      "expectFail": [
+        "(TC-9)"
+      ]
+    },
+    {
+      "id": "M20",
+      "file": "apps/web/src/features/home/labels.ts",
+      "before": "semiconductor: '半導體產業'",
+      "after": "semiconductor: '半導體'",
+      "expectFail": [
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M21",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "planReady={plan.kind === 'ready'}",
+      "after": "planReady={plan.kind !== 'failed'}",
+      "expectFail": [
+        "(QA-T26-1)",
+        "(TC-25)"
+      ]
+    },
+    {
+      "id": "M22",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "planReady={plan.kind === 'ready'}",
+      "after": "planReady={plan.kind === 'ready' || plan.kind === 'checking'}",
+      "expectFail": [
+        "(TC-27)"
+      ]
+    },
+    {
+      "id": "M23",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "planReady={plan.kind === 'ready'}",
+      "after": "planReady={plan.kind === 'ready' || plan.kind === 'retrying'}",
+      "expectFail": [
+        "(QA-T26-5)"
+      ]
+    },
+    {
+      "id": "M24",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "slotAt(taipeiMinuteOfDay(now), start ?? DEFAULT_SLOT_START)",
+      "after": "slotAt(taipeiMinuteOfDay(new Date(0)), start ?? DEFAULT_SLOT_START)",
+      "expectFail": [
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M25",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "timeZone: 'Asia/Taipei'",
+      "after": "timeZone: 'UTC'",
+      "expectFail": [
+        "(TC-1)"
+      ]
+    },
+    {
+      "id": "M26",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "capNtd={settings.state.kind === 'ok' ? settings.state.value.settings.monthly_paid_cap_ntd : null}",
+      "after": "capNtd={null}",
+      "expectFail": [
+        "(TC-24)"
+      ]
+    },
+    {
+      "id": "M27",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "c.schedule.state === 'collected'",
+      "after": "c.schedule.state === 'learning'",
+      "expectFail": [
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M28",
+      "file": "apps/web/src/features/home/HomePage.tsx",
+      "before": "list.cardIds.filter((id) => reviewed.value.includes(id))",
+      "after": "list.cardIds.filter((id) => !reviewed.value.includes(id))",
+      "expectFail": [
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M29",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "const FULL_DAY = 25;",
+      "after": "const FULL_DAY = 24;",
+      "expectFail": [
+        "(TC-5)",
+        "(TC-6)"
+      ]
+    },
+    {
+      "id": "M30",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "String(n - collected)",
+      "after": "String(n + collected)",
+      "expectFail": [
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M31",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "answered === 0 ? '開始複習' : '繼續複習'",
+      "after": "answered === 1 ? '開始複習' : '繼續複習'",
+      "expectFail": [
+        "(TC-5)"
+      ]
+    },
+    {
+      "id": "M32",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "slotOpened('morning', p.events) ? '繼續閱讀' : '開始閱讀'",
+      "after": "slotOpened('morning', p.events) ? '開始閱讀' : '繼續閱讀'",
+      "expectFail": [
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M33",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "<PrimaryLink to=\"/morning\"",
+      "after": "<PrimaryLink to=\"/noon\"",
+      "expectFail": [
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M34",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "title=\"早上完成了\"",
+      "after": "title=\"早上完成\"",
+      "expectFail": [
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M35",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "<p className={styles['body']}>共 5 句</p>",
+      "after": "<p className={styles['body']}>共 4 句</p>",
+      "expectFail": [
+        "(TC-4)"
+      ]
+    },
+    {
+      "id": "M36",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "plan.tonightQuestion.citedExperience === null ? null : (",
+      "after": "plan.tonightQuestion.citedExperience !== null ? null : (",
+      "expectFail": [
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M37",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "題目引用你的履歷：",
+      "after": "題目引用履歷：",
+      "expectFail": [
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M38",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "<Link to=\"/settings#resume\"",
+      "after": "<Link to=\"/settings\"",
+      "expectFail": [
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M39",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "if (plan.tonightQuestion === null) {",
+      "after": "if (plan.tonightQuestion === undefined) {",
+      "expectFail": [
+        "(TC-7)"
+      ]
+    },
+    {
+      "id": "M40",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "&& stepStates('noon', p.events)[0] === 'done';",
+      "after": ";",
+      "expectFail": [
+        "(QA-T26-6)"
+      ]
+    },
+    {
+      "id": "M41",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "states.findIndex((s) => s === 'next')",
+      "after": "states.findIndex((s) => s === 'todo')",
+      "expectFail": [
+        "(TC-8)"
+      ]
+    },
+    {
+      "id": "M42",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "aria-disabled=\"true\" aria-describedby={id}",
+      "after": "aria-describedby={id}",
+      "expectFail": [
+        "(TC-9)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M43",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "aria-disabled=\"true\" aria-describedby={id}",
+      "after": "aria-disabled=\"true\"",
+      "expectFail": [
+        "(TC-9)",
+        "(TC-10)"
+      ]
+    },
+    {
+      "id": "M44",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "const noonNote = p.frozen !== null;",
+      "after": "const noonNote = true;",
+      "expectFail": [
+        "(TC-13)"
+      ]
+    },
+    {
+      "id": "M45",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "aside=\"已自動重試 1 次\"",
+      "after": "aside=\"已重試\"",
+      "expectFail": [
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M46",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "disabled aria-busy=\"true\"",
+      "after": "aria-busy=\"true\"",
+      "expectFail": [
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M47",
+      "file": "apps/web/src/features/home/FocusCard.tsx",
+      "before": "if (p.slot === 'noon' && p.frozen !== null) return <NoonCard",
+      "after": "if (p.slot === 'noon' && p.frozen !== null && p.plan === null && false) return <NoonCard",
+      "expectFail": [
+        "(TC-13)",
+        "(TC-14)",
+        "(TC-5)",
+        "(TC-6)"
+      ]
+    },
+    {
+      "id": "M48",
+      "file": "apps/web/src/features/home/planFlow.ts",
+      "before": "export const PLAN_POLL_MS = 5_000;",
+      "after": "export const PLAN_POLL_MS = 3_000;",
+      "expectFail": [
+        "(TC-11)"
+      ]
+    },
+    {
+      "id": "M49",
+      "file": "apps/web/src/features/home/planFlow.ts",
+      "before": "export const PLAN_POLL_MAX_MS = 180_000;",
+      "after": "export const PLAN_POLL_MAX_MS = 190_000;",
+      "expectFail": [
+        "(TC-11)"
+      ]
+    },
+    {
+      "id": "M50",
+      "file": "apps/web/src/features/home/planFlow.ts",
+      "before": "if (waited >= PLAN_POLL_MAX_MS) {",
+      "after": "if (waited > PLAN_POLL_MAX_MS) {",
+      "expectFail": [
+        "(QA-T26-7)"
+      ]
+    },
+    {
+      "id": "M51",
+      "file": "apps/web/src/features/home/planFlow.ts",
+      "before": "drive(first, false)",
+      "after": "drive(first, true)",
+      "expectFail": [
+        "(TC-12)"
+      ]
+    },
+    {
+      "id": "M52",
+      "file": "apps/web/src/features/home/planFlow.ts",
+      "before": "drive(result, true)",
+      "after": "drive(result, false)",
+      "expectFail": [
+        "(QA-T26-8)"
+      ]
+    },
+    {
+      "id": "M53",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "monthlyCapNtd !== undefined && monthlyCapNtd !== null",
+      "after": "monthlyCapNtd !== undefined",
+      "expectFail": [
+        "(TC-24)"
+      ]
+    },
+    {
+      "id": "M54",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "error.kind === 'paid_not_allowed' && error.reason === 'monthly_cap_reached' && ",
+      "after": "error.kind === 'paid_not_allowed' && ",
+      "expectFail": [
+        "(TC-24)"
+      ]
+    },
+    {
+      "id": "M55",
+      "file": "apps/web/src/ui/error-messages.ts",
+      "before": "`本月付費上限 NT$${String(monthlyCapNtd)}",
+      "after": "`本月付費上限NT$${String(monthlyCapNtd)}",
+      "expectFail": [
+        "(TC-24)"
+      ]
+    },
+    {
+      "id": "M56",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "plan.categorySkipped.length >= 2 ? '都' : ''",
+      "after": "plan.categorySkipped.length >= 3 ? '都' : ''",
+      "expectFail": [
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M57",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": ".join('和')",
+      "after": ".join('、')",
+      "expectFail": [
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M58",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "plan.isFallbackArticle ? (",
+      "after": "!plan.isFallbackArticle ? (",
+      "expectFail": [
+        "(TC-17)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M59",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "的文章`);",
+      "after": "的新聞`);",
+      "expectFail": [
+        "(TC-17)"
+      ]
+    },
+    {
+      "id": "M60",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "step: 'slot', status: 'opened' }",
+      "after": "step: 'slot', status: 'completed' }",
+      "expectFail": [
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M61",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "fireAndForget(client.markArticleRead(plan.article.id));",
+      "after": "fireAndForget(undefined);",
+      "expectFail": [
+        "(TC-18)"
+      ]
+    },
+    {
+      "id": "M62",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "if (sent.current === plan.article.id) return;",
+      "after": "if (sent.current === 'never') return;",
+      "expectFail": [
+        "(QA-T26-9)"
+      ]
+    },
+    {
+      "id": "M63",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "href={article.originalUrl}",
+      "after": "href=\"#\"",
+      "expectFail": [
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M64",
+      "file": "apps/web/src/features/morning/MorningPage.tsx",
+      "before": "早上｜第 1 步，共 2 步",
+      "after": "早上｜第 1 步，共 5 步",
+      "expectFail": [
+        "(AC-T26-9)",
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M65",
+      "file": "apps/web/src/features/morning/ChunkSheet.tsx",
+      "before": "stripBreaks(sentences[chunk.sentence_index] ?? '')",
+      "after": "(sentences[chunk.sentence_index] ?? '')",
+      "expectFail": [
+        "(TC-16)"
+      ]
+    },
+    {
+      "id": "M66",
+      "file": "apps/web/src/features/morning/planFlow.ts",
+      "before": "export const PLAN_POLL_MS = 5_000;",
+      "after": "export const PLAN_POLL_MS = 3_000;",
+      "expectFail": [
+        "(QA-T26-10)"
+      ]
+    },
+    {
+      "id": "M67",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "&read_at=is.null",
+      "after": "",
+      "expectFail": [
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M68",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "&user_id=eq.${userId}&plan_date=eq.${planDate}",
+      "after": "&plan_date=eq.${planDate}",
+      "expectFail": [
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M69",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "&plan_date=eq.${planDate}&order=recorded_at.asc",
+      "after": "&order=recorded_at.asc",
+      "expectFail": [
+        "(TC-19)"
+      ]
+    },
+    {
+      "id": "M70",
+      "file": "apps/web/src/api/supabase/index.ts",
+      "before": "if (!parsed.success) return err(internal('slot_checkin row has an unexpected shape'));",
+      "after": "if (!parsed.success) continue;",
+      "expectFail": [
+        "(TC-19)"
+      ]
+    }
+  ]
+}

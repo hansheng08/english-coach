@@ -2,7 +2,7 @@ import { err, ok, UserIdSchema, type AppError, type Result, type UserId } from '
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseSecretEnv } from '../config/env.ts';
 import type { PurgeDbClient } from './audio-purge.ts';
-import { planDbClientFrom, runDb, type DbClient, type PlanDbClient } from './client.ts';
+import { planDbClientFrom, runDb, ttsBucketFrom, type DbClient, type PlanDbClient, type TtsDbClient } from './client.ts';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
@@ -29,7 +29,9 @@ export async function listProfileUserIds(client: PlanDbClient): Promise<Result<r
  * 只能在各函式的 index.ts 建立（tooling/secret-client-scope.test.ts 固定檔案清單）。
  * 以逐方法轉接的方式滿足 PurgeDbClient，避免 supabase-js 的完整型別和最小介面互相比對；`plan` 是 PlanStore 用的查詢鏈。
  */
-export function createServiceClient(env: SupabaseSecretEnv): DbClient & PurgeDbClient & { readonly plan: PlanDbClient } {
+export function createServiceClient(
+  env: SupabaseSecretEnv,
+): DbClient & PurgeDbClient & { readonly plan: PlanDbClient; readonly tts: TtsDbClient } {
   const client = createClient(env.url, env.secretKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
@@ -62,6 +64,22 @@ export function createServiceClient(env: SupabaseSecretEnv): DbClient & PurgeDbC
     }),
     rpc: (fn, args) => client.rpc(fn, args),
     plan: planDbClientFrom(client),
+    // daily-prep 預先產生跟讀 TTS（T-025b）：`ttsStoreFrom(client.tts, userId)`；每個查詢與路徑都帶 user_id（§4.12.5）。
+    tts: {
+      from: (table) => ({
+        insert: (row) => client.from(table).insert(row),
+        select: (columns) => ({
+          eq: (column, value) => ({
+            maybeSingle: async () => {
+              const { data, error } = await client.from(table).select(columns).eq(column, value).maybeSingle();
+              const row: unknown = data;
+              return { data: isRecord(row) && !Array.isArray(row) ? { ...row } : null, error };
+            },
+          }),
+        }),
+      }),
+      storage: { from: (bucket) => ttsBucketFrom(client.storage.from(bucket)) },
+    },
     storage: { from: (bucket) => ({ remove: (paths) => client.storage.from(bucket).remove(paths) }) },
   };
 }

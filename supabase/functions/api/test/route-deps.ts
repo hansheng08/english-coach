@@ -1,10 +1,21 @@
 import { err, ok, type AppError, type Result } from '@english-coach/contracts';
-import { makeTestPlanStore, makeTestSettingsStore, makeTestTtsStore, makeTestUserDb } from '../../_shared/db/test/fakes.ts';
+import {
+  makeTestCardDb,
+  makeTestPlanStore,
+  makeTestSettingsStore,
+  makeTestShadowStore,
+  makeTestTtsStore,
+  makeTestUserDb,
+} from '../../_shared/db/test/fakes.ts';
+import type { EveningStore } from '../../_shared/db/evening-store.ts';
+import type { ResumeStore } from '../../_shared/db/resume-store.ts';
 import type { ReviewDb } from '../../_shared/db/reviews.ts';
 import { createRegistry } from '../../_shared/providers/registry.ts';
 import type { RouteDeps, RouterDeps } from '../router.ts';
 
-const TEST_USER = '00000000-0000-4000-8000-0000000000aa';
+export { makeTestShadowStore };
+
+const TEST_USER ='00000000-0000-4000-8000-0000000000aa';
 const TEST_ORIGIN = 'http://localhost:5173';
 
 const notStubbed = (name: string): Promise<Result<never, AppError>> =>
@@ -16,6 +27,31 @@ function makeTestReviewDb(): ReviewDb {
     readCardForReview: () => notStubbed('readCardForReview'),
     readSrsSettings: () => notStubbed('readSrsSettings'),
     recordCardReview: () => notStubbed('recordCardReview'),
+  };
+}
+
+/** 測試用 EveningStore：每個方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`；覆寫的值取代預設值。 */
+export function makeTestEveningStore(overrides?: Partial<EveningStore>): EveningStore {
+  return {
+    findByPath: () => notStubbed('findByPath'),
+    questionReadable: () => notStubbed('questionReadable'),
+    download: () => notStubbed('download'),
+    insert: () => notStubbed('insert'),
+    recordCall: () => notStubbed('recordCall'),
+    ...overrides,
+  };
+}
+
+/** 測試用 ResumeStore：每個方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`；覆寫的值取代預設值。 */
+export function makeTestResumeStore(overrides?: Partial<ResumeStore>): ResumeStore {
+  return {
+    readStoragePath: () => notStubbed('readStoragePath'),
+    replace: () => notStubbed('replace'),
+    retireQuestions: () => notStubbed('retireQuestions'),
+    deleteRow: () => notStubbed('deleteRow'),
+    removeFile: () => notStubbed('removeFile'),
+    recordCall: () => notStubbed('recordCall'),
+    ...overrides,
   };
 }
 
@@ -33,6 +69,10 @@ export function makeTestRouteDeps(overrides?: Partial<RouteDeps>): RouteDeps {
     fetch: () => Promise.reject(new Error('not stubbed: fetch')),
     ttsStore: () => makeTestTtsStore(),
     settingsStore: () => makeTestSettingsStore(),
+    eveningStore: () => makeTestEveningStore(),
+    resumeStore: () => makeTestResumeStore(),
+    cardDb: () => makeTestCardDb(),
+    shadowStore: () => makeTestShadowStore(),
     log: () => undefined,
     ...overrides,
   };

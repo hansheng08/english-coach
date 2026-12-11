@@ -32,6 +32,6 @@ describe('T-061a QA probe: daily-prep freezes noon before failing', () => {
     expect(m.state.failed[0]?.failure).toMatchObject({ step: 'internal', error: { kind: 'db_failed' } });
     expect(m.state.calls).toEqual(['claimNoonLease', 'freezeNoon', 'fail']);
     expect(m.state.noonFreezes[0]?.cardIds).toEqual([cardId(1)]);
-    expect(m.state.noonFreezes[0]?.reason).toBeNull();
+    expect(m.state.noonFreezes[0]?.reason).toBe('usage_read_failed');
   });
 });

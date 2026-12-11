@@ -6,22 +6,26 @@ import {
   ok,
   PlanDateSchema,
   QuestionIdSchema,
+  TtsSettingsSchema,
   type AppError,
   type LlmProvider,
   type LlmRequest,
   type ProviderError,
   type Result,
 } from '@english-coach/contracts';
+import { expectOk } from '@english-coach/contracts/testing';
 import { describe, expect, it, vi } from 'vitest';
-import type { TokenClaims } from '../_shared/db/auth.ts';
+import { requireUser, type TokenClaims } from '../_shared/db/auth.ts';
+import { noonFallbackFromLlmFailure } from '../_shared/plan/prepare.ts';
 import { makeTestSettingsStore } from '../_shared/db/test/fakes.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import { defaultFallback, memStore, type MemOptions } from '../_shared/plan/test/mem-store.ts';
-import { createRegistry } from '../_shared/providers/registry.ts';
+import { createRegistry, type Registry } from '../_shared/providers/registry.ts';
 import { JUDGE_PROMPT } from '../_shared/news/rewrite.ts';
 import { FEEDS, FIXTURE_NOW, fakeFetch, recordedWeb } from '../_shared/news/test/fixtures.ts';
 import { goodRaw } from '../_shared/news/test/rewrite-samples.ts';
 import type { NewsSource } from '../_shared/news/types.ts';
+import { resolveProviders } from './plan.ts';
 import { createRouter, ROUTES } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
 
@@ -372,6 +376,63 @@ describe('POST /plan/today reads the user provider settings (T-055)', () => {
     expect(h.free.models.length).toBe(llmCalls);
     expect(h.current.mem.state.failed).toEqual([]);
     expect(h.current.mem.state.completed).toHaveLength(1);
+  });
+});
+
+describe('resolveProviders marks the failing stage (T-025b, ARCHITECTURE §4.14.6)', () => {
+  const dbFailure = { kind: 'db_failed', message: 'x' } as const;
+  const deps = (settings: Partial<SettingsStore>) => ({
+    now: () => NOW,
+    settingsStore: () => makeTestSettingsStore(settings),
+    providers: createRegistry({ providers: [fakeLlm], env: () => undefined }),
+  });
+  const ctx = async () => {
+    const r = await requireUser(new Request('http://localhost/api/x', { headers: bearer }), {
+      verifyToken: () => Promise.resolve(ok(GOOD)),
+    });
+    return expectOk(r);
+  };
+
+  it('(AC-T25-38) (TC-54) a settings read failure is stage settings, a usage failure is stage usage, a resolve failure is stage resolve; the same function serves /plan/today and the retry path', async () => {
+    const c = await ctx();
+    const settings = await resolveProviders(c, deps({ read: () => Promise.resolve(err(dbFailure)) }));
+    expect(!settings.llm.ok && settings.llm.error.stage).toBe('settings');
+    expect(!settings.llm.ok && noonFallbackFromLlmFailure(settings.llm.error)).toBe('settings_read_failed');
+    const usage = await resolveProviders(c, deps({ paidUsageThisMonthNtd: () => Promise.resolve(err(dbFailure)) }));
+    expect(!usage.llm.ok && usage.llm.error.stage).toBe('usage');
+    expect(!usage.llm.ok && noonFallbackFromLlmFailure(usage.llm.error)).toBe('usage_read_failed');
+    const unresolved = await resolveProviders(c, { ...deps({}), providers: createRegistry({ providers: [], env: () => undefined }) });
+    expect(!unresolved.llm.ok && unresolved.llm.error.stage).toBe('resolve');
+    expect(!unresolved.llm.ok && noonFallbackFromLlmFailure(unresolved.llm.error)).toBe('resolve_failed');
+    const good = await resolveProviders(c, deps({}));
+    expect(good.llm.ok).toBe(true);
+    expect(good.ttsVoice).toBe(TtsSettingsSchema.parse({}).voice);
+  });
+
+  it('(AC-T25-29) (TC-43) resolve gets the parsed pick snapshot and the usage function result, not DEFAULT_SETTINGS and not a literal 0', async () => {
+    const seen: { readonly capability: string; readonly pick: unknown; readonly used: unknown }[] = [];
+    const real = createRegistry({ providers: [fakeLlm], env: () => undefined });
+    const providers: Registry = {
+      ...real,
+      resolve: (capability, pick, used) => {
+        seen.push({ capability, pick, used });
+        return real.resolve(capability, pick, used);
+      },
+    };
+    const r = await resolveProviders(await ctx(), {
+      now: () => NOW,
+      providers,
+      settingsStore: () =>
+        makeTestSettingsStore({
+          read: () => Promise.resolve(ok({ settings: { tts: { voice: 'azure:en-US-AndrewNeural' } }, slotStart: {} })),
+          paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(42))),
+        }),
+    });
+    expect(seen.map((s) => s.capability)).toEqual(['llm', 'tts']);
+    expect(seen.every((s) => s.used === 42)).toBe(true);
+    expect(seen[0]?.pick).toBe(seen[1]?.pick); // one snapshot for both
+    expect(seen[0]?.pick).toMatchObject({ tts: { voice: 'azure:en-US-AndrewNeural' } });
+    expect(r.ttsVoice).toBe('azure:en-US-AndrewNeural'); // the voice comes from the same snapshot
   });
 });
 

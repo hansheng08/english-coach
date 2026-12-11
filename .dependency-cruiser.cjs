@@ -127,6 +127,14 @@ module.exports = {
       to: { path: '^supabase/functions/_shared/(providers|db)/' },
     },
     {
+      name: 'adr027-01-ai-imports-contracts-domain-zod-only',
+      comment:
+        'ARCHITECTURE §5.8.1 (T-027a): _shared/ai production code may only import contracts, domain and zod (no config, db, news, providers; the LlmProvider is injected)',
+      severity: 'error',
+      from: { path: '^supabase/functions/_shared/ai/', pathNot: TEST },
+      to: { pathNot: ['^supabase/functions/_shared/ai/', '^packages/(contracts|domain)/', ZOD] },
+    },
+    {
       name: 'adr018-01-seed-data-imports',
       comment:
         'ADR-018 #1 (ARCHITECTURE §4.10.1): packages/seed-data production code may only import packages/seed-data, contracts and domain (no fs, path, zod directly)',
