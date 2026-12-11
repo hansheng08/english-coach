@@ -758,3 +758,108 @@ button.mk[aria-expanded="true"]{box-shadow:0 0 0 2px var(--color-gold-text)}
   .gen .g-chunk,.saved{animation:ec-in var(--motion-duration-base) var(--motion-ease-out) both}
   .sw .tk::after{transition:transform var(--motion-duration-fast) var(--motion-ease-out)}
 }
+
+/* ===== v1.9.0 D2 增補（design/morning-reading-states）：早上閱讀頁狀態、跳過與統計載入狀態 ===== */
+/* 跟唸列（.saybar）：手機＝底部固定列；電腦＝rail 的 .saypanel；語塊 sheet 裡用同一個元件。T-042 改寫版跟讀可重用（目標數 3）。 */
+.saybar{display:grid;gap:8px}
+.say-st{display:flex;align-items:center;gap:10px;min-height:28px;font-size:.8125rem;color:var(--color-ink-2)}
+.say-st>svg{flex:none;color:var(--color-ink-2)}
+.say-st .lbl{flex:1;min-width:0;color:var(--color-ink);font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.say-st .lbl small{display:block;font-weight:400;font-size:.75rem;color:var(--color-ink-2)}
+.say-st .lbl a,.say-st .lbl .lnk{display:inline-flex;align-items:center;min-height:48px;margin:-12px 0 -12px 6px;color:var(--color-gold-text);font-weight:600;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;font:inherit;font-weight:600;cursor:pointer}
+.say-ct{display:inline-flex;align-items:center;gap:6px;flex:none;font-variant-numeric:tabular-nums;color:var(--color-ink);font-weight:600}
+.say-act{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.say-act .btn{min-height:52px;padding:0 14px}
+.say-act .btn[aria-disabled=true]{background:var(--color-sunken);color:var(--color-ink-2);cursor:default}
+.saybar .segs{margin-bottom:2px}
+.say-ok{color:var(--color-good)}
+.say-bad{color:var(--color-bad)}
+/* 手動 +1（.plus1）：一直都在；次要按鈕，比 .btn-2 的框深一階（ink-2，圖形對比 ≥3:1） */
+.plus1{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:112px;min-height:52px;padding:0 14px;border:0;border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-ink);box-shadow:inset 0 0 0 1.5px var(--color-ink-2);font-family:var(--font-sans);font-size:.9375rem;font-weight:600;white-space:nowrap;cursor:pointer}
+.plus1 b{font-size:1.0625rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.plus1:hover{background:var(--color-sunken)}
+.plus1[aria-disabled=true]{box-shadow:inset 0 0 0 1.5px var(--color-line);color:var(--color-ink-2);cursor:default}
+.plus1 kbd{margin-left:2px}
+/* 聆聽中指示（.listen）：麥克風＋三條小音量；不沿用晚上的計時與大音量條 */
+.listen{position:relative;display:inline-grid;grid-auto-flow:column;align-items:center;gap:3px;flex:none;height:28px;padding:0 8px 0 6px;border-radius:var(--radius-pill);background:var(--color-gold-soft);color:var(--color-ink)}
+.listen svg{margin-right:2px}
+.listen i{width:3px;border-radius:2px;background:var(--color-ink);height:calc(var(--l,.5)*14px)}
+.lwin{height:3px;border-radius:2px;background:var(--color-track);overflow:hidden}
+.lwin i{display:block;height:100%;width:100%;background:var(--color-gold-text);transform-origin:left center;transform:scaleX(var(--left,.6))}
+.pline{height:3px;border-radius:2px;background:var(--color-track);overflow:hidden}
+.pline i{display:block;height:100%;width:100%;background:var(--color-ink);transform-origin:left center;transform:scaleX(var(--p,.4))}
+.wdots{display:inline-flex;gap:4px;align-items:center;flex:none}
+.wdots i{width:6px;height:6px;border-radius:50%;background:var(--color-gold-text)}
+/* 正在播放／聆聽的那一句 */
+.speaking{background:var(--color-gold-soft);border-radius:3px;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 0}
+/* 反白查詢（.lookup）：觸控＝底部查詢列；滑鼠＝選取下方的小卡 */
+.lookup{display:grid;gap:10px;background:var(--color-surface);color:var(--color-ink)}
+.lk-q{font-size:.8125rem;line-height:1.45;color:var(--color-ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.lk-m{font-size:1.0625rem;font-weight:600;line-height:1.45;color:var(--color-ink);overflow-wrap:anywhere}
+.lk-load{display:grid;gap:6px}
+.lk-load .skel i{height:14px;width:62%}
+.lk-load p{font-size:.8125rem;color:var(--color-ink-2);display:flex;gap:8px;align-items:center}
+.lk-err{display:grid;gap:2px;font-size:.875rem;line-height:1.5}
+.lk-err b{display:flex;gap:6px;align-items:flex-start;font-weight:600}
+.lk-err b svg{flex:none;margin-top:2px;color:var(--color-ink-2)}
+.lk-err span{color:var(--color-ink-2);padding-left:22px}
+.lk-act{display:grid;grid-template-columns:minmax(0,1fr) auto 48px;gap:8px;align-items:center}
+.lk-act .btn{min-height:52px}
+.lk-act .btn-ghost{min-height:48px;padding:0 12px;color:var(--color-gold-text);font-weight:600}
+.lk-done{display:grid;gap:4px;padding:12px 14px;border-radius:var(--radius-md);background:var(--color-good-soft);font-size:.875rem;line-height:1.5}
+.lk-done .h{display:flex;gap:8px;align-items:center;font-weight:600}
+.lk-done .h svg{color:var(--color-good);flex:none}
+.lk-done .c{font-weight:600;overflow-wrap:anywhere}
+.lk-done .m{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;color:var(--color-ink)}
+.lk-done .n{color:var(--color-ink-2);font-size:.8125rem}
+.lk-dup{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--radius-md);background:var(--color-sunken);font-size:.875rem;line-height:1.5}
+.lk-dup>svg{flex:none;color:var(--color-ink-2);margin-top:1px}
+.lk-dup b{font-weight:600}
+.had{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 14px;border-radius:var(--radius-md);background:var(--color-sunken);color:var(--color-ink);font-weight:600;font-size:.9375rem}
+.had svg{color:var(--color-ink-2)}
+.had.ok svg{color:var(--color-good)}
+@media (max-width:899px),(pointer:coarse){
+  .lookup{position:fixed;left:0;right:0;bottom:0;z-index:26;border-radius:var(--radius-xl) var(--radius-xl) 0 0;box-shadow:var(--shadow-float);padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
+  .has-lookup .news-bar{display:none}
+}
+@media (min-width:900px) and (not (pointer:coarse)){
+  .lookup{position:absolute;z-index:26;width:340px;border-radius:var(--radius-lg);box-shadow:var(--shadow-float);padding:14px 16px;box-shadow:var(--shadow-float),inset 0 0 0 1px var(--color-line)}
+  .lk-act{grid-template-columns:auto auto 1fr}
+  .lk-act .x{justify-self:end}
+}
+/* 麥克風說明（.mic-help）：共用 sheet（早上跟唸、晚上錄音） */
+.mic-help ol{display:grid;gap:8px;margin:8px 0 0;padding-left:1.4em;line-height:1.55}
+.mic-help li::marker{font-weight:600;color:var(--color-ink-2)}
+.mic-help .ctx{margin-top:12px}
+.mic-help .k{font-weight:600}
+/* 區塊載入失敗（.loaderr）與載入中（.skel-v）：首頁統計（T-044a）、紀錄儀表板（T-044b） */
+.loaderr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-radius:var(--radius-md);background:var(--color-sunken);color:var(--color-ink);font-size:.875rem;line-height:1.5}
+.loaderr>svg{flex:none;color:var(--color-bad)}
+.loaderr p{flex:1;min-width:11em}
+.loaderr p b{display:block;font-weight:600}
+.loaderr .btn{min-height:48px;padding:0 16px}
+.skel-v{display:block;height:30px;width:76px;border-radius:8px;background:var(--color-track);margin:4px 0 10px}
+.skel-l{display:block;height:12px;border-radius:6px;background:var(--color-track)}
+/* 跳過送出中／失敗（T-047） */
+.item .skipbtn[aria-busy=true]{color:var(--color-ink-2);cursor:default;display:inline-flex;align-items:center;gap:6px}
+.item .skipbtn[aria-busy=true]:hover{background:none}
+.item .meta.err{color:var(--color-bad);display:flex;gap:6px;align-items:flex-start}
+.item .meta.err svg{flex:none;margin-top:2px}
+/* 紀錄子頁切換：T-045 前停用的項目 */
+.subnav a[aria-disabled=true]{color:var(--color-ink-2);font-weight:500;cursor:default;gap:4px}
+.subnav-hint{font-size:.8125rem;color:var(--color-ink-2);margin-top:-4px}
+/* v1.9.1（PM-25）：查詢結果的來源小字、格式／長度提示、語音沒有載入 */
+.lk-res{display:grid;gap:2px}
+.lk-meta{font-size:.75rem;line-height:1.4;color:var(--color-ink-2)}
+.lk-hint{display:flex;gap:6px;align-items:flex-start;font-size:.875rem;line-height:1.5;color:var(--color-ink-2)}
+.lk-hint svg{flex:none;margin-top:3px}
+@media (max-width:899px),(pointer:coarse){.lookup.is-done{border-radius:var(--radius-lg) var(--radius-lg) 0 0}}
+.say-st .bad-ic{display:inline-flex;flex:none;color:var(--color-bad)}
+.say-st .lbl .why+a{display:flex;width:max-content;min-width:48px;margin-left:0}
+.say-st .lbl .why{display:block;margin-top:2px;font-weight:400;font-size:.8125rem;color:var(--color-ink-2)}
+@media (prefers-reduced-motion:no-preference){
+  .listen i{animation:ec-level 700ms ease-in-out infinite alternate;animation-delay:calc(var(--d,0)*-160ms);transform-origin:center}
+  .wdots i,.skel-v,.skel-l{animation:ec-breathe var(--motion-duration-breathe) var(--motion-ease-standard) infinite}
+  .wdots i:nth-child(2){animation-delay:-300ms}.wdots i:nth-child(3){animation-delay:-600ms}
+  .lk-done,.lk-dup{animation:ec-in var(--motion-duration-base) var(--motion-ease-out)}
+}
