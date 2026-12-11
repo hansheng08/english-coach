@@ -197,11 +197,10 @@ function View({
       ? noonState
       : noonState.kind === 'error'
         ? { kind: 'failed', failure: noonFailure() }
-        : plan.kind === 'checking'
-          ? null
-          : { kind: 'waiting' };
+        : { kind: 'waiting' };
+  // 第一次檢查還沒回來（`checking`）算計算中，同一張卡、同一列（`home.md` §2.3）。
   const noonRow: NoonRowState =
-    frozen !== null ? 'ready' : noonState.kind === 'waiting' || noonState.kind === 'retrying' ? 'preparing' : noonState.kind === 'failed' || noonState.kind === 'error' ? 'missing' : 'ready';
+    frozen !== null ? 'ready' : noonState.kind === 'failed' || noonState.kind === 'error' ? 'missing' : 'preparing';
 
   const prep =
     plan.kind === 'ready'
