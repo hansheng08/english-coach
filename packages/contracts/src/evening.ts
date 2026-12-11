@@ -1,7 +1,7 @@
 // 晚上作答的診斷形狀（ARCHITECTURE §4.16.1）。存 evening_answer.diagnosis／upgrade_chunks；只檢查形狀，內容檢查在 _shared/ai/diagnose.ts。
 import { z } from 'zod';
 import { ChunkTextSchema } from './card.ts';
-import { AnswerIdSchema, QuestionIdSchema } from './ids.ts';
+import { AnswerIdSchema, LlmModelIdSchema, QuestionIdSchema } from './ids.ts';
 
 /** `audio` bucket 的 `file_size_limit`，也是 `POST /evening/answers` 讀回物件後的大小上限（§4.16.0、§5.7.2）。 */
 export const EVENING_AUDIO_MAX_BYTES = 5_242_880;
@@ -43,14 +43,60 @@ export const UpgradeChunkSchema = z.object({
 });
 export type UpgradeChunk = z.infer<typeof UpgradeChunkSchema>;
 
+/** 贅詞「候選」詞組與判斷依據（§4.23.2、§4.23.5）。值只在這裡定義一次。 */
+export const FILLER_CANDIDATE_PHRASES = [
+  'like',
+  'so',
+  'you know',
+  'i mean',
+  'well',
+  'actually',
+  'basically',
+  'kind of',
+  'sort of',
+  'right',
+  'okay',
+] as const;
+export const FILLER_BASES = ['punctuation_and_gaps', 'punctuation_only', 'gaps_only', 'none'] as const;
+export type FillerCandidatePhrase = (typeof FILLER_CANDIDATE_PHRASES)[number];
+export type FillerBasis = (typeof FILLER_BASES)[number];
+
+export const FillerCandidatesSchema = z
+  .object({
+    rules: z.literal('filler-rules-v1'),
+    basis: z.enum(FILLER_BASES),
+    count: z.number().int().min(0),
+    items: z.array(z.object({ phrase: z.enum(FILLER_CANDIDATE_PHRASES), span: WordSpanSchema })).max(1000),
+  })
+  .refine((v) => v.count === v.items.length, { path: ['count'], message: 'count must equal items.length' });
+export type FillerCandidates = z.infer<typeof FillerCandidatesSchema>;
+
+export const DiagnosisStatsSchema = z.object({
+  pause_count: z.number().int().min(0),
+  filler_count: z.number().int().min(0),
+  wpm: z.number().min(0),
+});
+
 export const DiagnosisSchema = z.object({
   marks: z.array(DiagnosisMarkSchema).max(60),
   senior: z.array(SeniorSentenceSchema).min(1).max(40),
   upgrade_chunks: z.array(UpgradeChunkSchema).min(3).max(5),
-  stats: z.object({
-    pause_count: z.number().int().min(0),
-    filler_count: z.number().int().min(0),
-    wpm: z.number().min(0),
-  }),
+  stats: DiagnosisStatsSchema,
 });
 export type Diagnosis = z.infer<typeof DiagnosisSchema>;
+
+/** 寫進 evening_answer.diagnosis jsonb 的形狀（§4.23.5）；API 回應不帶 filler_candidates。 */
+export const StoredDiagnosisSchema = DiagnosisSchema.omit({ upgrade_chunks: true, stats: true }).extend({
+  stats: DiagnosisStatsSchema.extend({ filler_candidates: FillerCandidatesSchema }),
+});
+export type StoredDiagnosis = z.infer<typeof StoredDiagnosisSchema>;
+
+/** `POST /evening/answers/:id/diagnose` 的完整回應（§4.16.1）。 */
+export const DiagnoseResponseSchema = z.object({
+  answerId: AnswerIdSchema,
+  transcript: z.string(),
+  words: z.array(z.string()),
+  diagnosis: DiagnosisSchema,
+  meta: z.object({ llmModel: LlmModelIdSchema }),
+});
+export type DiagnoseResponse = z.infer<typeof DiagnoseResponseSchema>;
