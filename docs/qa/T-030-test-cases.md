@@ -107,7 +107,7 @@
 | TC-4 | 快樂 | 快取有，`find` 回 30000 位元組 | `scoreShadowAttempt` 收到 `durationMs` 5000；`synthesize` 0 次 |
 | TC-5 | 錯誤 | 快取沒有 → 合成成功並上傳後評分；另一次 `synthesize` 回 `timeout` | 前者評分；後者 504 `timeout`、`assess` 0 次 |
 | X-3.1 | 邊界 | 位元組數 30001、30003 | 5000、5001（`Math.round(bytes*8/48)`） |
-| X-3.2 | 邊界 | 快取物件存在但 0 位元組（或算不出 > 0 的時長） | 視為損壞的快取＝未命中：重新合成一次、成功後覆寫該物件；**不**把 `scoreShadowAttempt` 的 `validation` 回給前端（ARCH v1.16 §4.18.1 處理順序 3） |
+| X-3.2 | 邊界 | 快取物件存在但 0 位元組（或算不出 > 0 的時長） | 視為損壞的快取＝未命中：重新合成一次；v1.31 起**不覆寫、不刪除**該物件（覆寫子句延後至後續單「TTS 修復副本」，編號由 TechLead 定）；本次參考時長用合成結果；**不**把 `scoreShadowAttempt` 的 `validation` 回給前端（ARCH v1.31 §4.18.1 處理順序 3、§4.12.1） |
 | X-3.3 | 錯誤 | `find` 回 Storage 讀取錯誤（不是「不存在」） | 502 `storage_failed`（`op: 'download'`）；`synthesize` 0 次（不偷偷重新合成） |
 | X-3.4 | 錯誤 | 合成成功但快取上傳失敗 | 502 `storage_failed`（`op: 'upload'`）；不評分 |
 | X-3.5 | 一致 | 快取路徑 | `ttsObjectPath(userId, voice, normalizeTtsText(item.text))`；帶「/」與不帶「/」同一路徑；`voice` 取自設定 |
