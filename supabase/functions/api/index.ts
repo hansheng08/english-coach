@@ -8,6 +8,7 @@ import { createPlanStore } from '../_shared/db/plan-store.ts';
 import { createResumeStore } from '../_shared/db/resume-store.ts';
 import { createReviewDb } from '../_shared/db/reviews.ts';
 import { createSettingsStore } from '../_shared/db/settings-store.ts';
+import { createShadowStore } from '../_shared/db/shadow-store.ts';
 import { createTtsStore } from '../_shared/db/tts-store.ts';
 import { createUserDb } from '../_shared/db/user-db.ts';
 import { createProviders, realFetch } from '../_shared/providers/wiring.ts';
@@ -31,6 +32,7 @@ const router = createRouter({
     eveningStore: (ctx) => createEveningStore(ctx, env),
     resumeStore: (ctx) => createResumeStore(ctx, env),
     cardDb: (ctx) => createCardDb(ctx, env),
+    shadowStore: (ctx) => createShadowStore(ctx, env),
     log: (line) => {
       console.log(line);
     },
