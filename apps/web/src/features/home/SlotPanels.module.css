@@ -93,6 +93,11 @@ button.row {
   color: var(--color-ink-2);
 }
 
+.struck {
+  color: var(--color-ink-2);
+  text-decoration: line-through;
+}
+
 .state {
   flex: none;
   color: var(--color-ink-2);
