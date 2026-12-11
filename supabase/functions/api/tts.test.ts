@@ -167,6 +167,17 @@ describe('POST /tts cache (AC-T21-5, AC-T21-7)', () => {
   });
 });
 
+describe('POST /tts damaged cache (AC-T30-3)', () => {
+  it('(AC-T30-3) (TC-31) a 0-byte cached object is a miss: re-synthesize and upload, 200 with cached false (not 500 internal)', async () => {
+    const h = setup({ store: { find: () => Promise.resolve(ok({ bytes: 0 })) } });
+    const res = await h.postJson({ text: 'Hello world' });
+    expect(res.status).toBe(200);
+    expect(TtsResponseSchema.parse(await res.json())).toMatchObject({ cached: false, durationMs: 4200 });
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.upload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('POST /tts errors (AC-T21-6)', () => {
   it('(AC-T21-6) (TC-8) not_configured from resolve is 503 and nothing is uploaded', async () => {
     const h = setup({ noProvider: true });

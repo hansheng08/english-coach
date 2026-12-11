@@ -5,15 +5,16 @@ import {
   TtsRequestSchema,
   TtsResponseSchema,
   type AppError,
-  type ProviderId,
 } from '@english-coach/contracts';
 import type { AuthContext } from '../_shared/db/auth.ts';
-import type { ProviderCallRecord } from '../_shared/db/provider-call.ts';
 import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import type { Registry } from '../_shared/providers/registry.ts';
 import { loadProviderPick } from '../_shared/settings/provider-settings.ts';
-import { mp3DurationMs, ttsObjectPath } from '../_shared/tts/cache.ts';
+import { ttsObjectPath } from '../_shared/tts/cache.ts';
+import { ensureTtsAudio, TTS_TIMEOUT_MS } from '../_shared/tts/ensure.ts';
+
+export { TTS_TIMEOUT_MS };
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構子集；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
 type TtsRouteDeps = {
@@ -25,9 +26,6 @@ type TtsRouteDeps = {
   readonly log: (line: string) => void;
 };
 type TtsRoute = (req: Request, ctx: AuthContext, deps: TtsRouteDeps) => Promise<Response>;
-
-/** synthesize 的逾時（§6 第 6 點；/tts 目標 ≤ 3 s）。 */
-export const TTS_TIMEOUT_MS = 8000;
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -73,43 +71,13 @@ export const postTts: TtsRoute = async (req, ctx, deps) => {
   const pick = await loadProviderPick(deps.settingsStore(ctx));
   if (!pick.ok) return failure(pick.error);
 
-  const found = await store.find(path);
-  if (!found.ok) return failure(found.error);
-
-  let cached: boolean;
-  let durationMs: number;
-  let ttsProvider: ProviderId = pick.value.tts.provider;
-  if (found.value !== null) {
-    cached = true;
-    durationMs = mp3DurationMs(found.value.bytes);
-  } else {
-    // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
-    const startedAt = deps.now().getTime();
-    const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(new Date(startedAt));
-    if (!used.ok) return failure(used.error);
-    const provider = deps.providers.resolve('tts', pick.value, used.value);
-    if (!provider.ok) return failure(provider.error);
-
-    const audio = await provider.value.synthesize(text, voice.value, { timeoutMs: TTS_TIMEOUT_MS });
-    const latencyMs = deps.now().getTime() - startedAt;
-    const record: ProviderCallRecord = {
-      capability: 'tts',
-      provider: provider.value.id,
-      model: null,
-      tier: provider.value.tier,
-      errorKind: audio.ok ? null : audio.error.kind,
-      latencyMs,
-    };
-    const recorded = await store.recordCall(record);
-    if (!recorded.ok) deps.log(`tts recordCall kind=${recorded.error.kind}`);
-    if (!audio.ok) return failure(audio.error);
-
-    const uploaded = await store.upload(path, audio.value.audio, audio.value.mime);
-    if (!uploaded.ok) return failure(uploaded.error);
-    cached = false;
-    durationMs = audio.value.durationMs;
-    ttsProvider = provider.value.id;
-  }
+  // 快取命中（大小與長度都合理）直接用；不存在、0 位元組或長度算不出正數視為未命中，重新合成（§4.19、§4.18.1）。
+  const ensured = await ensureTtsAudio(
+    { now: deps.now, store, settingsStore: deps.settingsStore(ctx), providers: deps.providers, settings: pick.value, log: deps.log },
+    { path, text, voice: voice.value },
+  );
+  if (!ensured.ok) return failure(ensured.error);
+  const { cached, durationMs, ttsProvider } = ensured.value;
 
   const signed = await store.signedUrl(path);
   if (!signed.ok) return failure(signed.error);
