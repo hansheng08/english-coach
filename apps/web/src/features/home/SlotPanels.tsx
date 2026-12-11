@@ -56,14 +56,18 @@ type RowProps = {
   readonly muted?: boolean;
 };
 
+const SKIPPED_META = '已跳過，不算完成';
+
 function Row({ state, name, to, meta, waiting, muted = false }: RowProps) {
   const metaId = useId();
+  const struck = state === 'skipped' && !waiting;
+  const nameClass = [styles['name'], muted ? styles['muted'] : undefined, struck ? styles['struck'] : undefined].filter((c) => c !== undefined).join(' ');
   const content: ReactNode = (
     <>
       <span className={styles['icon']} data-state={waiting ? 'wait' : state}>
         <StateIcon state={state} waiting={waiting} />
       </span>
-      <span className={muted ? `${styles['name'] ?? ''} ${styles['muted'] ?? ''}` : styles['name']}>{name}</span>
+      <span className={nameClass}>{name}</span>
       <span className={styles['state']}>{STATE_LABELS[state]}</span>
     </>
   );
@@ -78,6 +82,7 @@ function Row({ state, name, to, meta, waiting, muted = false }: RowProps) {
           {content}
         </Link>
       )}
+      {struck ? <p className={styles['meta']}>{SKIPPED_META}</p> : null}
       {meta === null ? null : (
         <p id={metaId} className={styles['meta']}>
           {meta}
