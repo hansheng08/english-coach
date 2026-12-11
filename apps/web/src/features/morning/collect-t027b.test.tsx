@@ -28,6 +28,7 @@ const LONG = 'Memory makers are racing to ramp up production of high-bandwidth m
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
@@ -130,6 +131,7 @@ async function renderMorning(f: Fakes = {}) {
     </ApiProvider>,
   );
   await screen.findByText(/Engineers raise/u);
+  await act(async () => {}); // 沖掉 passive effect，確保 document 事件已訂閱
   return { createCard, lookupSelection, enrichCard, fetchSpy };
 }
 
@@ -164,6 +166,11 @@ function release(pointerType: 'touch' | 'mouse'): void {
 
 const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
 const settle = () => wait(650);
+/** 渲染完成後才換成假計時器（findBy 輪詢需要真計時器）；afterEach 會還原。 */
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 const dialog = () => screen.getByRole('dialog', { name: '反白的詞句' });
 const openSheet = (name: string) => {
   fireEvent.click(screen.getAllByRole('button', { name })[0] as HTMLElement);
@@ -255,38 +262,41 @@ describe('no network without a user action (AC-T27-23)', () => {
 describe('selection lookup (AC-T27-18, AC-T27-19)', () => {
   it('(AC-T27-18) (TC-3) a changed selection cancels the old one; only the last one is looked up', async () => {
     const { lookupSelection } = await renderMorning();
+    vi.useFakeTimers();
     select('Engineers');
-    await wait(200);
+    await tick(200);
     select('raise');
-    await settle();
+    await tick(650);
     expect(lookupSelection).toHaveBeenCalledTimes(1);
     expect(lookupSelection).toHaveBeenCalledWith({ selection: 'raise', sentence: 'Engineers raise the yield rate each week.' });
   });
 
   it('(AC-T27-18) (TC-3) does not look up while the pointer is still down', async () => {
     const { lookupSelection } = await renderMorning();
+    vi.useFakeTimers();
     document.dispatchEvent(new Event('pointerdown'));
     select('raise');
-    await settle();
+    await tick(650);
     expect(lookupSelection).toHaveBeenCalledTimes(0);
     release('mouse');
-    await settle();
+    await tick(650);
     expect(lookupSelection).toHaveBeenCalledTimes(1);
   });
 
   it('(AC-T27-18) (TC-3) does not look up link text, a marked chunk, or whitespace', async () => {
     const { lookupSelection } = await renderMorning();
+    vi.useFakeTimers();
     const link = screen.getByRole('link', { name: /原文/u });
     const range = document.createRange();
     range.selectNodeContents(link);
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
     document.dispatchEvent(new Event('selectionchange'));
-    await settle();
+    await tick(650);
     select('yield rate');
-    await settle();
+    await tick(650);
     select(' ');
-    await settle();
+    await tick(650);
     expect(lookupSelection).toHaveBeenCalledTimes(0);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -299,10 +309,11 @@ describe('selection lookup (AC-T27-18, AC-T27-19)', () => {
           resolvers.push(r);
         }),
     });
+    vi.useFakeTimers();
     select('raise');
-    await settle();
+    await tick(650);
     select('the line');
-    await settle();
+    await tick(650);
     expect(resolvers).toHaveLength(2);
     await act(async () => {
       resolvers[0]?.(ok({ ...LOOKED, meaningZh: '舊的意思' }));
@@ -315,16 +326,17 @@ describe('selection lookup (AC-T27-18, AC-T27-19)', () => {
 
   it('(AC-T27-18) (TC-4) the pointer kind picks the bar or the card, and the card flips above near the bottom', async () => {
     await renderMorning();
+    vi.useFakeTimers();
     select('raise');
     release('touch');
-    await settle();
+    await tick(650);
     expect(dialog().getAttribute('data-placement')).toBe('bar');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
 
     select('raise');
     release('mouse');
-    await settle();
+    await tick(650);
     expect(dialog().getAttribute('data-placement')).toBe('card-below');
     fireEvent.keyDown(window, { key: 'Escape' });
 
@@ -334,16 +346,17 @@ describe('selection lookup (AC-T27-18, AC-T27-19)', () => {
     });
     select('raise');
     release('mouse');
-    await settle();
+    await tick(650);
     expect(dialog().getAttribute('data-placement')).toBe('card-above');
   });
 
   it('(AC-T27-18) (TC-4) a narrow window always uses the bottom bar; the panel does not take focus', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
     await renderMorning();
+    vi.useFakeTimers();
     select('raise');
     release('mouse');
-    await settle();
+    await tick(650);
     expect(dialog().getAttribute('data-placement')).toBe('bar');
     expect(dialog().contains(document.activeElement)).toBe(false);
   });
