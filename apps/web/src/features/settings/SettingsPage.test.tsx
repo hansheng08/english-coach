@@ -151,7 +151,7 @@ describe('SettingsPage', () => {
     renderPage({ getSettings: () => Promise.resolve(ok(response())) });
     await waitFor(() => field(/第 1 階（/u));
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['外觀', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
+    expect(headings).toEqual(['外觀', '時段開始時間', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
     expect(screen.getByRole('navigation', { name: '設定目錄' })).toBeTruthy();
     expect(screen.queryByText('新聞輪替')).toBeNull();
   });

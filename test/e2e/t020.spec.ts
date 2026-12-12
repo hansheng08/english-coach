@@ -28,7 +28,7 @@ for (const { width, height } of VIEWPORTS) {
         innerWidth: window.innerWidth,
       }));
       expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['外觀', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['外觀', '時段開始時間', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
       for (const control of await page.locator('main button, main select, main input:not([type="radio"]):not([type="checkbox"])').all()) {
         const box = await control.boundingBox();
         if (box === null) continue;
@@ -50,17 +50,17 @@ test('(AC-T20-8) (TC-12) 360: a bad interval is marked, summarized, focused; 還
   await openSettings(page, 360, 640);
   const second = page.getByLabel('第 2 階（天）');
   await second.fill('2');
-  await page.getByRole('button', { name: '儲存' }).first().click();
+  await page.locator('#srs').getByRole('button', { name: '儲存', exact: true }).click();
   await expect(page.getByText('要比第 1 階（3 天）長。')).toBeVisible();
   await expect(second).toHaveAttribute('aria-invalid', 'true');
   await expect(second).toBeFocused();
   await expect(page.getByRole('alert').filter({ hasText: '有 1 個欄位不符合規則，改好才能儲存。' })).toBeVisible();
-  await page.getByRole('button', { name: '還原預設' }).click();
+  await page.locator('#srs').getByRole('button', { name: '還原預設', exact: true }).click();
   await expect(page.getByLabel('第 1 階（天）')).toHaveValue('3');
   await expect(second).toHaveValue('7');
   await expect(page.getByLabel('第 3 階之後（天）')).toHaveValue('14');
   await expect(page.getByLabel('忘記後（天）')).toHaveValue('1');
-  await page.getByRole('button', { name: '儲存' }).first().click();
+  await page.locator('#srs').getByRole('button', { name: '儲存', exact: true }).click();
   await expect(page.getByText('✓ 已儲存').first()).toBeVisible();
 });
 

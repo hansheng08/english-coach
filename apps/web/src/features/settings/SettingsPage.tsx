@@ -8,6 +8,7 @@ import { PaidSection } from './PaidSection';
 import { ProviderSection } from './ProviderSection';
 import styles from './SettingsPage.module.css';
 import { ResumeRow } from './ResumeRow';
+import { SlotStartSection } from './SlotStartSection';
 import { SrsSection } from './SrsSection';
 import type { SaveSettings } from './shared';
 
@@ -19,6 +20,7 @@ type LoadState =
 /** 目錄與內容區的順序（`settings.md` §1；新聞輪替不放，時段開始時間由 T-047 加在外觀之後）。 */
 const SECTIONS = [
   { id: 'appearance', label: '外觀' },
+  { id: 'slots', label: '時段開始時間' },
   { id: 'srs', label: '複習間隔' },
   { id: 'providers', label: '模型與供應商' },
   { id: 'paid', label: '付費' },
@@ -162,6 +164,7 @@ export function SettingsPage() {
           ) : null}
           {state.kind === 'ready' ? (
             <>
+              <SlotStartSection slotStart={state.data.slotStart} save={save} />
               <SrsSection srs={state.data.settings.srs} save={save} />
               <ProviderSection settings={state.data.settings} save={save} />
               <PaidSection data={state.data} save={save} />

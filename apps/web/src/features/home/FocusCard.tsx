@@ -208,7 +208,8 @@ function MorningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
       </Shell>
     );
   }
-  const readingDone = states[0] === 'done';
+  // 第 1 步已完成或已跳過、第 2 步還沒做：焦點卡往後移到第 2 步，不退回第 1 步（AC-T47-10、`home.md` §2.1）。
+  const readingDone = states[0] !== 'next';
   const aside = minutes('morning');
   if (readingDone) {
     return (
