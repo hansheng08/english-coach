@@ -124,6 +124,11 @@ export function SayBar({
 }) {
   const isSheet = variant === 'sheet';
   const idx = isSheet ? (index ?? 0) : view.phase !== 'idle' && view.active !== null ? view.active : currentChunk(view.counts, view.active);
+  // 「這句計滿」期間狀態列仍顯示剛計滿那句；按鈕改作用在下一個沒計滿的語塊（沒有就維持原句）。
+  const act = !isSheet && view.phase === 'completed' ? (currentChunk(view.counts, view.active) ?? idx) : idx;
+  const actFull = act !== null && (view.counts[act] ?? 0) >= SHADOW_TARGET;
+  const actName = act === null ? '' : (chunks[act]?.chunk ?? '');
+  const actN = act === null ? SHADOW_TARGET : (view.counts[act] ?? 0);
   const finished = !isSheet && idx === null;
   const phase: SayPhase = isSheet && view.active !== idx ? 'idle' : view.phase;
   const name = idx === null ? '' : (chunks[idx]?.chunk ?? '');
@@ -157,7 +162,7 @@ export function SayBar({
       type="button"
       className={isSheet ? `${styles['primary'] ?? ''} ${styles['secondary'] ?? ''}` : styles['primary']}
       onClick={() => {
-        if (idx !== null) onPlay(idx);
+        if (act !== null) onPlay(act);
       }}
     >
       <PlayIcon />
@@ -166,15 +171,16 @@ export function SayBar({
   );
 
   const plus =
-    finished || idx === null ? null : (
+    finished || act === null ? null : (
       <>
         <button
           type="button"
           className={styles['plus']}
-          aria-label={`手動 +1：${name}，目前跟唸 ${String(n)}／${String(SHADOW_TARGET)}`}
-          aria-disabled={full ? 'true' : undefined}
+          data-say="plus"
+          aria-label={`手動 +1：${actName}，目前跟唸 ${String(actN)}／${String(SHADOW_TARGET)}`}
+          aria-disabled={actFull ? 'true' : undefined}
           onClick={() => {
-            if (!full) onPlus(idx);
+            if (!actFull) onPlus(act);
           }}
         >
           手動 <b>+1</b>

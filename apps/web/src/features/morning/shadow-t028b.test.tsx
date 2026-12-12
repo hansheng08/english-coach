@@ -383,6 +383,19 @@ describe('T-028b 閱讀頁跟唸', () => {
     expect(screen.queryByRole('button', { name: /^手動 \+1/ })).toBeNull();
   });
 
+  it('(AC-T28-8) (TC-2) 計滿後 2 秒內：狀態列仍是剛計滿那句，「手動 +1」與播放改作用在下一句', async () => {
+    const fakes = makeFakes();
+    await renderMorning(fakes);
+    await press(manual());
+    await press(manual());
+    expect(statusText()).toContain('chip line 跟唸完成 2／2');
+    expect(manual().getAttribute('aria-disabled')).toBeNull();
+    expect(manual().getAttribute('aria-label')).toBe('手動 +1：yield rate，目前跟唸 0／2');
+    await press(btn('播放下一句'));
+    await flush();
+    expect(fakes.played).toEqual(['Engineers raise the yield rate each week.']);
+  });
+
   it('(AC-T28-8) (TC-2) 語音載入中：沒有預先產生的音檔，先顯示「語音載入中…」', async () => {
     const fakes = makeFakes();
     let release: (v: Awaited<ReturnType<ApiClient['tts']>>) => void = () => undefined;
@@ -624,8 +637,11 @@ describe('T-028b 閱讀頁跟唸', () => {
     await flush();
     expect(screen.queryByRole('button', { name: '播放下一句' })).not.toBeNull();
     expect(screen.queryByRole('dialog', { name: '反白的詞句' })).not.toBeNull();
+    fireEvent.pointerDown(manual().querySelector('b') ?? manual());
     await press(manual());
+    expect(manual().getAttribute('aria-label')).toContain('目前跟唸 1／2');
     expect(screen.queryByRole('dialog', { name: '反白的詞句' })).not.toBeNull();
+    fireEvent.pointerDown(btn('播放下一句'));
     await press(btn('播放下一句'));
     await flush();
     expect(screen.queryByRole('dialog', { name: '反白的詞句' })).toBeNull();

@@ -169,7 +169,11 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
     };
     // 收錄卡不自動消失：點收錄卡以外的地方才收。
     const onDown = (e: Event): void => {
-      if (holdRef.current && e.target instanceof Node && panelRef.current?.contains(e.target) !== true) dismiss(false);
+      if (!holdRef.current || !(e.target instanceof Node) || panelRef.current?.contains(e.target) === true) return;
+      // 按「手動 +1」不收收錄卡（AC-T28-16）。
+      const el = e.target instanceof Element ? e.target : e.target.parentElement;
+      if (el?.closest('[data-say="plus"]') != null) return;
+      dismiss(false);
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
