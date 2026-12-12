@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { useApi } from './api';
+import { AddCardPage } from './features/add-card/AddCardPage';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
 import { MorningPage } from './features/morning/MorningPage';
@@ -116,6 +117,14 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <NoonPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/cards/new"
+          element={
+            <RequireSession>
+              <AddCardPage />
             </RequireSession>
           }
         />

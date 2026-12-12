@@ -323,3 +323,64 @@ describe('mock api: cards (T-027a)', () => {
     expect(enriched.ok && enriched.value.exampleEn).not.toBeNull();
   });
 });
+
+describe('mock api: add-card (T-034)', () => {
+  const run = async (search: string, advanceMs: number, signal = new AbortController().signal) => {
+    vi.useFakeTimers();
+    try {
+      const { client } = createMockApi(search);
+      const events: { type: string; kind?: string }[] = [];
+      const reading = (async () => {
+        for await (const e of client.generateCard('ramp up', signal)) events.push(e.type === 'error' ? { type: e.type, kind: e.error.kind } : { type: e.type });
+      })();
+      await vi.advanceTimersByTimeAsync(advanceMs);
+      await reading;
+      return events;
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it('(AC-T34-5) (TC-7) the default stream sends chunk first and the rest later, then done with the model', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = createMockApi('');
+      const events: string[] = [];
+      const reading = (async () => {
+        for await (const e of client.generateCard('ramp up', new AbortController().signal)) events.push(e.type);
+      })();
+      await vi.advanceTimersByTimeAsync(999);
+      expect(events).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(events).toEqual(['chunk']);
+      await vi.advanceTimersByTimeAsync(2000);
+      await reading;
+      expect(events).toEqual(['chunk', 'example', 'synonyms', 'done']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('(AC-T34-6) (TC-8) ?gen=partial sends only the chunk then a timeout; ?gen=fail sends quota_exhausted first', async () => {
+    expect(await run('?gen=partial', 9000)).toEqual([{ type: 'chunk' }, { type: 'error', kind: 'timeout' }]);
+    expect(await run('?gen=fail', 1000)).toEqual([{ type: 'error', kind: 'quota_exhausted' }]);
+  });
+
+  it('(AC-T34-7) (TC-9) listRecentManualCards returns manual cards newest first, at most 5; a repeated chunk is alreadyCollected', async () => {
+    const { client } = createMockApi('');
+    for (const chunk of ['alpha one', 'beta two', 'gamma three', 'delta four', 'epsilon five', 'zeta six']) {
+      const made = await client.createCard({ chunk, sourceType: 'manual' });
+      expect(made.ok && made.value.alreadyCollected).toBe(false);
+    }
+    const again = await client.createCard({ chunk: 'Beta Two', sourceType: 'manual' });
+    expect(again.ok && again.value.alreadyCollected).toBe(true);
+    const recent = await client.listRecentManualCards(5);
+    expect(recent.ok && recent.value.map((c) => c.chunk)).toEqual(['zeta six', 'epsilon five', 'delta four', 'gamma three', 'beta two']);
+  });
+
+  it('(AC-T34-8) (TC-10) aborting the signal ends the stream without further events', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    expect(await run('', 5000, controller.signal)).toEqual([]);
+  });
+});

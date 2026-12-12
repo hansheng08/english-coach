@@ -26,6 +26,10 @@ function geminiResetText(now: Date): string {
   return `台北時間 ${zone === 'PDT' ? '15:00' : '16:00'} 後可重送`;
 }
 
+function providerName(error: PlanFailure['error']): string {
+  return error.provider === undefined ? '服務' : PROVIDER_LABELS[error.provider];
+}
+
 function quotaMessage(error: PlanFailure['error'], now: Date): string {
   const provider = error.provider;
   if (provider === undefined) return UNEXPECTED;
@@ -49,7 +53,7 @@ function quotaMessage(error: PlanFailure['error'], now: Date): string {
 /**
  * `PlanFailure` → 一句原因。`now` 只用在 Gemini 沒有 `retryAfterSec` 時算太平洋時間的夏令／冬令。
  * `monthlyCapNtd`（選填，T-026）：只有呼叫端傳入金額時，`monthly_cap_reached` 才寫「本月付費上限 NT$… 已用完。」；
- * 不傳或 `null` 時與沒有在驗收裡鎖的 kind 相同，回「發生未預期的錯誤。」。
+ * 不傳或 `null` 時回不帶金額的「本月付費上限已用完。」（T-034-fix1）。
  */
 export function planFailureMessage(failure: PlanFailure, now: Date = new Date(), monthlyCapNtd?: number | null): string {
   const { error } = failure;
@@ -71,13 +75,23 @@ export function planFailureMessage(failure: PlanFailure, now: Date = new Date(),
       return 'AI、軟體工程、半導體產業三類都沒有新文章，也沒有還沒讀過的舊文章。';
     case 'quota_exhausted':
       return quotaMessage(error, now);
-    case 'rate_limited':
+    case 'rate_limited': {
+      const retry = error.retryAfterSec === undefined ? '' : `，${retryAfterText(error.retryAfterSec)}`;
+      return `${providerName(error)}暫時太忙（每分鐘次數上限）${retry}。${NO_FALLBACK}`;
+    }
     case 'unavailable':
-    case 'auth':
-    case 'region_blocked':
+      return `${providerName(error)}暫時無法使用。${NO_FALLBACK}`;
     case 'invalid_response':
+      return `AI 回傳的內容格式不對（已重試 1 次）。${NO_FALLBACK}`;
+    case 'auth':
+      return `${providerName(error)}的金鑰無效或沒有權限，請 Hansheng 檢查 Supabase secrets。${NO_FALLBACK}`;
     case 'not_configured':
+      return `${providerName(error)}還沒設定金鑰。${NO_FALLBACK}`;
     case 'paid_not_allowed':
+      return error.reason === 'monthly_cap_reached'
+        ? `本月付費上限已用完。${NO_FALLBACK}`
+        : `付費供應商要先在設定頁同意並設定每月上限。${NO_FALLBACK}`;
+    case 'region_blocked':
     case 'storage_failed':
     case 'validation':
     case 'unauthenticated':

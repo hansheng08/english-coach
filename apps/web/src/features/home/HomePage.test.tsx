@@ -318,7 +318,7 @@ describe('HomePage plan states', () => {
     cleanup();
     await renderHome({ plans: [failedPlan(failure)], settings: settingsOk({}, null) });
     await screen.findByText('今天的素材沒備好');
-    expect(screen.getByRole('alert').textContent).toBe('發生未預期的錯誤。');
+    expect(screen.getByRole('alert').textContent).toBe('本月付費上限已用完。不會自動改用其他或付費供應商。');
   });
 });
 

@@ -14,6 +14,7 @@ import type { Registry } from '../_shared/providers/registry.ts';
 import { z } from 'zod';
 import type { CardDb } from '../_shared/db/cards.ts';
 import { postCardEnrich, postCards, postCardsLookup } from './cards.ts';
+import { postCardsGenerate } from './cards-generate.ts';
 import { postCheckins } from './checkins.ts';
 import { postEveningAnswer } from './evening/answers.ts';
 import { postNoonToday } from './noon.ts';
@@ -65,6 +66,7 @@ export type RouteKey =
   | 'DELETE /resume'
   | 'POST /cards'
   | 'POST /cards/lookup'
+  | 'POST /cards/generate'
   | 'POST /cards/:id/enrich';
 
 export type RouterDeps = {
@@ -98,6 +100,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'DELETE /resume': deleteResume,
   'POST /cards': postCards,
   'POST /cards/lookup': postCardsLookup,
+  'POST /cards/generate': postCardsGenerate,
   'POST /cards/:id/enrich': postCardEnrich,
 };
 
