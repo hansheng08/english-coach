@@ -11,8 +11,13 @@ import styles from './Morning.module.css';
 import { PrepCard } from './PrepCard';
 import { startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
+import { Pips, SayBar } from './SayBar';
+import { WIDE_MIN_PX } from './selection';
+import { SHADOW_TARGET, currentChunk } from './shadow-session';
+import type { ShadowDeps } from './shadow-session';
 import { monthDay, piecesOf } from './text';
 import { useSelectionTarget } from './useSelectionTarget';
+import { useShadowSession } from './useShadowSession';
 
 /** 類別名稱（`ARCHITECTURE` §11.2）。 */
 const CATEGORY_NAMES: Readonly<Record<NewsCategory, string>> = { ai: 'AI', software: '軟體工程', semiconductor: '半導體產業' };
@@ -75,7 +80,22 @@ function FallbackNote({ plan }: { readonly plan: ReadyPlan }) {
   );
 }
 
-function Reader({ plan }: { readonly plan: ReadyPlan }) {
+/** 電腦（≥ 900px）才有 rail 的跟唸卡；手機是底部列。同一時間只畫其中一個。 */
+function useIsWide(): boolean {
+  const [wide, setWide] = useState(() => window.innerWidth >= WIDE_MIN_PX);
+  useEffect(() => {
+    const onResize = (): void => {
+      setWide(window.innerWidth >= WIDE_MIN_PX);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+  return wide;
+}
+
+function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: ShadowDeps | undefined }) {
   const { client } = useApi();
   const [open, setOpen] = useState<number | null>(null);
   const sent = useRef<string | null>(null);
@@ -88,12 +108,35 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
     fireAndForget(client.markArticleRead(plan.article.id));
   }, [client, plan]);
 
-  const close = useCallback(() => {
-    setOpen(null);
-  }, []);
   const { article } = plan;
   const { chunks } = article;
   const opened = open === null ? undefined : chunks[open];
+  const wide = useIsWide();
+
+  // 跟唸（`morning.md` 增補 §4、§6）：5 個語塊都計滿（含手動 +1）才送一次早上第 1 步 `reading` completed；失敗不顯示。
+  const { planDate } = plan;
+  const onAllDone = useCallback(() => {
+    fireAndForget(client.checkin?.({ planDate, slot: 'morning', step: 'reading', status: 'completed' }));
+  }, [client, planDate]);
+  const { session, view } = useShadowSession({ client, chunks, sentences: article.sentences, deps: shadow, onAllDone });
+  const current = currentChunk(view.counts, view.active);
+  const doneCount = view.counts.filter((c) => c >= SHADOW_TARGET).length;
+
+  // 關閉 sheet、換語塊都先停播並釋放麥克風。
+  const close = useCallback(() => {
+    session.stop();
+    setOpen(null);
+  }, [session]);
+  const openChunk = useCallback(
+    (i: number) => {
+      session.stop();
+      setOpen(i);
+    },
+    [session],
+  );
+
+  // 正在播或聽的整句：文章裡加 `.speaking`，不在畫面上時捲到中間（減少動態時直接跳）。
+  const speaking = view.active !== null && (view.phase === 'playing' || view.phase === 'listening') ? chunks[view.active]?.sentence_index : undefined;
 
   // 已收錄（新建或重複）的語塊：實線底線、清單加「已收錄」。反白的任意詞句不在文中留標記。
   const [collected, setCollected] = useState<ReadonlySet<string>>(() => new Set());
@@ -126,7 +169,11 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
     };
     // 收錄卡不自動消失：點收錄卡以外的地方才收。
     const onDown = (e: Event): void => {
-      if (holdRef.current && e.target instanceof Node && panelRef.current?.contains(e.target) !== true) dismiss(false);
+      if (!holdRef.current || !(e.target instanceof Node) || panelRef.current?.contains(e.target) === true) return;
+      // 按「手動 +1」不收收錄卡（AC-T28-16）。
+      const el = e.target instanceof Element ? e.target : e.target.parentElement;
+      if (el?.closest('[data-say="plus"]') != null) return;
+      dismiss(false);
     };
     window.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
@@ -136,8 +183,36 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
     };
   }, [hasTarget, dismiss]);
 
+  useEffect(() => {
+    if (speaking === undefined) return;
+    const el = textRef.current?.querySelector(`[data-sentence="${String(speaking)}"]`);
+    if (!(el instanceof HTMLElement) || typeof el.scrollIntoView !== 'function') return;
+    const r = el.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }, [speaking]);
+
+  // 收錄卡（收錄成功後的那張）：按播放時自動收起；觸控時它浮在跟唸列上方，查詢列（還沒收錄）出現時跟唸列暫時收起。
+  const [settledId, setSettledId] = useState<number | null>(null);
+  const settled = target !== null && settledId === target.id;
+  const lookupBarUp = target !== null && target.touch && opened === undefined;
+  const hideSayBar = lookupBarUp && !settled;
+  const onPanelCollected = useCallback(
+    (chunk: string) => {
+      markCollected(chunk);
+      if (target !== null) setSettledId(target.id);
+    },
+    [markCollected, target],
+  );
+  const play = (i: number): void => {
+    if (settled) dismiss(true);
+    session.play(i);
+  };
+  const sayHandlers = { onPlay: play, onStop: session.stop, onPlus: session.addManual };
+
   return (
-    <div ref={layoutRef} className={styles['layout']}>
+    <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined}>
       <article className={styles['article']}>
         <div className={styles['chips']}>
           <span className={styles['chip']}>{CATEGORY_NAMES[plan.actualCategory]}</span>
@@ -152,7 +227,7 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
         </a>
         <p ref={textRef} className={styles['text']} lang="en">
           {article.sentences.map((sentence, i) => (
-            <span key={i} data-sentence={i}>
+            <span key={i} data-sentence={i} className={speaking === i ? styles['speaking'] : undefined} data-speaking={speaking === i ? 'true' : undefined}>
               {i === 0 ? '' : ' '}
               {piecesOf(sentence, i, chunks).map((piece, k) =>
                 piece.chunkIndex === null ? (
@@ -163,7 +238,7 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
                     type="button"
                     className={isCollected(chunks[piece.chunkIndex]?.chunk ?? '') ? `${styles['chunk'] ?? ''} ${styles['got'] ?? ''}` : styles['chunk']}
                     onClick={() => {
-                      setOpen(piece.chunkIndex);
+                      if (piece.chunkIndex !== null) openChunk(piece.chunkIndex);
                     }}
                   >
                     {piece.text}
@@ -174,36 +249,54 @@ function Reader({ plan }: { readonly plan: ReadyPlan }) {
           ))}
         </p>
       </article>
-      <aside className={styles['rail']} aria-label="語塊">
-        <ul className={styles['chunkList']}>
+      <div className={styles['rail']}>
+        {wide && opened === undefined ? <SayBar variant="panel" view={view} chunks={chunks} {...sayHandlers} /> : null}
+        <aside aria-label="語塊" className={styles['railList']}>
+          <p className={styles['progress']}>{`跟唸進度 ${String(doneCount)}／${String(chunks.length)} 句`}</p>
+          <ul className={styles['chunkList']}>
           {chunks.map((c, i) => (
-            <li key={i}>
+            <li key={i} className={styles['chunkItem']} data-current={i === current ? 'true' : undefined}>
               <button
                 type="button"
                 className={styles['chunkRow']}
                 onClick={() => {
-                  setOpen(i);
+                  openChunk(i);
                 }}
               >
                 <span className={styles['chunkText']}>{c.chunk}</span>
                 <span className={styles['chunkMeaning']}>{c.meaning_zh}</span>
                 {isCollected(c.chunk) ? <span className={styles['chunkGot']}>已收錄</span> : null}
               </button>
+              <span className={styles['rowPips']}>
+                <Pips count={view.counts[i] ?? 0} />
+              </span>
             </li>
           ))}
-        </ul>
-      </aside>
+          </ul>
+        </aside>
+      </div>
       {target === null || opened !== undefined ? null : (
-        <LookupPanel key={target.id} target={target} holdRef={holdRef} panelRef={panelRef} onCollected={markCollected} onClose={closePanel} />
+        <LookupPanel key={target.id} target={target} holdRef={holdRef} panelRef={panelRef} onCollected={onPanelCollected} onClose={closePanel} />
       )}
-      {opened === undefined ? null : (
-        <ChunkSheet key={open} chunk={opened} sentences={article.sentences} onClose={close} onCollected={markCollected} />
+      {!wide && opened === undefined && !hideSayBar ? <SayBar variant="bar" view={view} chunks={chunks} {...sayHandlers} /> : null}
+      {opened === undefined || open === null ? null : (
+        <ChunkSheet
+          key={open}
+          chunk={opened}
+          index={open}
+          chunks={chunks}
+          sentences={article.sentences}
+          say={{ view, ...sayHandlers }}
+          onClose={close}
+          onCollected={markCollected}
+        />
       )}
     </div>
   );
 }
 
-export function MorningPage() {
+/** `shadow` 只給測試換掉瀏覽器物件（播放器、麥克風、計時器、更新提示）；正式環境不傳。 */
+export function MorningPage({ shadow }: { readonly shadow?: ShadowDeps } = {}) {
   const { client } = useApi();
   const plan = usePlan();
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
@@ -248,7 +341,7 @@ export function MorningPage() {
       </header>
       <main className={styles['main']}>
         {state.kind === 'ready' ? (
-          <Reader plan={state.plan} />
+          <Reader plan={state.plan} shadow={shadow} />
         ) : (
           <PrepCard
             eyebrow={eyebrow}

@@ -1,0 +1,289 @@
+/* 跟唸列 `.saybar`（`morning.md` 增補 §4、§6、§7）。顏色與尺寸只用 tokens。 */
+.say {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* 手機：底部固定列（查詢列 z-index 5、sheet 10，都在它上面）。 */
+.bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-raised);
+  border-top: 1px solid var(--color-line);
+  box-shadow: var(--shadow-float);
+}
+
+/* 電腦：rail 最上面的卡。 */
+.panel {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+/* sheet 裡：貼在整句下面。 */
+.sheet {
+  margin: 0 0 var(--space-3);
+}
+
+.segs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.seg {
+  flex: 1;
+  height: var(--space-1);
+  background: var(--color-track);
+  border-radius: var(--radius-pill);
+}
+
+.segOn {
+  background: var(--color-good);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--space-tap-min) + var(--space-3));
+  color: var(--color-ink);
+  font-size: var(--font-size-callout);
+}
+
+.status svg {
+  flex: none;
+}
+
+.statusText {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-caption);
+}
+
+.good {
+  display: inline-flex;
+  color: var(--color-good);
+}
+
+.count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pips {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.pip {
+  width: var(--space-2);
+  height: var(--space-2);
+  border: 1px solid var(--color-ink-2);
+  border-radius: var(--radius-pill);
+}
+
+.pipOn {
+  background: var(--color-gold-text);
+  border-color: var(--color-gold-text);
+}
+
+.dots {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  background: currentcolor;
+  border-radius: var(--radius-pill);
+  opacity: 0.6;
+}
+
+/* 聆聽中的小膠囊：28px 高（沒有大計時數字、沒有大音量條）。 */
+.listen {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: calc(var(--space-6) + var(--space-1));
+  padding: 0 var(--space-2);
+  background: var(--color-gold-soft);
+  border-radius: var(--radius-pill);
+  color: var(--color-gold-text);
+}
+
+.listen svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.level span {
+  width: var(--space-1);
+  height: var(--space-3);
+  background: currentcolor;
+  border-radius: var(--radius-pill);
+}
+
+/* 3px 細線：一直佔著位置，列高不跳動。 */
+.line {
+  position: relative;
+  height: calc(var(--space-1) - 1px);
+  overflow: hidden;
+  background: var(--color-track);
+  border-radius: var(--radius-pill);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  transform-origin: left center;
+  animation-fill-mode: forwards;
+  animation-timing-function: linear;
+}
+
+.fillPlay {
+  background: var(--color-ink);
+  transform: scaleX(0);
+}
+
+.fillListen {
+  background: var(--color-gold);
+  transform-origin: right center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dot {
+    animation: ec-breathe var(--motion-duration-breathe) var(--motion-ease-standard) infinite alternate;
+  }
+
+  .fillPlay {
+    animation-name: ec-grow;
+  }
+
+  .fillListen {
+    animation-name: ec-shrink;
+  }
+
+  @keyframes ec-breathe {
+    from {
+      opacity: 0.3;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ec-grow {
+    from {
+      transform: scaleX(0);
+    }
+
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes ec-shrink {
+    from {
+      transform: scaleX(1);
+    }
+
+    to {
+      transform: scaleX(0);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.primary,
+.plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: calc(var(--space-tap-min) + var(--space-1));
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.primary {
+  flex: 1 1 auto;
+  min-width: var(--space-tap-min);
+  background: var(--color-btn);
+  border: 0;
+  color: var(--color-on-btn);
+}
+
+/* sheet 裡的播放鈕：主按鈕是「收錄成字卡」，所以這顆是次要樣式。 */
+.secondary {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
+}
+
+.plus {
+  flex: none;
+  min-width: 112px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-ink-2);
+  color: var(--color-ink);
+}
+
+.plus b {
+  font-variant-numeric: tabular-nums;
+}
+
+.plus[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.fullNote {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plus:active {
+    transform: scale(0.97);
+    transition: transform var(--motion-duration-fast) var(--motion-ease-out);
+  }
+}
