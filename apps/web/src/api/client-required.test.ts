@@ -1,4 +1,4 @@
-import { StoragePathSchema, UserIdSchema, err, ok } from '@english-coach/contracts';
+import { CardIdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema, err, ok } from '@english-coach/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ApiClient } from './client';
 import { makeTestApiClient } from './test/fakes';
@@ -18,6 +18,21 @@ describe('ApiClient required methods (AC-T20-16)', () => {
     expect(!tts.ok && tts.error.message).toMatch(/^not stubbed:/u);
     const settings = await client.getSettings();
     expect(!settings.ok && settings.error.message).toMatch(/^not stubbed:/u);
+  });
+
+  it('(AC-T34-14) (TC-16) the two new add-card methods are required, and the factory answers not stubbed: for the six T-033 methods', async () => {
+    expectTypeOf<ApiClient['generateCard']>().toBeFunction();
+    expectTypeOf<ApiClient['listRecentManualCards']>().toBeFunction();
+    const client = makeTestApiClient();
+    const answers = await Promise.all([
+      client.planToday?.(),
+      client.listCards?.([]),
+      client.listReviewedCardIds?.(PlanDateSchema.parse('2026-12-01')),
+      client.getSrsSettings?.(),
+      client.review?.({ cardId: CardIdSchema.parse('00000000-0000-4000-8000-000000000001'), mode: 'A', rating: 'fast' }),
+      client.checkin?.({ planDate: PlanDateSchema.parse('2026-12-01'), slot: 'noon', step: 'slot', status: 'opened' }),
+    ]);
+    for (const a of answers) expect(a !== undefined && !a.ok && a.error.message).toMatch(/^not stubbed:/u);
   });
 
   it('(AC-T20-16) (TC-23) ttsResolver turns the client answers into URLs', async () => {

@@ -32,6 +32,7 @@ import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
+import { generateVariantOf, mockGenerateEvents } from './fixtures/generate/data';
 import { noonFixture } from './fixtures/noon';
 import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
 import type { NoonFixtureSize } from './fixtures/noon';
@@ -170,6 +171,7 @@ export function createMockApi(search: string): ApiRuntime {
   const cards = new Map<string, Card>(fixture.cards.map((card) => [card.id, card]));
   const reviewKey = `ec-mock-reviewed:${today}:${String(size)}`;
   const reviewed = loadReviewed(reviewKey);
+  const generateVariant = generateVariantOf(search);
   const resumeVariant = resumeVariantOf(search);
   let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
   const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
@@ -272,6 +274,10 @@ export function createMockApi(search: string): ApiRuntime {
       cards.set(id, next);
       return Promise.resolve(ok(next));
     },
+    // 手動生卡（T-034）：假串流，只在記憶體；`?gen=partial|fail|slow` 見 fixtures/generate.ts。
+    generateCard: (input, signal) => mockGenerateEvents(input, generateVariant, settings.llm.model, signal),
+    listRecentManualCards: (limit) =>
+      Promise.resolve(ok([...cards.values()].filter((c) => c.sourceType === 'manual').reverse().slice(0, limit))),
     markArticleRead: () => Promise.resolve(ok(null)),
     getArticlePublishedAt: () =>
       Promise.resolve(ok(scenario === 'fallback-article' ? MOCK_FALLBACK_PUBLISHED_AT : new Date().toISOString())),

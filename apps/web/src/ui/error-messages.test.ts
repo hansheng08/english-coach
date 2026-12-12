@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toApiErrorBody } from '@english-coach/contracts';
 import type { PlanFailure } from '@english-coach/contracts';
 import { planFailureMessage } from './error-messages';
 
@@ -60,16 +61,56 @@ describe('planFailureMessage', () => {
 
   it('(AC-T62-11) (TC-19) the other kinds fall back to the generic sentence', () => {
     expect(planFailureMessage(failure({ kind: 'validation' }))).toBe('發生未預期的錯誤。');
-    expect(planFailureMessage(failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached' }))).toBe('發生未預期的錯誤。');
+  });
+
+  const NF = '不會自動改用其他或付費供應商。';
+
+  it('(AC-T34-6) (TC-17) rate_limited, unavailable, invalid_response, auth, not_configured, paid_not_allowed each give their cause plus the no-fallback sentence', () => {
+    const g = { provider: 'gemini', capability: 'llm' } as const;
+    expect(planFailureMessage(failure({ kind: 'rate_limited', ...g, retryAfterSec: 30 }))).toBe(`Gemini暫時太忙（每分鐘次數上限），約 30 秒後可重送。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'rate_limited', ...g }))).toBe(`Gemini暫時太忙（每分鐘次數上限）。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'unavailable', ...g }))).toBe(`Gemini暫時無法使用。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'invalid_response', ...g }))).toBe(`AI 回傳的內容格式不對（已重試 1 次）。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'auth', ...g }))).toBe(`Gemini的金鑰無效或沒有權限，請 Hansheng 檢查 Supabase secrets。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'not_configured', ...g }))).toBe(`Gemini還沒設定金鑰。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'paid_not_allowed', reason: 'no_consent', provider: 'gemini-paid', capability: 'llm' }))).toBe(
+      `付費供應商要先在設定頁同意並設定每月上限。${NF}`,
+    );
+  });
+
+  it('(AC-T34-6) (TC-18) the remaining kinds are unchanged, and monthly_cap_reached with an amount keeps its sentence', () => {
+    expect(planFailureMessage(failure({ kind: 'quota_exhausted', provider: 'groq', capability: 'stt' }))).toBe(`Groq的免費額度用完了（語音轉文字），明天再試。${NF}`);
+    expect(planFailureMessage(failure({ kind: 'timeout', provider: 'gemini' }, { timeout_sec: 60 }))).toBe('Gemini超過 60 秒沒有回應。');
+    expect(planFailureMessage(failure({ kind: 'internal' }))).toBe('發生未預期的錯誤。');
+    expect(planFailureMessage(failure({ kind: 'validation' }))).toBe('發生未預期的錯誤。');
+    expect(planFailureMessage(failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached' }), new Date(), 300)).toBe('本月付費上限 NT$300 已用完。');
+  });
+
+  it('(AC-T34-6) (TC-20) monthly_cap_reached without an amount (not passed, or null) drops the amount', () => {
+    const f = failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached' });
+    expect(planFailureMessage(f)).toBe(`本月付費上限已用完。${NF}`);
+    expect(planFailureMessage(f, new Date(), null)).toBe(`本月付費上限已用完。${NF}`);
+  });
+
+  it('(AC-T34-6) (TC-21) paid_not_allowed without a reason points to the settings page', () => {
+    expect(planFailureMessage(failure({ kind: 'paid_not_allowed' }))).toBe(`付費供應商要先在設定頁同意並設定每月上限。${NF}`);
+  });
+
+  it('(AC-T34-6) (TC-22) rate_limited with retryAfterSec null omits the seconds', () => {
+    // 線上 `retryAfterSec: null` 經 toApiErrorBody 變成省略欄位，畫面端只會看到沒有秒數。
+    const body = toApiErrorBody({ kind: 'rate_limited', provider: 'gemini', capability: 'llm', message: 'x', retryAfterSec: null });
+    const msg = planFailureMessage(failure(body.error));
+    expect(msg).toBe(`Gemini暫時太忙（每分鐘次數上限）。${NF}`);
+    expect(msg).not.toContain('秒後可重送');
   });
 
   it('(AC-T26-6) (TC-24) monthly_cap_reached names the cap only when the caller passes one', () => {
     const f = failure({ kind: 'paid_not_allowed', reason: 'monthly_cap_reached', provider: 'gemini-paid', capability: 'llm' });
     expect(planFailureMessage(f, new Date(), 300)).toBe('本月付費上限 NT$300 已用完。');
     expect(planFailureMessage(f, new Date(), 0)).toBe('本月付費上限 NT$0 已用完。');
-    expect(planFailureMessage(f, new Date(), null)).toBe('發生未預期的錯誤。');
-    expect(planFailureMessage(f)).toBe('發生未預期的錯誤。');
+    expect(planFailureMessage(f, new Date(), null)).toBe('本月付費上限已用完。不會自動改用其他或付費供應商。');
+    expect(planFailureMessage(f)).toBe('本月付費上限已用完。不會自動改用其他或付費供應商。');
     const noConsent = failure({ kind: 'paid_not_allowed', reason: 'no_consent', provider: 'gemini-paid', capability: 'llm' });
-    expect(planFailureMessage(noConsent, new Date(), 300)).toBe('發生未預期的錯誤。');
+    expect(planFailureMessage(noConsent, new Date(), 300)).toBe('付費供應商要先在設定頁同意並設定每月上限。不會自動改用其他或付費供應商。');
   });
 });

@@ -280,6 +280,9 @@ function NoonSession({ data }: { readonly data: Loaded }) {
         <Composition composition={composition} seedRemaining={seedRemaining} />
       </section>
       <p className={styles['railNote']}>{NO_MIC_TEXT}</p>
+      <Link to="/cards/new" className={styles['secondaryLink']}>
+        新增字卡
+      </Link>
     </>
   ) : undefined;
 

@@ -5,6 +5,7 @@ import type {
   CardId,
   CardLookupRequest,
   CardLookupResponse,
+  CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
   CreateCardRequest,
@@ -57,7 +58,9 @@ export interface ApiClient {
   saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
   /** POST /noon/today（§4.14.6）：本體永遠 `{ retry }`；只有「重試」鈕傳 `true`。`signal` 傳給 fetch。 */
   noonToday(retry: boolean, signal?: AbortSignal): Promise<Result<NoonToday, AppError>>;
-  // T-033 的六個方法（§9.1.7 過渡 1：QA 探針仍寫完整字面值，所以暫時選填；改回必填由 T-020 之後第一張改 `ApiClient` 的單做）。
+  // T-033 的六個方法（§9.1.7 過渡 1）。T-034 本想改回必填（AC-T34-14），但 QA 擁有的探針
+  // （`mock-t062.qa.test.ts`、`noon-client.qa.test.ts`）與範圍外的 `features/morning/**`、`ui/noon-list/flow.ts`
+  // 仍用 `?.`／`=== undefined`，改成必填會讓 `pnpm lint` 失敗；照任務單停下，見 docs/reports/T-034.md。
   /** POST /plan/today（冪等）。 */
   planToday?: () => Promise<Result<DailyPlan, AppError>>;
   /** 讀 `card` 表（只回請求的 id 中讀得到的）。 */
@@ -92,6 +95,13 @@ export interface ApiClient {
   lookupSelection(req: CardLookupRequest): Promise<Result<CardLookupResponse, AppError>>;
   /** POST /cards/:id/enrich（§4.17）：只補卡片上空的欄位；已補齊時直接回卡片。 */
   enrichCard(id: CardId): Promise<Result<Card, AppError>>;
+  /**
+   * POST /cards/generate（§5.8.4）：讀 NDJSON，一行一個事件；網路錯誤、HTTP 錯誤都轉成一個 `error` 事件後結束，不丟例外。
+   * `signal` 中止時直接結束（不再產生事件）。
+   */
+  generateCard(input: string, signal: AbortSignal): AsyncIterable<CardStreamEvent>;
+  /** `source_type = 'manual'` 的卡，新的在前（「最近新增」）。 */
+  listRecentManualCards(limit: 5): Promise<Result<readonly Card[], AppError>>;
   /** 只在 `news_article.read_at` 為 null 時寫入（§11.2 v1.21）。 */
   markArticleRead(id: ArticleId): Promise<Result<null, AppError>>;
   /** `news_article.published_at`（ISO 字串）。 */

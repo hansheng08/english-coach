@@ -1,11 +1,16 @@
 // 前端測試工廠（ARCHITECTURE §9.1.7、CLAUDE.md §5 第 21 條）：測試一律用它們建 `ApiClient`／`ApiRuntime`，不寫完整物件字面值。
 // 正式程式不得 import。加必填方法時，同一個 commit 在這裡補預設值。
 import { err } from '@english-coach/contracts';
-import type { AppError, Result } from '@english-coach/contracts';
+import type { AppError, CardStreamEvent, Result } from '@english-coach/contracts';
 import type { ApiClient, ApiClientDeps, ApiRuntime } from '../client';
 
 const notStubbed = (name: string): Promise<Result<never, AppError>> =>
   Promise.resolve(err({ kind: 'internal', message: `not stubbed: ${name}` }));
+
+async function* notStubbedStream(name: string): AsyncGenerator<CardStreamEvent> {
+  await Promise.resolve();
+  yield { type: 'error', error: { kind: 'internal', message: `not stubbed: ${name}`, retryable: true } };
+}
 
 /** 沒覆寫的方法回 `err({ kind: 'internal', message: 'not stubbed: <名稱>' })`。 */
 export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
@@ -35,6 +40,8 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     createCard: () => notStubbed('createCard'),
     lookupSelection: () => notStubbed('lookupSelection'),
     enrichCard: () => notStubbed('enrichCard'),
+    generateCard: () => notStubbedStream('generateCard'),
+    listRecentManualCards: () => notStubbed('listRecentManualCards'),
     markArticleRead: () => notStubbed('markArticleRead'),
     getArticlePublishedAt: () => notStubbed('getArticlePublishedAt'),
     ...overrides,
