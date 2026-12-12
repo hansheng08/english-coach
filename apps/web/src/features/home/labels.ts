@@ -36,6 +36,22 @@ export const STEP_NOT_OPEN: Readonly<Record<Slot, readonly (string | null)[]>> =
   evening: [NOT_OPEN.record, NOT_OPEN.diagnosis, NOT_OPEN.retell],
 };
 
+/** 已跳過列的說明句（`home.md` 第 7 行）：前半是既有的 meta，後半說明 streak。 */
+export const SKIPPED_META = '已跳過，不算完成';
+export const SKIPPED_STREAK_NOTE = '；三段都在時段內進入過第一步，streak 就不中斷';
+
+/** 「跳過」鈕與失敗文案（`home.md` §5）。 */
+export const SKIP_LABEL = '跳過';
+export const SKIP_BUSY_LABEL = '跳過中';
+export const SKIP_FAILED_OFFLINE = '沒有連上網路，這步還沒跳過。';
+export const SKIP_FAILED_OTHER = '這步還沒跳過，請再按一次「跳過」。';
+
+/** 跳過失敗時本列要顯示的一行；`unauthenticated` 不顯示（沿用既有未登入處理）。 */
+export function skipFailureLine(error: AppError, online: boolean): string | null {
+  if (error.kind === 'unauthenticated') return null;
+  return online ? SKIP_FAILED_OTHER : SKIP_FAILED_OFFLINE;
+}
+
 /** 設定讀不到時的一行：只用已核准的原因句（`db_failed`），其他都是「發生未預期的錯誤。」。 */
 export function settingsErrorLine(error: AppError): string {
   return planFailureMessage({

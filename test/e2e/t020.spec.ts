@@ -28,7 +28,7 @@ for (const { width, height } of VIEWPORTS) {
         innerWidth: window.innerWidth,
       }));
       expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['外觀', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['外觀', '時段開始時間', '複習間隔', '模型與供應商', '付費', '履歷', '帳號']);
       for (const control of await page.locator('main button, main select, main input:not([type="radio"]):not([type="checkbox"])').all()) {
         const box = await control.boundingBox();
         if (box === null) continue;
