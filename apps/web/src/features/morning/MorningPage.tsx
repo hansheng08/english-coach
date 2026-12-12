@@ -209,10 +209,11 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
     if (settled) dismiss(true);
     session.play(i);
   };
-  const sayHandlers = { onPlay: play, onStop: session.stop, onPlus: session.addManual };
+  const sayTall = view.phase === 'failed' || (view.phase === 'idle' && view.mic !== 'unknown' && view.mic !== 'ok');
+  const sayHandlers ={ onPlay: play, onStop: session.stop, onPlus: session.addManual };
 
   return (
-    <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined}>
+    <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined} data-say-tall={sayTall ? 'true' : undefined}>
       <article className={styles['article']}>
         <div className={styles['chips']}>
           <span className={styles['chip']}>{CATEGORY_NAMES[plan.actualCategory]}</span>

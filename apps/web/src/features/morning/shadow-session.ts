@@ -10,6 +10,8 @@ import type { VadConfig } from '../../audio/vad';
 import { createShadowCounter, listenLimitMs } from '../../audio/shadow-counter';
 import type { ShadowCounter } from '../../audio/shadow-counter';
 import { holdUpdatePrompt } from '../../pwa/update';
+import { micStateOf } from './voice-failure';
+import type { MicState, VoiceError } from './voice-failure';
 
 /** 每個語塊跟唸 2 遍（AC-04）。 */
 export const SHADOW_TARGET = 2;
@@ -18,7 +20,10 @@ export const COMPLETED_HOLD_MS = 2000;
 /** 聽的時候固定每 20 ms 檢查一次上限（和音量 frame 同一個節奏）。 */
 const TICK_MS = 20;
 
-export type SayPhase = 'idle' | 'loading' | 'playing' | 'listening' | 'missed' | 'completed';
+export type SayPhase = 'idle' | 'loading' | 'playing' | 'listening' | 'missed' | 'completed' | 'failed';
+
+/** 播放取不到語音：錯誤與當時是否斷線（斷線寫「需要連網才能播放。」）。 */
+export type VoiceFailure = { readonly error: VoiceError; readonly offline: boolean };
 
 export type ShadowView = {
   /** 每個語塊已跟唸幾遍（0～2）。 */
@@ -34,6 +39,10 @@ export type ShadowView = {
   readonly epoch: number;
   /** 每個語塊都計滿了。 */
   readonly allDone: boolean;
+  /** 最近一次要麥克風的結果；每次按播放都重新要一次。 */
+  readonly mic: MicState;
+  /** `phase` 是 `failed` 時的原因，其他時候是 `null`。 */
+  readonly voice: VoiceFailure | null;
 };
 
 export type ShadowChunk = { readonly sentence: string };
@@ -47,6 +56,8 @@ export type ShadowDeps = {
   readonly setTimeout: (fn: () => void, ms: number) => unknown;
   readonly clearTimeout: (handle: unknown) => void;
   readonly holdUpdatePrompt: () => () => void;
+  /** 目前有沒有網路；沒有注入時當作有。 */
+  readonly isOnline?: () => boolean;
 };
 
 /** 正式環境：真的 `<audio>`、麥克風、計時器與更新提示。 */
@@ -75,6 +86,7 @@ export function browserShadowDeps(): ShadowDeps {
       if (typeof h === 'number') window.clearTimeout(h);
     },
     holdUpdatePrompt,
+    isOnline: () => window.navigator.onLine,
   };
 }
 
@@ -116,6 +128,8 @@ export function createShadowSession(opts: {
   let limitMs = listenLimitMs(0);
   let epoch = 0;
   let notifiedAllDone = false;
+  let mic: MicState = 'unknown';
+  let voice: VoiceFailure | null = null;
   let view: ShadowView | null = null;
 
   // 一次跟唸的執行期狀態；`run` 每次 halt 就加 1，讓晚到的非同步結果自己放棄。
@@ -272,6 +286,7 @@ export function createShadowSession(opts: {
     halt();
     const token = run;
     active = index;
+    voice = null;
     durationMs = 0;
     limitMs = listenLimitMs(0);
     setPhase('loading');
@@ -283,13 +298,20 @@ export function createShadowSession(opts: {
       return;
     }
     meter = started.ok ? started.value : null;
+    mic = started.ok ? 'ok' : micStateOf(started.error.name);
 
     const p = ensurePlayer();
     playbackLive = true;
     const result = await p.play({ kind: 'text', text: chunk.sentence });
     if (token !== run) return;
     playbackLive = false;
-    if (!result.ok || result.value === 'stopped' || meter === null) {
+    if (!result.ok) {
+      halt();
+      voice = { error: result.error, offline: deps.isOnline?.() === false };
+      setPhase('failed');
+      return;
+    }
+    if (result.value === 'stopped' || meter === null) {
       halt();
       setPhase('idle');
       return;
@@ -299,7 +321,7 @@ export function createShadowSession(opts: {
 
   return {
     getView(): ShadowView {
-      view ??= { counts, active, phase, durationMs, limitMs, epoch, allDone: allDone() };
+      view ??= { counts, active, phase, durationMs, limitMs, epoch, allDone: allDone(), mic, voice: phase === 'failed' ? voice : null };
       return view;
     },
     subscribe(listener) {

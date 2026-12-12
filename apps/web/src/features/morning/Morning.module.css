@@ -51,6 +51,13 @@
   }
 }
 
+/* 跟唸列顯示麥克風說明或語音失敗的完整原因句時會變高（多約 2～3 行）：文章底部留白跟著加大。 */
+@media (max-width: 899px) {
+  .layout[data-say-tall='true'] {
+    padding-bottom: calc(var(--space-tap-min) * 6 + var(--space-2));
+  }
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

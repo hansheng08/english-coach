@@ -79,6 +79,33 @@
   color: var(--color-good);
 }
 
+.bad {
+  display: inline-flex;
+  color: var(--color-bad);
+}
+
+/* 語音沒有載入的完整原因句：可以多行、不做省略號。 */
+.reason {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+/* 「怎麼開麥克風」「到設定」：48px 高的連結。 */
+.link {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
 .count {
   display: inline-flex;
   flex: none;

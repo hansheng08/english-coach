@@ -1,10 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { NewsChunk } from '@english-coach/contracts';
-import { CheckIcon, MicIcon, PlayIcon, SpeakerIcon, StopIcon } from '../../ui/icons';
+import { AlertIcon, CheckIcon, MicIcon, MicOffIcon, PlayIcon, SpeakerIcon, StopIcon } from '../../ui/icons';
+import { MicHelp } from '../../ui/MicHelp';
 import styles from './Say.module.css';
 import { SHADOW_TARGET, currentChunk } from './shadow-session';
 import type { SayPhase, ShadowView } from './shadow-session';
+import { micHasHelp, micNotice, voiceFailureMessage, voiceNeedsSettings } from './voice-failure';
+
+/** 麥克風說明裡早上的情境一句（`errors.md` §4）。 */
+const MORNING_MIC_NOTE = '不開麥克風也能完成早上：每唸完一遍，按「手動 +1」。';
 
 /** 跟唸列的三種位置：手機底部列、電腦 rail 的卡、語塊 sheet 裡（`morning.md` 增補 §4）。 */
 export type SayVariant = 'bar' | 'panel' | 'sheet';
@@ -55,7 +60,7 @@ function Line({ phase, view }: { readonly phase: SayPhase; readonly view: Shadow
 
 type Status = { readonly icon: ReactNode; readonly text: ReactNode };
 
-function statusOf(phase: SayPhase, name: string, order: number): Status {
+function statusOf(phase: SayPhase, name: string, order: number, view: ShadowView): Status {
   switch (phase) {
     case 'idle':
       return { icon: null, text: `第 ${String(order)} 句・${name}` };
@@ -93,11 +98,49 @@ function statusOf(phase: SayPhase, name: string, order: number): Status {
         ),
         text: `${name} 跟唸完成 ${String(SHADOW_TARGET)}／${String(SHADOW_TARGET)}`,
       };
+    case 'failed': {
+      const voice = view.voice;
+      return {
+        icon: (
+          <span className={styles['bad']}>
+            <AlertIcon />
+          </span>
+        ),
+        text: (
+          <>
+            這句的語音沒有載入。
+            {voice === null ? null : <span className={styles['reason']}>{voiceFailureMessage(voice.error, voice.offline)}</span>}
+            {voice !== null && voiceNeedsSettings(voice.error) ? (
+              <Link to="/settings#providers" className={styles['link']}>
+                到設定
+              </Link>
+            ) : null}
+            <span className={styles['name']}>{`第 ${String(order)} 句・${name}`}</span>
+          </>
+        ),
+      };
+    }
     default: {
       const unreachable: never = phase;
       return unreachable;
     }
   }
+}
+
+/** 麥克風要不到時，待播狀態換成這一行（斜線圖示＋一句話＋說明入口＋小字句名）。 */
+function micStatus(view: ShadowView, name: string, order: number): Status | null {
+  const notice = micNotice(view.mic);
+  if (notice === null) return null;
+  return {
+    icon: <MicOffIcon />,
+    text: (
+      <>
+        {notice}
+        {micHasHelp(view.mic) ? <MicHelp note={MORNING_MIC_NOTE} className={styles['link'] ?? ''} /> : null}
+        <span className={styles['name']}>{`第 ${String(order)} 句・${name}`}</span>
+      </>
+    ),
+  };
 }
 
 /**
@@ -144,10 +187,10 @@ export function SayBar({
         ),
         text: `${String(chunks.length)} 句都跟唸 ${String(SHADOW_TARGET)} 遍了，早上第 1 步完成。`,
       }
-    : statusOf(phase, name, (idx ?? 0) + 1);
+    : ((phase === 'idle' ? micStatus(view, name, (idx ?? 0) + 1) : null) ?? statusOf(phase, name, (idx ?? 0) + 1, view));
 
   const busy = phase === 'loading' || phase === 'playing' || phase === 'listening';
-  const playLabel = isSheet ? '播放整句' : phase === 'missed' ? '再播一次' : '播放下一句';
+  const playLabel = phase === 'failed' ? '再試一次' : isSheet ? '播放整句' : phase === 'missed' ? '再播一次' : '播放下一句';
   const primary = finished ? (
     <Link to="/" className={styles['primary']}>
       回今天
@@ -165,7 +208,7 @@ export function SayBar({
         if (act !== null) onPlay(act);
       }}
     >
-      <PlayIcon />
+      {phase === 'failed' ? <span aria-hidden="true">↻</span> : <PlayIcon />}
       <span>{playLabel}</span>
     </button>
   );

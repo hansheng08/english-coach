@@ -1,0 +1,118 @@
+/* 「怎麼開麥克風」入口與共用說明（`errors.md` §4）：手機底部 sheet、電腦置中對話框。顏色與尺寸只用 tokens。 */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+}
+
+/* 在 body 底下，要蓋過語塊 sheet（z-index 10）。 */
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-scrim);
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-raised);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-title-2);
+  font-weight: var(--font-weight-semibold);
+}
+
+.title:focus {
+  outline: none;
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: var(--space-1);
+}
+
+.lead {
+  margin: 0 0 var(--space-4);
+  line-height: var(--font-leading-body);
+}
+
+.group {
+  margin: 0 0 var(--space-4);
+}
+
+.groupTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  line-height: var(--font-leading-body);
+}
+
+.steps li + li {
+  margin-top: var(--space-1);
+}
+
+.note {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-sunken);
+  border-radius: var(--radius-md);
+  color: var(--color-ink-2);
+}
+
+.done {
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  padding: var(--space-2) var(--space-5);
+  background: var(--color-btn);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-on-btn);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+@media (min-width: 900px) {
+  .layer {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: var(--radius-xl);
+  }
+}
