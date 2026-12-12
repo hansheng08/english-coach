@@ -145,6 +145,44 @@ export function InfoIcon() {
   );
 }
 
+/** 播放（跟唸列的主按鈕）。 */
+export function PlayIcon() {
+  return (
+    <Svg>
+      <path d="M7 4.5v15l12-7.5z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** 停止（播放中、聆聽中的主按鈕）。 */
+export function StopIcon() {
+  return (
+    <Svg>
+      <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** 麥克風（聆聽中）。 */
+export function MicIcon() {
+  return (
+    <Svg>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+    </Svg>
+  );
+}
+
+/** 喇叭（播放中）。 */
+export function SpeakerIcon() {
+  return (
+    <Svg>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />
+      <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+    </Svg>
+  );
+}
+
 export function AlertIcon() {
   return (
     <Svg>

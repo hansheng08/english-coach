@@ -5,6 +5,8 @@ import { CollectButton, CollectNote } from './CollectUi';
 import { useCollect } from './collect';
 import lookup from './Lookup.module.css';
 import styles from './Morning.module.css';
+import { SayBar } from './SayBar';
+import type { ShadowView } from './shadow-session';
 
 /**
  * 語塊 sheet（`morning.md`「新聞閱讀」第 2 行）：標題＝語塊、中文意思、所在整句（去掉「/」）、「＋ 收錄成字卡」。
@@ -12,12 +14,25 @@ import styles from './Morning.module.css';
  */
 export function ChunkSheet({
   chunk,
+  index,
+  chunks,
   sentences,
+  say,
   onClose,
   onCollected,
 }: {
   readonly chunk: NewsChunk;
+  /** 這個語塊在清單裡的順序。 */
+  readonly index: number;
+  readonly chunks: readonly NewsChunk[];
   readonly sentences: readonly string[];
+  /** 跟唸：播放整句、跟唸 N/2、手動 +1（`morning.md` 增補 §4、§6）。 */
+  readonly say: {
+    readonly view: ShadowView;
+    readonly onPlay: (index: number) => void;
+    readonly onStop: () => void;
+    readonly onPlus: (index: number) => void;
+  };
   readonly onClose: () => void;
   readonly onCollected: (chunk: string) => void;
 }) {
@@ -48,6 +63,7 @@ export function ChunkSheet({
         <p className={styles['sheetMeaning']}>{chunk.meaning_zh}</p>
         <p className={styles['sheetLabel']}>所在整句</p>
         <p className={styles['sheetSentence']}>{sentence}</p>
+        <SayBar variant="sheet" view={say.view} chunks={chunks} index={index} onPlay={say.onPlay} onStop={say.onStop} onPlus={say.onPlus} />
         <CollectNote state={collect.state} />
         <div className={lookup['sheetActions']}>
           <CollectButton
