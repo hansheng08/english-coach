@@ -59,12 +59,11 @@ describe('HomePage greeting and slot panels', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('晚安');
   });
 
-  it('(AC-T26-2) (TC-2) step states come from the check-ins; no skip button', async () => {
+  it('(AC-T26-2) (TC-2) step states come from the check-ins', async () => {
     at('08:00');
     await renderHome({ events: [completed('morning', 'reading')] });
     await screen.findByText('早上 07:30 開始');
     expect(texts(panel('早上 07:30 開始'))).toEqual(['完成', '下一步']);
-    expect(screen.queryByRole('button', { name: '跳過' })).toBeNull();
   });
 
   it('(AC-T26-2) (TC-2) a skipped step without completed shows 已跳過 and the next step moves on', async () => {

@@ -264,12 +264,13 @@ describe('QA T-020 settings page: paid section details', () => {
     expect(await screen.findByText('登入已失效，請重新登入。')).toBeTruthy();
   });
 
-  it('(AC-T20-5) (TC-7) the table of contents lists the six sections in order and links to their anchors', async () => {
+  it('(AC-T20-5) (TC-7) the table of contents lists the seven sections in order and links to their anchors', async () => {
     renderPage({ getSettings: () => Promise.resolve(ok(response())) });
     await waitFor(cap);
     const links = screen.getByRole('navigation', { name: '設定目錄' }).querySelectorAll('a');
     expect([...links].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['外觀', '#appearance'],
+      ['時段開始時間', '#slots'],
       ['複習間隔', '#srs'],
       ['模型與供應商', '#providers'],
       ['付費', '#paid'],

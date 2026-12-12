@@ -208,8 +208,14 @@ describe('POST /checkins writes', () => {
       }
       events.push({ ...valid, slot, step: 'slot', status: 'opened' });
     }
+    // opened 只在該時段內才寫入（T-047）：每個 opened 用該時段內的台北時間送出。
+    const inSlot: Readonly<Record<(typeof SLOTS)[number], Date>> = {
+      morning: new Date('2026-11-27T00:00:00Z'),
+      noon: new Date('2026-11-27T04:30:00Z'),
+      evening: new Date('2026-11-27T14:00:00Z'),
+    };
     for (const e of events) {
-      const s = setup({});
+      const s = setup(e.status === 'opened' ? { now: inSlot[e.slot] } : {});
       const res = await s.handle(post(e));
       expect(res.status, `${e.slot}/${e.step}/${e.status}`).toBe(204);
       expect(s.rows).toHaveLength(1);

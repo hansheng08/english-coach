@@ -95,7 +95,8 @@ describe('T-053 QA POST /checkins idempotency', () => {
 
   it('(QA-3) a different status or step for the same slot is a different event, not a duplicate; extra body keys never reach the row', async () => {
     const db = uniqueDb();
-    const r = router(db.client, at('2026-11-27T04:00:00Z'));
+    // Taipei 12:30 = default noon start (ARCH 4.15.3), so the noon opened is in its slot and written.
+    const r = router(db.client, at('2026-11-27T04:30:00Z'));
     const extras = { user_id: OTHER, userId: OTHER, id: OTHER, recorded_at: '2020-01-01T00:00:00Z', recordedAt: '2020-01-01T00:00:00Z' };
     expect((await r.handle(post(event('2026-11-27', extras)))).status).toBe(204);
     expect((await r.handle(post(event('2026-11-27', { status: 'skipped' })))).status).toBe(204);
