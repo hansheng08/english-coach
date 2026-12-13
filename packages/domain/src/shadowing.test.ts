@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '@english-coach/contracts/testing';
 import type { PronunciationResult } from '@english-coach/contracts';
 import * as domain from '@english-coach/domain';
-import { canUnlock, maskWords, scoreShadowAttempt } from './shadowing.ts';
+import { canUnlock, diffWords, maskWords, scoreShadowAttempt } from './shadowing.ts';
 
 const TEN = 'one two three four five six seven eight nine ten';
 
@@ -129,6 +129,69 @@ describe('maskWords', () => {
   });
 });
 
+const kinds = (a: string, b: string) => diffWords(a, b).map((d) => d.kind);
+
+describe('diffWords', () => {
+  it('(AC-T31-1) (AC-T31-2) (TC-1) all correct, one missed, one extra', () => {
+    expect(kinds('a b c', 'a b c')).toEqual(['match', 'match', 'match']);
+    expect(diffWords('a b c', 'a c')).toEqual([
+      { text: 'a', kind: 'match' },
+      { text: 'b', kind: 'missed' },
+      { text: 'c', kind: 'match' },
+    ]);
+    expect(diffWords('a b', 'a x b')).toEqual([
+      { text: 'a', kind: 'match' },
+      { text: 'x', kind: 'extra' },
+      { text: 'b', kind: 'match' },
+    ]);
+  });
+  it('(AC-T31-2) (TC-1) all wrong, empty recognition, single-word reference', () => {
+    expect(diffWords('a b', 'x y')).toEqual([
+      { text: 'a', kind: 'missed' },
+      { text: 'x', kind: 'extra' },
+      { text: 'b', kind: 'missed' },
+      { text: 'y', kind: 'extra' },
+    ]);
+    expect(kinds('a b', '')).toEqual(['missed', 'missed']);
+    expect(kinds('hello', 'hello')).toEqual(['match']);
+    expect(kinds('hello', 'bye')).toEqual(['missed', 'extra']);
+  });
+  it('(AC-T31-1) (TC-1) slash, lone punctuation and case do not count; text keeps the original token', () => {
+    expect(diffWords('Costs rise / fast — again.', 'COSTS rise fast again')).toEqual([
+      { text: 'Costs', kind: 'match' },
+      { text: 'rise', kind: 'match' },
+      { text: 'fast', kind: 'match' },
+      { text: 'again.', kind: 'match' },
+    ]);
+  });
+  it('(AC-T31-2) (TC-1) does not mutate inputs and is deterministic', () => {
+    const a = 'one two three';
+    const b = 'one three four';
+    const first = diffWords(a, b);
+    expect(diffWords(a, b)).toEqual(first);
+    expect(a).toBe('one two three');
+    expect(b).toBe('one three four');
+  });
+  it('(AC-T31-1) (TC-2) match count over reference length equals scoreShadowAttempt accuracy for seeded random pairs', () => {
+    let seed = 12345;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const vocab = ['a', 'b', 'c', 'd', 'e'];
+    const sentence = (): string => Array.from({ length: 1 + next(8) }, () => vocab[next(vocab.length)] ?? 'a').join(' ');
+    for (let i = 0; i < 300; i++) {
+      const original = sentence();
+      const heard = next(6) === 0 ? '' : sentence();
+      const diff = diffWords(original, heard);
+      const refCount = original.split(' ').length;
+      const matches = diff.filter((d) => d.kind === 'match').length;
+      expect(diff.filter((d) => d.kind !== 'extra')).toHaveLength(refCount);
+      expect(matches / refCount).toBe(accuracyOf(original, heard));
+    }
+  });
+});
+
 describe('package exports', () => {
   it('(AC-T11-9) (TC-21) exposes shadowing API from @english-coach/domain', () => {
     expect(domain.SHADOW_MIN_ACCURACY).toBe(0.8);
@@ -136,5 +199,6 @@ describe('package exports', () => {
     expect(domain.canUnlock).toBe(canUnlock);
     expect(domain.maskWords).toBe(maskWords);
     expect(domain.scoreShadowAttempt).toBe(scoreShadowAttempt);
+    expect(domain.diffWords).toBe(diffWords);
   });
 });
