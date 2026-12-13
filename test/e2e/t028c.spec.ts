@@ -43,6 +43,51 @@ async function box(el: Locator) {
   return b;
 }
 
+// D-1：跟唸列變高（語音失敗、麥克風被拒）時，收錄卡抬到跟唸列上方、不蓋住它。
+for (const { width, height } of VIEWPORTS.filter((v) => v.width < 900)) {
+  for (const mode of ['fail', 'ok'] as const) {
+    test(`(AC-T28-22) (AC-T28-23) (TC-5) ${mode === 'fail' ? 'voice failure' : 'mic denied'} at ${String(width)}: the collect card stays above the say bar`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.clock.setFixedTime(MORNING);
+      await stubMedia(page, mode);
+      await page.goto('/morning');
+      await expect(page.getByText('早上｜第 1 步，共 2 步')).toBeVisible();
+      const say = page.locator('[data-phase]').first();
+      await say.getByRole('button', { name: '播放下一句' }).click();
+      await expect(say).toContainText(mode === 'fail' ? '這句的語音沒有載入。' : '麥克風沒開，改用「手動 +1」計次。');
+
+      await page.evaluate(() => {
+        const root = document.querySelector('[data-sentence]')?.parentElement;
+        if (!root) throw new Error('no article text');
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+          const text = node.textContent ?? '';
+          if (node.parentElement?.closest('button') || !/[A-Za-z]{5,}/u.test(text)) continue;
+          const at = text.search(/[A-Za-z]{5,}/u);
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + 5);
+          window.getSelection()?.removeAllRanges();
+          window.getSelection()?.addRange(range);
+          document.dispatchEvent(Object.assign(new Event('pointerup'), { pointerType: 'touch' }));
+          return;
+        }
+        throw new Error('no selectable text');
+      });
+      const panel = page.getByRole('dialog', { name: '反白的詞句' });
+      await panel.getByRole('button', { name: '＋ 收錄' }).click();
+      const bar = page.locator('[data-phase]').first();
+      await expect(bar).toBeVisible();
+      await expect(bar).toContainText(mode === 'fail' ? '這句的語音沒有載入。' : '麥克風沒開');
+      await expect.poll(async () => {
+        const [p, s] = [await box(page.locator('[data-placement="bar"]')), await box(bar)];
+        return p.y + p.height <= s.y + 0.5;
+      }).toBe(true);
+      await noHorizontalScroll(page);
+    });
+  }
+}
+
 for (const scheme of SCHEMES) {
   for (const { width, height } of VIEWPORTS) {
     for (const reducedMotion of ['reduce', 'no-preference'] as const) {

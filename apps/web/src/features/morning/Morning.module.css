@@ -189,7 +189,7 @@
 
 /* 收錄卡浮在跟唸列上方（觸控）：查詢卡的底部離開跟唸列。 */
 .layout[data-lifted='true'] [data-placement='bar'] {
-  bottom: calc(var(--space-tap-min) * 3 + var(--space-8));
+  bottom: max(calc(var(--space-tap-min) * 3 + var(--space-8)), calc(var(--say-h, 0px) + var(--space-2)));
 }
 
 .chunkList {
