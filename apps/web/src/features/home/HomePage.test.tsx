@@ -112,7 +112,7 @@ describe('HomePage morning focus card', () => {
     await renderHome({ events: [opened('morning'), completed('morning', 'reading')] });
     expect(await screen.findByText('第 2 步：跟讀闖關 5 句')).toBeTruthy();
     expect(screen.getByText('共 5 句')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: '繼續跟讀' })[0]?.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getAllByRole('link', { name: '繼續跟讀' })[0]?.getAttribute('href')).toBe('/shadow');
     cleanup();
 
     await renderHome({ events: [opened('morning'), completed('morning', 'reading'), completed('morning', 'shadowing')] });
@@ -237,7 +237,10 @@ describe('HomePage entries that are not open yet', () => {
   it('(AC-T26-8) (TC-10) the other entries each show their own sentence and are not links', async () => {
     at('08:00');
     await renderHome({ events: [opened('morning'), completed('morning', 'reading')] });
-    expect((await screen.findAllByText('跟讀闖關還沒開放。')).length).toBeGreaterThanOrEqual(2);
+    const entries = await screen.findAllByRole('link', { name: /繼續跟讀|跟讀闖關/u });
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+    for (const entry of entries) expect(entry.getAttribute('href')).toBe('/shadow');
+    expect(screen.queryByText('跟讀闖關還沒開放。')).toBeNull();
     cleanup();
 
     at('21:30');

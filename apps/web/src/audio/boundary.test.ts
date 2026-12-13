@@ -35,7 +35,11 @@ describe('T-029 boundaries', () => {
     expect(report).toContain('真 Chrome');
   });
 
-  it('(AC-T29-16) (TC-31) main, App and features import none of the new files', () => {
+  // T-031 (AC-T31-17)：只有 features/morning/Challenge* 這幾個新檔可以 import T-029 的 recorder、wav、worklet-url。
+  const MAY_USE_RECORDER = /^\.\.\/features\/morning\/Challenge[A-Za-z]*\.tsx?$/;
+  const RECORDER_MODULES = ['recorder', 'wav', 'worklet-url'];
+
+  it('(AC-T29-16) (AC-T31-17) (TC-31) (TC-10) main, App and features import none of the new files, except Challenge*', () => {
     const consumers = Object.entries(sources).filter(
       ([path]) => !TEST_FILE.test(path) && (path === '../main.tsx' || path === '../App.tsx' || path.startsWith('../features/')),
     );
@@ -43,7 +47,25 @@ describe('T-029 boundaries', () => {
     for (const [path, text] of consumers) {
       for (const spec of importSpecifiers(text)) {
         const toNewFile = /(^|\/)(audio|storage)\//.test(spec) && NEW_MODULES.includes(baseName(spec));
-        expect(toNewFile, `${path} imports ${spec}`).toBe(false);
+        const allowed = MAY_USE_RECORDER.test(path) && RECORDER_MODULES.includes(baseName(spec));
+        expect(toNewFile && !allowed, `${path} imports ${spec}`).toBe(false);
+      }
+    }
+  });
+
+  it('(AC-T31-17) (TC-10) only Challenge* files import recorder, wav or worklet-url, and at least one does', () => {
+    const users = Object.entries(sources)
+      .filter(([path]) => !TEST_FILE.test(path) && path.startsWith('../features/'))
+      .filter(([, text]) => importSpecifiers(text).some((spec) => /(^|\/)audio\//.test(spec) && RECORDER_MODULES.includes(baseName(spec))))
+      .map(([path]) => path);
+    expect(users.length).toBeGreaterThan(0);
+    for (const path of users) expect(path, path).toMatch(MAY_USE_RECORDER);
+  });
+
+  it('(AC-T31-17) (TC-10) the existing say bar, shadow-session and MicHelp do not import the recorder', () => {
+    for (const path of ['../features/morning/SayBar.tsx', '../features/morning/shadow-session.ts', '../ui/MicHelp.tsx']) {
+      for (const spec of importSpecifiers(textOf(path))) {
+        expect(/(^|\/)audio\//.test(spec) && RECORDER_MODULES.includes(baseName(spec)), `${path} imports ${spec}`).toBe(false);
       }
     }
   });
