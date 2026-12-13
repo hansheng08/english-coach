@@ -7,6 +7,7 @@ import {
   CardLookupRequestSchema,
   CardLookupResponseSchema,
   CardSchema,
+  CardStateSchema,
   CheckinRecordSchema,
   CreateCardRequestSchema,
   CreateCardResponseSchema,
@@ -16,6 +17,7 @@ import {
   EveningAnswerResponseSchema,
   NoonTodaySchema,
   ok,
+  PlanDateSchema,
   ResumeDeleteResponseSchema,
   ResumeUploadResponseSchema,
   ResumeUploadSchema,
@@ -37,6 +39,7 @@ import type {
   CardId,
   CardLookupRequest,
   CardLookupResponse,
+  CardState,
   CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
@@ -136,6 +139,7 @@ export type SupabaseApiConfig = {
 };
 
 const TTS_SIGNED_URL_SECONDS = 3600;
+const CARD_STATE_PAGE = 1000;
 /** 沒有設定 `functionsUrl` 時的預設：本機 `supabase start` 的位址（絕對網址）。`createApi` 一定傳入真正的網址。 */
 const LOCAL_FUNCTIONS_URL = 'http://127.0.0.1:54321/functions/v1/api';
 const LOCAL_REST_URL = 'http://127.0.0.1:54321/rest/v1';
@@ -275,6 +279,32 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
     return ok(rows);
   }
 
+  /** 讀表要帶本人的 `user_id`；沒有 session 回 `unauthenticated`。 */
+  async function signedInUserId(): Promise<Result<string, AppError>> {
+    const session = await tryCatchAsync(() => auth.getSession(), () => internal('getSession failed'));
+    if (!session.ok) return session;
+    const userId = session.value.data.session?.user.id;
+    return userId === undefined ? err(unauthenticated()) : ok(userId);
+  }
+
+  async function checkinRows(query: string): Promise<Result<readonly CheckinRecord[], AppError>> {
+    const rows = await getRows(query);
+    if (!rows.ok) return rows;
+    const records: CheckinRecord[] = [];
+    for (const row of rows.value) {
+      const parsed = CheckinRecordSchema.safeParse({
+        planDate: row['plan_date'],
+        slot: row['slot'],
+        step: row['step'],
+        status: row['status'],
+        recordedAt: row['recorded_at'],
+      });
+      if (!parsed.success) return err(internal('slot_checkin row has an unexpected shape'));
+      records.push(parsed.data);
+    }
+    return ok<readonly CheckinRecord[]>(records);
+  }
+
   return {
     getSettings: () => settingsCall('/settings'),
     saveSettings: (patch) => settingsCall('/settings', patch),
@@ -356,27 +386,62 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       return parsed.success ? ok<EveningAnswerResponse>(parsed.data) : err(internal('evening answer response has an unexpected shape'));
     },
     async listCheckins(planDate: PlanDate) {
-      const session = await tryCatchAsync(() => auth.getSession(), () => internal('getSession failed'));
-      if (!session.ok) return session;
-      const userId = session.value.data.session?.user.id;
-      if (userId === undefined) return err(unauthenticated());
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      return checkinRows(
+        `/slot_checkin?select=plan_date,slot,step,status,recorded_at&user_id=eq.${userId.value}&plan_date=eq.${planDate}&order=recorded_at.asc`,
+      );
+    },
+    async listCheckinsBetween(from: PlanDate, to: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      return checkinRows(
+        `/slot_checkin?select=plan_date,slot,step,status,recorded_at&user_id=eq.${userId.value}&plan_date=gte.${from}&plan_date=lte.${to}&order=plan_date.asc,recorded_at.asc`,
+      );
+    },
+    async countCardsByState() {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const counts: Record<CardState, number> = { collected: 0, learning: 0, reviewing: 0, mastered: 0 };
+      // PostgREST 預設一次最多回 1000 列，分頁讀完。
+      for (let offset = 0; ; offset += CARD_STATE_PAGE) {
+        const rows = await getRows(`/card?select=state&user_id=eq.${userId.value}&order=id.asc&limit=${String(CARD_STATE_PAGE)}&offset=${String(offset)}`);
+        if (!rows.ok) return rows;
+        for (const row of rows.value) {
+          const state = CardStateSchema.safeParse(row['state']);
+          if (!state.success) return err(internal('card row has an unexpected shape'));
+          counts[state.data] += 1;
+        }
+        if (rows.value.length < CARD_STATE_PAGE) return ok<Readonly<Record<CardState, number>>>(counts);
+      }
+    },
+    async firstCheckinDate() {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(`/slot_checkin?select=plan_date&user_id=eq.${userId.value}&order=plan_date.asc&limit=1`);
+      if (!rows.ok) return rows;
+      const first = rows.value[0];
+      if (first === undefined) return ok<PlanDate | null>(null);
+      const parsed = PlanDateSchema.safeParse(first['plan_date']);
+      return parsed.success ? ok<PlanDate | null>(parsed.data) : err(internal('slot_checkin row has an unexpected shape'));
+    },
+    async noonCardCounts(from: PlanDate, to: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
       const rows = await getRows(
-        `/slot_checkin?select=plan_date,slot,step,status,recorded_at&user_id=eq.${userId}&plan_date=eq.${planDate}&order=recorded_at.asc`,
+        `/daily_plan?select=plan_date,card_ids&user_id=eq.${userId.value}&plan_date=gte.${from}&plan_date=lte.${to}&noon_prepared_at=not.is.null`,
       );
       if (!rows.ok) return rows;
-      const records: CheckinRecord[] = [];
+      const counts = new Map<PlanDate, number>();
       for (const row of rows.value) {
-        const parsed = CheckinRecordSchema.safeParse({
-          planDate: row['plan_date'],
-          slot: row['slot'],
-          step: row['step'],
-          status: row['status'],
-          recordedAt: row['recorded_at'],
-        });
-        if (!parsed.success) return err(internal('slot_checkin row has an unexpected shape'));
-        records.push(parsed.data);
+        const date = PlanDateSchema.safeParse(row['plan_date']);
+        const ids: unknown = row['card_ids'];
+        if (!date.success || !Array.isArray(ids) || !(ids as readonly unknown[]).every((id) => CardIdSchema.safeParse(id).success)) {
+          return err(internal('daily_plan row has an unexpected shape'));
+        }
+        counts.set(date.data, ids.length);
       }
-      return ok<readonly CheckinRecord[]>(records);
+      return ok<ReadonlyMap<PlanDate, number>>(counts);
     },
     async createCard(req: CreateCardRequest) {
       const body = CreateCardRequestSchema.safeParse(req);

@@ -5,6 +5,7 @@ import type {
   CardId,
   CardLookupRequest,
   CardLookupResponse,
+  CardState,
   CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
@@ -79,6 +80,14 @@ export interface ApiClient {
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
   /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** 讀本人 `from`～`to`（含頭含尾，台北日期）的 `slot_checkin`，依 `plan_date` 排序（§4.8.3）。 */
+  listCheckinsBetween(from: PlanDate, to: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** 本人各狀態的卡數；四個鍵都在，沒有就是 0。 */
+  countCardsByState(): Promise<Result<Readonly<Record<CardState, number>>, AppError>>;
+  /** 本人最早的 `slot_checkin.plan_date`；沒有紀錄回 `null`。 */
+  firstCheckinDate(): Promise<Result<PlanDate | null, AppError>>;
+  /** `from`～`to` 內已凍結中午（`noon_prepared_at` 不是 null）的每天 `card_ids` 張數；沒凍結的日子不在結果裡（§4.14.6）。 */
+  noonCardCounts(from: PlanDate, to: PlanDate): Promise<Result<ReadonlyMap<PlanDate, number>, AppError>>;
   /** 讀本人的履歷與未退休的履歷題（§4.21；沒有 `GET /resume`，由 `api/supabase/` 以使用者身分讀表）；沒有履歷回 `null`。 */
   getResume(): Promise<Result<ResumeView | null, AppError>>;
   /** 把履歷原檔上傳到 `resume` bucket 的 `<user_id>/resume/<uuid>.<ext>`（§4.12.1）；上傳失敗一律是 `storage_failed`（可重試）。 */

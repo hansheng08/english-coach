@@ -1,0 +1,129 @@
+.rail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.label {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-medium);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.num {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-leading-tight);
+}
+
+.unit {
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.spark {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  height: var(--space-6);
+}
+
+.bar {
+  flex: 1 1 0;
+  height: 100%;
+  background: var(--color-track);
+  border-radius: var(--radius-xs);
+}
+
+.barOn {
+  background: var(--color-ink);
+}
+
+.barToday {
+  background: transparent;
+  border: 2px solid var(--color-ink);
+}
+
+.barToday.barOn {
+  background: var(--color-ink);
+}
+
+.m2 {
+  position: relative;
+  height: var(--space-3);
+  margin-top: var(--space-2);
+  background: var(--color-track);
+  border-radius: var(--radius-pill);
+}
+
+.m2Fill {
+  display: block;
+  height: 100%;
+  background: var(--color-ink);
+  border-radius: var(--radius-pill);
+}
+
+.tick {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
+  width: 2px;
+  margin-left: -2px;
+  background: var(--color-ink-3);
+}
+
+.tickHit {
+  background: var(--color-gold);
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.week {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .week {
+    display: inline;
+  }
+}

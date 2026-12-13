@@ -34,6 +34,7 @@ import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
 import { generateVariantOf, mockGenerateEvents } from './fixtures/generate/data';
 import { noonFixture } from './fixtures/noon';
+import { MOCK_CARD_COUNTS, mockFirstCheckinDate, mockHistoryBetween, mockNoonCounts } from './fixtures/records/data';
 import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
 import type { NoonFixtureSize } from './fixtures/noon';
 
@@ -228,6 +229,12 @@ export function createMockApi(search: string): ApiRuntime {
       return Promise.resolve(ok(null));
     },
     listCheckins: (planDate) => Promise.resolve(ok(checkins.filter((r) => r.planDate === planDate))),
+    // 首頁統計與紀錄頁（T-044a）：假歷史只有今天以前；今天的打卡仍只看 `?checkins=`（加上這次送出的）。
+    listCheckinsBetween: (from, to) =>
+      Promise.resolve(ok([...mockHistoryBetween(today, from, to), ...checkins.filter((r) => r.planDate >= from && r.planDate <= to)])),
+    countCardsByState: () => Promise.resolve(ok(MOCK_CARD_COUNTS)),
+    firstCheckinDate: () => Promise.resolve(ok(mockFirstCheckinDate(today))),
+    noonCardCounts: (from, to) => Promise.resolve(ok(mockNoonCounts(today, from, to))),
     // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
     createCard: (req) => {
       const body = CreateCardRequestSchema.safeParse(req);

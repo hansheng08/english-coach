@@ -1,0 +1,81 @@
+.skelValue,
+.skelLine {
+  display: block;
+  background: var(--color-track);
+  border-radius: var(--radius-xs);
+}
+
+.skelValue {
+  width: 76px;
+  height: 30px;
+}
+
+.skelLine {
+  width: 100%;
+  height: var(--space-3);
+}
+
+.loaderr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-sunken);
+  border-radius: var(--radius-md);
+}
+
+.icon {
+  display: inline-flex;
+  color: var(--color-bad);
+}
+
+.text {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+.title {
+  font-weight: var(--font-weight-bold);
+}
+
+.note {
+  color: var(--color-ink-2);
+}
+
+.retry {
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  padding: 0 var(--space-4);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skelValue,
+  .skelLine {
+    animation: ec-skel-breathe var(--motion-duration-breathe) var(--motion-ease-standard) infinite alternate;
+  }
+
+  @keyframes ec-skel-breathe {
+    from {
+      opacity: 0.45;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}

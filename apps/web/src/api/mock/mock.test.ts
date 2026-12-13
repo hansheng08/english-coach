@@ -224,6 +224,50 @@ describe('mock api: morning and check-ins (T-026)', () => {
   });
 });
 
+describe('mock api: records methods (T-044a)', () => {
+  const today = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+  const longAgo = PlanDateSchema.parse('2000-01-01');
+  const farFuture = PlanDateSchema.parse('2999-12-31');
+
+  it('(AC-T44-5) (TC-10) the mock answers all four methods without any network request and has no history for today', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const { client } = createMockApi('');
+    const events = await client.listCheckinsBetween(longAgo, farFuture);
+    expect(events.ok && events.value.length > 0).toBe(true);
+    expect(events.ok && events.value.every((e) => e.planDate < today)).toBe(true);
+    const counts = await client.countCardsByState();
+    expect(counts.ok && Object.keys(counts.value).sort()).toEqual(['collected', 'learning', 'mastered', 'reviewing']);
+    const first = await client.firstCheckinDate();
+    expect(first.ok && first.value !== null && first.value < today).toBe(true);
+    const noon = await client.noonCardCounts(longAgo, farFuture);
+    expect(noon.ok && noon.value.size > 0 && !noon.value.has(today)).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('(AC-T44-5) (TC-10) today still comes only from ?checkins= (and this run), on top of the fake history', async () => {
+    const { client } = createMockApi('?checkins=morning.opened');
+    const r = await client.listCheckinsBetween(today, today);
+    expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened']);
+    const none = await createMockApi('').client.listCheckinsBetween(today, today);
+    expect(none).toEqual({ ok: true, value: [] });
+  });
+
+  it('(AC-T44-5) (TC-10) makeTestApiClient answers not stubbed: <name> for the four new methods', async () => {
+    const client = makeTestApiClient();
+    const answers = [
+      ['listCheckinsBetween', await client.listCheckinsBetween(longAgo, today)],
+      ['countCardsByState', await client.countCardsByState()],
+      ['firstCheckinDate', await client.firstCheckinDate()],
+      ['noonCardCounts', await client.noonCardCounts(longAgo, today)],
+    ] as const;
+    for (const [name, r] of answers) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message).toBe(`not stubbed: ${name}`);
+    }
+  });
+});
+
 describe('merge union (T-020-fix3)', () => {
   it('(AC-T20-25) (TC-36) App registers both /settings and /noon behind RequireSession', () => {
     const route = (path: string) => new RegExp(`path="${path}"\\s+element=\\{\\s*<RequireSession>\\s*<\\w+Page />\\s*</RequireSession>`);
