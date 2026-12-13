@@ -173,6 +173,17 @@ export function MicIcon() {
   );
 }
 
+/** 麥克風加斜線（麥克風沒開、找不到、用不到）。 */
+export function MicOffIcon() {
+  return (
+    <Svg>
+      <path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 10V6a3 3 0 0 0-5.7-1.3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 10.4 5.2M18.5 11a6.4 6.4 0 0 1-.5 2.5M12 17.5V21" />
+      <path d="M3 3l18 18" />
+    </Svg>
+  );
+}
+
 /** 喇叭（播放中）。 */
 export function SpeakerIcon() {
   return (
