@@ -2,6 +2,7 @@ import {
   err,
   ok,
   normalizeTtsText,
+  StoragePathSchema,
   toApiErrorBody,
   TtsSettingsSchema,
   UserIdSchema,
@@ -21,7 +22,7 @@ import { goodRaw } from '../news/test/rewrite-samples.ts';
 import { JUDGE_PROMPT } from '../news/rewrite.ts';
 import type { NewsSource } from '../news/types.ts';
 import { makeTestTtsStore } from '../db/test/fakes.ts';
-import { ttsObjectPath } from '../tts/cache.ts';
+import { ttsObjectPath, ttsRepairPath } from '../tts/cache.ts';
 import {
   claimPlan,
   CLAIM_LEASE_SECONDS,
@@ -837,6 +838,43 @@ describe('T-025b: pre-generated shadowing TTS (§4.12.1, §4.19, §4.13.4)', () 
     expect(t.records.filter((r) => r.capability === 'tts')).toHaveLength(3); // cache hits are not recorded
     expect(t.records.filter((r) => r.capability === 'tts').map((r) => r.errorKind)).toEqual([null, null, 'timeout']);
     expect(done?.meta).toMatchObject({ ttsProvider: 'azure-speech', ttsVoice: VOICE });
+  });
+
+  it('(AC-T64-7) (TC-7) a damaged main path: repair copy when present or inserted, null when synthesis or upload fails, never the damaged main path; healthy main is kept; only real synthesis is recorded', async () => {
+    const t = ttsSetup({ failText: SENTENCES[2] ?? '' });
+    const mainOf = (text: string) => ttsObjectPath(USER, VOICE, normalizeTtsText(text));
+    const [m0, m1, m2, m3, m4] = await Promise.all(SENTENCES.map(mainOf));
+    const sizes = new Map<string, number>([
+      [m0 ?? '', 0], [ttsRepairPath(StoragePathSchema.parse(m0)), 30_000], // 副本存在且不損壞
+      [m1 ?? '', 1], // 副本不存在，可合成
+      [m2 ?? '', 0], // 合成失敗
+      [m3 ?? '', 2], // 上傳失敗
+      [m4 ?? '', 30_000], // 主路徑正常
+    ]);
+    const failUpload = ttsRepairPath(StoragePathSchema.parse(m3));
+    const written: string[] = [];
+    const store = makeTestTtsStore({
+      find: (p) => Promise.resolve(ok(sizes.has(p) ? { bytes: sizes.get(p) ?? 0 } : null)),
+      upload: (p) => {
+        written.push(p);
+        return Promise.resolve(p === failUpload ? err({ kind: 'storage_failed', op: 'upload', message: 'x' }) : ok(null));
+      },
+    });
+    expectOk(await preparePlan({ ...t.deps, ttsStore: store }, USER, PLAN_DATE));
+    const items = t.s.state.completed[0]?.shadowItems ?? [];
+    const pathOf = (text: string) => items.find((i) => i.text === text)?.tts_path;
+    const expected = [
+      ttsRepairPath(StoragePathSchema.parse(m0)),
+      ttsRepairPath(StoragePathSchema.parse(m1)),
+      null,
+      null,
+      m4,
+    ];
+    expect(SENTENCES.map(pathOf)).toEqual(expected);
+    expect(items.every((i) => ![m0, m1, m2, m3].some((m) => m === i.tts_path))).toBe(true);
+    expect(written.every((p) => p.endsWith('.r1.mp3'))).toBe(true);
+    expect(t.synthesized).toHaveLength(3); // sentences 1, 2, 3 only
+    expect(t.records.filter((r) => r.capability === 'tts')).toHaveLength(3);
   });
 
   it('(AC-T25-45) (TC-73) the pre-generation timeout constant is 8000 ms (M30)', () => {

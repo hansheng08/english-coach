@@ -18,7 +18,7 @@ import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import { makeTestSettingsStore, makeTestTtsStore } from '../_shared/db/test/fakes.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import { createRegistry } from '../_shared/providers/registry.ts';
-import { ttsObjectPath } from '../_shared/tts/cache.ts';
+import { ttsObjectPath, ttsRepairPath } from '../_shared/tts/cache.ts';
 import { createRouter } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
 import { UserIdSchema } from '@english-coach/contracts';
@@ -168,13 +168,34 @@ describe('POST /tts cache (AC-T21-5, AC-T21-7)', () => {
 });
 
 describe('POST /tts damaged cache (AC-T30-3)', () => {
-  it('(AC-T30-3) (TC-31) a 0-byte cached object is a miss: re-synthesize and upload, 200 with cached false (not 500 internal)', async () => {
+  it('(AC-T30-3) (TC-31) a 0-byte cached object is a miss: re-synthesize, 200 with cached false (not 500 internal); with the repair copy also 0 bytes nothing is written', async () => {
     const h = setup({ store: { find: () => Promise.resolve(ok({ bytes: 0 })) } });
     const res = await h.postJson({ text: 'Hello world' });
     expect(res.status).toBe(200);
     expect(TtsResponseSchema.parse(await res.json())).toMatchObject({ cached: false, durationMs: 4200 });
     expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.upload).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-6) (TC-6) a 0-byte main path with no repair copy: signed URL and response path are the repair copy, main path is not written', async () => {
+    const main = await ttsObjectPath(USER, AVA, 'Hello world');
+    const repair = ttsRepairPath(main);
+    const signedFor = vi.fn((p: string) => Promise.resolve(ok(`${SIGNED}&p=${p}`)));
+    const h = setup({
+      store: {
+        find: (p) => Promise.resolve(ok(p === main ? { bytes: 0 } : null)),
+        signedUrl: signedFor,
+      },
+    });
+    const res = await h.postJson({ text: 'Hello world' });
+    expect(res.status).toBe(200);
+    const body = TtsResponseSchema.parse(await res.json());
+    expect(body).toMatchObject({ path: repair, cached: false, durationMs: 4200 });
+    expect(body.audioUrl).toContain(repair);
+    expect(signedFor).toHaveBeenCalledWith(repair);
     expect(h.upload).toHaveBeenCalledTimes(1);
+    expect(h.upload.mock.calls[0]?.[0]).toBe(repair);
+    expect(Object.keys(body).sort()).toEqual(['audioUrl', 'cached', 'durationMs', 'meta', 'path']);
   });
 });
 

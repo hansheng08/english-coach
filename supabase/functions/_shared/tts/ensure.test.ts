@@ -5,6 +5,7 @@ import type { ProviderCallRecord } from '../db/provider-call.ts';
 import { makeTestSettingsStore, makeTestTtsStore } from '../db/test/fakes.ts';
 import type { TtsStore } from '../db/tts-store.ts';
 import { createRegistry, DEFAULT_SETTINGS } from '../providers/registry.ts';
+import { ttsRepairPath } from './cache.ts';
 import { ensureTtsAudio } from './ensure.ts';
 
 const USER = UserIdSchema.parse('3f2b8c1e-5a4d-4e7b-9c1a-0d2e6f7a8b9c');
@@ -41,29 +42,133 @@ function setup(find: TtsStore['find'], synth: TtsProvider['synthesize'] = () => 
   return { run, synthesize, upload, calls, logs };
 }
 
+const REPAIR = ttsRepairPath(PATH);
+
+/** 記憶體裡的 Storage：`upload` 是 insert（已存在不覆寫、算成功）；`sizes` 是路徑 → 位元組數。 */
+function setupMap(sizes: Map<string, number>, synth?: TtsProvider['synthesize']) {
+  const writes: string[] = [];
+  const h = setup(
+    (p) => Promise.resolve(ok(sizes.has(p) ? { bytes: sizes.get(p) ?? 0 } : null)),
+    synth,
+  );
+  h.upload.mockImplementation((p, audio) => {
+    writes.push(p);
+    if (!sizes.has(p)) sizes.set(p, audio.length * 10_000);
+    return Promise.resolve(ok(null));
+  });
+  return { ...h, writes };
+}
+
+describe('ensureTtsAudio repair copy (AC-T64-2 … AC-T64-5)', () => {
+  it('(AC-T64-2) (TC-2) a missing main path is synthesized once, inserted on the main path and returned as not cached', async () => {
+    const h = setupMap(new Map());
+    expect(expectOk(await h.run())).toEqual({ durationMs: 4200, cached: false, ttsProvider: 'azure-speech', path: PATH });
+    expect(h.writes).toEqual([PATH]);
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.upload.mock.calls.every((c) => c[0] === PATH)).toBe(true);
+  });
+
+  it('(AC-T64-2) (TC-2) a healthy main path is cached: no synthesis, no call record, main path returned; a find error is 502 storage_failed (download)', async () => {
+    const h = setupMap(new Map([[PATH, 30_000]]));
+    expect(expectOk(await h.run())).toMatchObject({ cached: true, path: PATH, durationMs: 5000 });
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.calls).toHaveLength(0);
+
+    const broken = setup(() => Promise.resolve(err({ kind: 'storage_failed' as const, op: 'download' as const, message: 'x' })));
+    const e = expectErr(await broken.run());
+    expect(e).toMatchObject({ kind: 'storage_failed', op: 'download' });
+    expect(broken.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-3) (TC-3) a damaged main path with no repair copy: synthesize once, insert only the repair copy, return it as not cached', async () => {
+    for (const bytes of [0, 1, 2]) {
+      const h = setupMap(new Map([[PATH, bytes]]));
+      const r = expectOk(await h.run());
+      expect(r).toMatchObject({ cached: false, path: REPAIR, durationMs: 4200 });
+      expect(Number.isInteger(r.durationMs) && r.durationMs > 0).toBe(true);
+      expect(h.writes).toEqual([REPAIR]);
+      expect(h.synthesize).toHaveBeenCalledTimes(1);
+      expect(h.calls).toHaveLength(1);
+    }
+  });
+
+  it('(AC-T64-3) (TC-3) a damaged main path with a healthy repair copy: no synthesis, no call record, no write, repair path cached', async () => {
+    const h = setupMap(new Map([[PATH, 0], [REPAIR, 30_000]]));
+    expect(expectOk(await h.run())).toMatchObject({ cached: true, path: REPAIR, durationMs: 5000 });
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.calls).toHaveLength(0);
+    expect(h.writes).toEqual([]);
+  });
+
+  it('(AC-T64-4) (TC-4) both damaged: synthesize once, write nothing, return the main path with the synthesized duration', async () => {
+    const h = setupMap(new Map([[PATH, 0], [REPAIR, 1]]));
+    expect(expectOk(await h.run())).toEqual({ durationMs: 4200, cached: false, ttsProvider: 'azure-speech', path: PATH });
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.upload).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-4) (TC-4) a find error on the repair copy is 502 storage_failed (download) without synthesizing', async () => {
+    const storageError = err({ kind: 'storage_failed' as const, op: 'download' as const, message: 'x' });
+    const h = setup((p) => Promise.resolve(p === PATH ? ok({ bytes: 0 }) : storageError));
+    expect(expectErr(await h.run())).toMatchObject({ kind: 'storage_failed', op: 'download' });
+    expect(h.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-4) (TC-4) a synth failure on a damaged main path is returned and records one failed call; nothing is written', async () => {
+    const h = setupMap(
+      new Map([[PATH, 0]]),
+      () => Promise.resolve(err({ kind: 'timeout' as const, provider: 'azure-speech' as const, capability: 'tts' as const, message: 'x' })),
+    );
+    expect(expectErr(await h.run()).kind).toBe('timeout');
+    expect(h.calls).toEqual([expect.objectContaining({ errorKind: 'timeout' })]);
+    expect(h.upload).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-5) (TC-5) every upload is insert-only: the store contract is upsert false, so an already-existing repair copy is not overwritten', async () => {
+    const h = setupMap(new Map([[PATH, 0]]));
+    expectOk(await h.run());
+    // 假 store 的 upload 與 TtsStore 一樣不覆寫既有物件；第二次呼叫直接命中副本。
+    const second = expectOk(await h.run());
+    expect(second).toMatchObject({ cached: true, path: REPAIR });
+    expect(h.writes).toEqual([REPAIR]);
+  });
+
+  it('(AC-T64-5) (TC-5) two concurrent repairs of the same damaged main path both succeed and leave one repair object', async () => {
+    const sizes = new Map([[PATH, 0]]);
+    const a = setupMap(sizes);
+    const b = setupMap(sizes);
+    const [ra, rb] = await Promise.all([a.run(), b.run()]);
+    expect(expectOk(ra).path).toBe(REPAIR);
+    expect(expectOk(rb).path).toBe(REPAIR);
+    expect([...sizes.keys()].sort()).toEqual([PATH, REPAIR].sort());
+    expect(sizes.get(PATH)).toBe(0);
+  });
+});
+
 describe('ensureTtsAudio (AC-T30-3)', () => {
   it('(AC-T30-3) (TC-4) a cache hit uses the object size and does not synthesize or record a call', async () => {
     const h = setup(() => Promise.resolve(ok({ bytes: 30_000 })));
-    expect(expectOk(await h.run())).toEqual({ durationMs: 5000, cached: true, ttsProvider: 'azure-speech' });
+    expect(expectOk(await h.run())).toEqual({ durationMs: 5000, cached: true, ttsProvider: 'azure-speech', path: PATH });
     expect(h.synthesize).not.toHaveBeenCalled();
     expect(h.calls).toHaveLength(0);
   });
 
   it('(AC-T30-3) (TC-5) a miss synthesizes, uploads and records one call', async () => {
     const h = setup(() => Promise.resolve(ok(null)));
-    expect(expectOk(await h.run())).toEqual({ durationMs: 4200, cached: false, ttsProvider: 'azure-speech' });
+    expect(expectOk(await h.run())).toEqual({ durationMs: 4200, cached: false, ttsProvider: 'azure-speech', path: PATH });
     expect(h.upload).toHaveBeenCalledTimes(1);
     expect(h.calls).toEqual([expect.objectContaining({ capability: 'tts', errorKind: null })]);
   });
 
-  it('(AC-T30-3) (TC-21) (TC-31) a 0-byte object is treated as a miss and re-synthesized', async () => {
+  it('(AC-T30-3) (TC-21) (TC-31) a 0-byte object is a miss: re-synthesized and inserted as a repair copy (never the main path)', async () => {
     const h = setup(() => Promise.resolve(ok({ bytes: 0 })));
+    // find 對任何路徑都回 0 位元組：主路徑與副本皆損壞，不寫任何物件（AC-T64-4）。
     expect(expectOk(await h.run()).cached).toBe(false);
     expect(h.synthesize).toHaveBeenCalledTimes(1);
-    expect(h.upload).toHaveBeenCalledTimes(1);
+    expect(h.upload).not.toHaveBeenCalled();
   });
 
-  it('(AC-T30-16) (TC-41) (AC-T30-3) (TC-21) a 1- or 2-byte object (duration computes to 0) is treated as a miss', async () => {
+  it('(AC-T30-16) (TC-41) (AC-T30-3) (TC-21) a 1- or 2-byte object (duration computes to 0) is a miss', async () => {
     for (const bytes of [1, 2]) {
       const h = setup(() => Promise.resolve(ok({ bytes })));
       expect(expectOk(await h.run()).cached).toBe(false);
