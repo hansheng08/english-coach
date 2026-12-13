@@ -23,13 +23,21 @@ import type {
   ReviewRequest,
   SettingsPatch,
   SettingsResponse,
+  ShadowResult,
   SrsSettings,
   StoragePath,
   TtsResponse,
   UserId,
 } from '@english-coach/contracts';
 
-export type AuthSession = { readonly userId: UserId; readonly email: string };
+/** `wav` 是 T-029 `ShadowWav.wav` 的位元組（16 kHz mono）。 */
+export type ShadowAttemptRequest = {
+  readonly planDate: PlanDate;
+  readonly itemIndex: number;
+  readonly wav: Uint8Array;
+};
+
+export type AuthSession ={ readonly userId: UserId; readonly email: string };
 
 /** 組成根注入的依賴（ARCHITECTURE §9.1.7）：supabase 版的方法只用這兩個，不直接用全域 `fetch`。 */
 export type ApiClientDeps = {
@@ -78,6 +86,8 @@ export interface ApiClient {
   uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
   /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
+  /** POST /shadow/attempts（§4.18.1）：multipart 送 WAV 與 `{ planDate, itemIndex }`；不重試、不改用其他供應商。 */
+  submitShadowAttempt(req: ShadowAttemptRequest): Promise<Result<ShadowResult, AppError>>;
   /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
   /** 讀本人 `from`～`to`（含頭含尾，台北日期）的 `slot_checkin`，依 `plan_date` 排序（§4.8.3）。 */

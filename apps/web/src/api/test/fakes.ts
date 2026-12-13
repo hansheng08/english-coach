@@ -31,6 +31,7 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     checkin: () => notStubbed('checkin'),
     uploadEveningAudio: () => notStubbed('uploadEveningAudio'),
     submitEveningAnswer: () => notStubbed('submitEveningAnswer'),
+    submitShadowAttempt: () => notStubbed('submitShadowAttempt'),
     listCheckins: () => notStubbed('listCheckins'),
     listCheckinsBetween: () => notStubbed('listCheckinsBetween'),
     countCardsByState: () => notStubbed('countCardsByState'),
