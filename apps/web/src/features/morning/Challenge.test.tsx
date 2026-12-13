@@ -14,7 +14,7 @@ import {
 } from '@english-coach/contracts';
 import type { AppError, ApiErrorBody, Card, CheckinEvent, Result, ShadowItem, ShadowResult } from '@english-coach/contracts';
 import { maskWords } from '@english-coach/domain';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
@@ -213,6 +213,9 @@ async function renderChallenge(f: Fakes, o: { readonly plan?: ReadyPlan; readonl
     </ApiProvider>,
   );
   await screen.findByText(/第 1 句／共 \d 句/u);
+  await waitFor(() => {
+    expect(f.shadow.originals.length).toBeGreaterThan(0);
+  });
   return { ...view, client, submit, checkin };
 }
 
