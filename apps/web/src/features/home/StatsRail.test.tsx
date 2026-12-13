@@ -184,4 +184,22 @@ describe('StatsRail', () => {
     expect(status.textContent).not.toContain('今天的練習照常可以做。');
     expect(STATS_TEXT.offlineNote).toBe('連上網路後再按「重新載入」。');
   });
+
+  it('(AC-T44-16) (TC-28) the failure line switches its second sentence live when the network drops and returns, without pressing reload', async () => {
+    const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+    show({ listCheckinsBetween: () => Promise.resolve(err(dbFailed)), countCardsByState: () => Promise.resolve(err(dbFailed)) });
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(STATS_TEXT.onlineNote);
+    onLine.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    expect(screen.getByRole('status').textContent).toContain(STATS_TEXT.offlineNote);
+    expect(screen.getByRole('status').textContent).not.toContain(STATS_TEXT.onlineNote);
+    onLine.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(screen.getByRole('status').textContent).toContain(STATS_TEXT.onlineNote);
+  });
 });

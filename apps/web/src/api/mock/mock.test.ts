@@ -253,6 +253,16 @@ describe('mock api: records methods (T-044a)', () => {
     expect(none).toEqual({ ok: true, value: [] });
   });
 
+  it('(AC-T44-8) (TC-12) ?stats=failed makes both stats reads return db_failed; without it they succeed', async () => {
+    const { client } = createMockApi('?stats=failed');
+    const list = await client.listCheckinsBetween(longAgo, farFuture);
+    const counts = await client.countCardsByState();
+    expect(!list.ok && list.error.kind).toBe('db_failed');
+    expect(!counts.ok && counts.error.kind).toBe('db_failed');
+    const normal = await createMockApi('').client.countCardsByState();
+    expect(normal.ok).toBe(true);
+  });
+
   it('(AC-T44-5) (TC-10) makeTestApiClient answers not stubbed: <name> for the four new methods', async () => {
     const client = makeTestApiClient();
     const answers = [

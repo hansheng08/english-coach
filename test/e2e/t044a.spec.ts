@@ -28,6 +28,22 @@ async function box(locator: ReturnType<Page['locator']>) {
   return b;
 }
 
+for (const { width, height } of VIEWPORTS.slice(0, 3)) {
+  test(`(AC-T44-8) (TC-12) both reads failing at ${String(width)}: the failure line spans the whole stats block with no horizontal scroll`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.setFixedTime(MORNING);
+    await page.goto('/?checkins=morning.opened&stats=failed');
+    const stats = page.getByRole('region', { name: '連續與 Mastered' });
+    const failure = stats.getByRole('status');
+    await expect(failure).toBeVisible();
+    const statsBox = await box(stats);
+    const failureBox = await box(failure);
+    expect(Math.abs(failureBox.width - statsBox.width)).toBeLessThanOrEqual(1);
+    await noHorizontalScroll(page);
+  });
+}
+
 for (const scheme of SCHEMES) {
   for (const { width, height } of VIEWPORTS) {
     test(`(AC-T44-7) (AC-T44-6) (TC-14) ${scheme} at ${String(width)}: stats sit after the focus card on phones and in the rail on desktop, with no horizontal scroll`, async ({ page }) => {

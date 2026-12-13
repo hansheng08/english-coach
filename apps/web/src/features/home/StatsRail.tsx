@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { AppError, CheckinRecord, PlanDate } from '@english-coach/contracts';
 import { addDays, dayAllOpened, daysBetween, streakDays } from '@english-coach/domain';
 import { useApi } from '../../api';
@@ -65,6 +65,16 @@ async function loadStreak(client: ApiClient, today: PlanDate): Promise<Loaded<St
     if (day.ok) bar.push({ date: day.value, counted: dayAllOpened(eventsOf(events, day.value)) });
   }
   return { ok: true, value: { days: streakDays(events, today), bar } };
+}
+
+/** 網路狀態：訂閱 `online`／`offline`，失敗列顯示中也會即時換句。 */
+function subscribeOnline(onChange: () => void): () => void {
+  window.addEventListener('online', onChange);
+  window.addEventListener('offline', onChange);
+  return () => {
+    window.removeEventListener('online', onChange);
+    window.removeEventListener('offline', onChange);
+  };
 }
 
 /** 一個來源：載入、失敗、重讀（只重讀這個來源）。 */
@@ -162,12 +172,13 @@ export function StatsRail({ planDate }: { readonly planDate: PlanDate | null }) 
     mastered.retry();
   }, [streak, mastered]);
 
-  const note = window.navigator.onLine ? STATS_TEXT.onlineNote : STATS_TEXT.offlineNote;
+  const online = useSyncExternalStore(subscribeOnline, () => window.navigator.onLine);
+  const note = online ? STATS_TEXT.onlineNote : STATS_TEXT.offlineNote;
   const busy = streak.state.kind === 'loading' || mastered.state.kind === 'loading';
 
   if (streak.state.kind === 'error' && mastered.state.kind === 'error') {
     return (
-      <section className={styles['rail']} aria-label="連續與 Mastered">
+      <section className={[styles['rail'], styles['railSingle']].join(' ')} aria-label="連續與 Mastered">
         <LoadError title={STATS_TEXT.bothFailedTitle} note={note} onRetry={retryBoth} />
       </section>
     );
@@ -181,7 +192,7 @@ export function StatsRail({ planDate }: { readonly planDate: PlanDate | null }) 
         {streak.state.kind === 'ok' ? (
           <StreakCell value={streak.state.value} />
         ) : streak.state.kind === 'error' ? (
-          <LoadError title={STATS_TEXT.streakFailedTitle} note={window.navigator.onLine ? null : STATS_TEXT.offlineNote} onRetry={streak.retry} />
+          <LoadError title={STATS_TEXT.streakFailedTitle} note={online ? null : STATS_TEXT.offlineNote} onRetry={streak.retry} />
         ) : (
           <>
             <SkelValue />
@@ -194,7 +205,7 @@ export function StatsRail({ planDate }: { readonly planDate: PlanDate | null }) 
         {mastered.state.kind === 'ok' ? (
           <MasteredCell count={mastered.state.value} />
         ) : mastered.state.kind === 'error' ? (
-          <LoadError title={STATS_TEXT.masteredFailedTitle} note={window.navigator.onLine ? null : STATS_TEXT.offlineNote} onRetry={mastered.retry} />
+          <LoadError title={STATS_TEXT.masteredFailedTitle} note={online ? null : STATS_TEXT.offlineNote} onRetry={mastered.retry} />
         ) : (
           <>
             <SkelValue />

@@ -4,6 +4,10 @@
   gap: var(--space-3);
 }
 
+.railSingle {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .cell {
   display: flex;
   flex-direction: column;
