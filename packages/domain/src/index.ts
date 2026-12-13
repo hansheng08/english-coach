@@ -1,6 +1,8 @@
 export { DOMAIN_PACKAGE_NAME } from './package-info.ts';
 export { addDays, daysBetween, toTaipeiPlanDate } from './taipei-date.ts';
 export { slotAt, slotWindow, taipeiMinuteOfDay } from './slots.ts';
+export { dayAllOpened, slotDayStatus, streakDays, weeklyCompletedDays } from './checkin-days.ts';
+export type { SlotDayStatus } from './checkin-days.ts';
 export { forgotIntervalDays, nextSrsStep, srsIntervalDays } from './srs.ts';
 export type { SrsStep } from './srs.ts';
 export { PAUSE_THRESHOLD_MS, computeSpeechMetrics, speechDurationMs } from './speech-metrics.ts';

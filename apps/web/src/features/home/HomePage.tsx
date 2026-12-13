@@ -14,6 +14,7 @@ import { GREETINGS } from './labels';
 import { startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState } from './planFlow';
 import { SlotPanels } from './SlotPanels';
+import { StatsRail } from './StatsRail';
 import type { NoonRowState } from './SlotPanels';
 
 const DEFAULT_SLOT_START = SlotStartSchema.parse({});
@@ -230,29 +231,36 @@ function View({
     <main className={styles['main']}>
       <p className={styles['date']}>{dateLabel(now)}</p>
       <h1 className={styles['title']}>{GREETINGS[slot]}</h1>
-      <FocusCard
-        slot={slot}
-        start={start}
-        events={events}
-        capNtd={settings.state.kind === 'ok' ? settings.state.value.settings.monthly_paid_cap_ntd : null}
-        prep={prep}
-        plan={plan.kind === 'ready' ? plan.plan : null}
-        frozen={frozen}
-        noonCard={noonCard}
-        stats={stats}
-        onRetryPlan={onRetryPlan}
-        onRetryNoon={noon.retry}
-      />
-      <SlotPanels
-        start={start}
-        settingsError={settings.state.kind === 'error' ? settings.state.error : null}
-        onRetrySettings={settings.retry}
-        events={events}
-        noonRow={noonRow}
-        planReady={plan.kind === 'ready'}
-        noonCount={frozen === null ? null : frozen.cardIds.length}
-        onSkip={skip}
-      />
+      <div className={styles['focus']}>
+        <FocusCard
+          slot={slot}
+          start={start}
+          events={events}
+          capNtd={settings.state.kind === 'ok' ? settings.state.value.settings.monthly_paid_cap_ntd : null}
+          prep={prep}
+          plan={plan.kind === 'ready' ? plan.plan : null}
+          frozen={frozen}
+          noonCard={noonCard}
+          stats={stats}
+          onRetryPlan={onRetryPlan}
+          onRetryNoon={noon.retry}
+        />
+      </div>
+      <div className={styles['stats']}>
+        <StatsRail planDate={planDate} />
+      </div>
+      <div className={styles['slots']}>
+        <SlotPanels
+          start={start}
+          settingsError={settings.state.kind === 'error' ? settings.state.error : null}
+          onRetrySettings={settings.retry}
+          events={events}
+          noonRow={noonRow}
+          planReady={plan.kind === 'ready'}
+          noonCount={frozen === null ? null : frozen.cardIds.length}
+          onSkip={skip}
+        />
+      </div>
     </main>
   );
 }

@@ -19,10 +19,31 @@
 }
 
 .main {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'date'
+    'title'
+    'focus'
+    'stats'
+    'slots';
   gap: var(--space-4);
   padding-top: var(--space-2);
+}
+
+.focus {
+  grid-area: focus;
+  min-width: 0;
+}
+
+.stats {
+  grid-area: stats;
+  min-width: 0;
+}
+
+.slots {
+  grid-area: slots;
+  min-width: 0;
 }
 
 .date {
@@ -30,9 +51,11 @@
   color: var(--color-ink-2);
   font-size: var(--font-size-callout);
   font-variant-numeric: tabular-nums;
+  grid-area: date;
 }
 
 .title {
+  grid-area: title;
   margin: 0;
   font-size: var(--font-size-title-1);
   font-weight: var(--font-weight-semibold);
@@ -43,5 +66,20 @@
   .page {
     padding-right: var(--space-gutter-desktop);
     padding-left: var(--space-gutter-desktop);
+  }
+
+  .main {
+    grid-template-columns: minmax(0, 1fr) var(--space-rail);
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas:
+      'date stats'
+      'title stats'
+      'focus stats'
+      'slots slots';
+    column-gap: var(--space-6);
+  }
+
+  .stats {
+    align-self: start;
   }
 }

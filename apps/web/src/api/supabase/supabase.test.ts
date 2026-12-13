@@ -328,6 +328,84 @@ describe('supabase api client: morning methods', () => {
   });
 });
 
+describe('supabase api client: records methods (T-044a)', () => {
+  const FROM = PlanDateSchema.parse('2026-10-01');
+  const TO = PlanDateSchema.parse(TODAY);
+  const checkinRow = { plan_date: '2026-11-28', slot: 'noon', step: 'slot', status: 'opened', recorded_at: '2026-11-28T04:30:00+00:00' };
+  const CARD_A = '00000000-0000-4000-8000-0000000044a1';
+
+  it('(AC-T44-5) (TC-9) listCheckinsBetween asks for the signed-in user and the inclusive date range, and parses each row', async () => {
+    const { client, fetchFake } = morningClient(() => json(200, [checkinRow]));
+    const r = await client.listCheckinsBetween(FROM, TO);
+    expect(r).toEqual({ ok: true, value: [{ planDate: '2026-11-28', slot: 'noon', step: 'slot', status: 'opened', recordedAt: checkinRow.recorded_at }] });
+    const url = urlOf(fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain(`plan_date=gte.${FROM}`);
+    expect(url).toContain(`plan_date=lte.${TO}`);
+    expect(url).toContain('order=plan_date.asc');
+  });
+
+  it('(AC-T44-5) (TC-9) countCardsByState returns all four keys (zero when absent) and asks for the signed-in user', async () => {
+    const { client, fetchFake } = morningClient(() => json(200, [{ state: 'mastered' }, { state: 'mastered' }, { state: 'learning' }]));
+    const r = await client.countCardsByState();
+    expect(r).toEqual({ ok: true, value: { collected: 0, learning: 1, reviewing: 0, mastered: 2 } });
+    expect(urlOf(fetchFake.mock.calls[0]?.[0])).toContain(`user_id=eq.${USER_ID}`);
+  });
+
+  it('(AC-T44-5) (TC-9) firstCheckinDate reads the earliest plan_date; null when there is none', async () => {
+    const some = morningClient(() => json(200, [{ plan_date: '2026-09-03' }]));
+    expect(await some.client.firstCheckinDate()).toEqual({ ok: true, value: '2026-09-03' });
+    const url = urlOf(some.fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain('order=plan_date.asc');
+    expect(url).toContain('limit=1');
+    expect(await morningClient(() => json(200, [])).client.firstCheckinDate()).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T44-5) (TC-9) noonCardCounts reads only frozen plans of the user in range and counts card_ids', async () => {
+    const { client, fetchFake } = morningClient(() => json(200, [{ plan_date: '2026-11-28', card_ids: [CARD_A, CardIdSchema.parse('00000000-0000-4000-8000-0000000044a2')] }]));
+    const r = await client.noonCardCounts(FROM, TO);
+    expect(r.ok && [...r.value.entries()]).toEqual([['2026-11-28', 2]]);
+    const url = urlOf(fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain(`plan_date=gte.${FROM}`);
+    expect(url).toContain(`plan_date=lte.${TO}`);
+    expect(url).toContain('noon_prepared_at=not.is.null');
+  });
+
+  it('(AC-T44-5) (TC-9) a read error comes back as an AppError and a malformed row as an error, never an exception', async () => {
+    const failed = morningClient(() => json(500, { error: { kind: 'db_failed', message: 'boom', retryable: true } }));
+    for (const r of [await failed.client.listCheckinsBetween(FROM, TO), await failed.client.countCardsByState(), await failed.client.firstCheckinDate(), await failed.client.noonCardCounts(FROM, TO)]) {
+      expect(!r.ok && r.error.kind).toBe('db_failed');
+    }
+    const bad = morningClient(() => json(200, [{ plan_date: 'x', slot: 'dawn', step: 's', status: 'opened', recorded_at: 'x', state: 'nope', card_ids: 'x' }]));
+    for (const r of [await bad.client.listCheckinsBetween(FROM, TO), await bad.client.countCardsByState(), await bad.client.firstCheckinDate(), await bad.client.noonCardCounts(FROM, TO)]) {
+      expect(r.ok).toBe(false);
+    }
+  });
+
+  it('(AC-T44-5) (TC-9) with no session every method answers unauthenticated and sends nothing', async () => {
+    const fetchFake = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(json(200, [])));
+    const client = createSupabaseApiClient(fakeAuth(), { fetch: fetchFake, getAccessToken: () => Promise.resolve('fake-token') }, { restUrl: REST });
+    for (const r of [await client.listCheckinsBetween(FROM, TO), await client.countCardsByState(), await client.firstCheckinDate(), await client.noonCardCounts(FROM, TO)]) {
+      expect(!r.ok && r.error.kind).toBe('unauthenticated');
+    }
+    expect(fetchFake).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T44-5) (TC-9) the four methods use only the injected fetch, never the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = morningClient(() => json(200, []));
+    await client.listCheckinsBetween(FROM, TO);
+    await client.countCardsByState();
+    await client.firstCheckinDate();
+    await client.noonCardCounts(FROM, TO);
+    expect(fetchFake).toHaveBeenCalledTimes(4);
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+});
+
 describe('supabase api client: resume methods (T-036)', () => {
   const QID = '00000000-0000-4000-8000-0000000036a1';
   const created = {
