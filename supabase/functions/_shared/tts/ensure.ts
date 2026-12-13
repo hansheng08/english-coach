@@ -46,7 +46,7 @@ type Synth = { readonly audio: TtsResult; readonly provider: ProviderId };
  * `text` 必須已經過 `normalizeTtsText`，`path` 必須是 `ttsObjectPath` 算出來的主路徑。
  * 解析順序（§4.12.1）：主路徑正常 → 用它；不存在 → 合成並 insert 主路徑；
  * 損壞 → 找修復副本，副本不存在就合成並 insert 副本；副本也損壞 → 只用本次合成結果、不寫任何物件。
- * 一律 insert（`upsert: false`，「已存在」算成功）；`TtsStore.upload` 分不出「已存在」，所以不在上傳後重新 find（見報告）。
+ * 一律 insert（`upsert: false`，「已存在」算成功）；`TtsStore.upload` 分不出「已存在」，所以上傳成功後重新 find 該路徑：損壞就往下一步走（最多再走一輪）。
  */
 export async function ensureTtsAudio(
   deps: EnsureTtsDeps,
@@ -97,26 +97,38 @@ export async function ensureTtsAudio(
     return ok(fromStored(input.path, main.value.bytes, true, deps.settings.tts.provider));
   }
 
+  // 主路徑損壞時的流程（也是主路徑上傳後被別人寫成損壞物件時的出口，最多走一輪）。
+  const repairFlow = async (): Promise<Result<EnsuredTts, AppError>> => {
+    const repairPath = ttsRepairPath(input.path);
+    const repair = await deps.store.find(repairPath);
+    if (!repair.ok) return err(repair.error);
+    if (repair.value !== null && !isTtsObjectDamaged(repair.value.bytes)) {
+      return ok(fromStored(repairPath, repair.value.bytes, memo.synth === null, deps.settings.tts.provider));
+    }
+
+    const s = await getSynth();
+    if (!s.ok) return err(s.error);
+    // 副本也損壞：只用本次合成結果，不寫任何物件，回主路徑。
+    if (repair.value !== null) return ok(fromSynth(input.path, s.value));
+    const uploaded = await deps.store.upload(repairPath, s.value.audio.audio, s.value.audio.mime);
+    if (!uploaded.ok) return err(uploaded.error);
+    // 「已存在」也算上傳成功：重新 find，被別人寫成損壞就回主路徑（不再寫入）。
+    const again = await deps.store.find(repairPath);
+    if (!again.ok) return err(again.error);
+    if (again.value !== null && isTtsObjectDamaged(again.value.bytes)) return ok(fromSynth(input.path, s.value));
+    return ok(fromSynth(repairPath, s.value));
+  };
+
   if (main.value === null) {
     const s = await getSynth();
     if (!s.ok) return err(s.error);
     const uploaded = await deps.store.upload(input.path, s.value.audio.audio, s.value.audio.mime);
     if (!uploaded.ok) return err(uploaded.error);
+    const again = await deps.store.find(input.path);
+    if (!again.ok) return err(again.error);
+    if (again.value !== null && isTtsObjectDamaged(again.value.bytes)) return repairFlow();
     return ok(fromSynth(input.path, s.value));
   }
 
-  const repairPath = ttsRepairPath(input.path);
-  const repair = await deps.store.find(repairPath);
-  if (!repair.ok) return err(repair.error);
-  if (repair.value !== null && !isTtsObjectDamaged(repair.value.bytes)) {
-    return ok(fromStored(repairPath, repair.value.bytes, memo.synth === null, deps.settings.tts.provider));
-  }
-
-  const s = await getSynth();
-  if (!s.ok) return err(s.error);
-  // 副本也損壞：只用本次合成結果，不寫任何物件，回主路徑。
-  if (repair.value !== null) return ok(fromSynth(input.path, s.value));
-  const uploaded = await deps.store.upload(repairPath, s.value.audio.audio, s.value.audio.mime);
-  if (!uploaded.ok) return err(uploaded.error);
-  return ok(fromSynth(repairPath, s.value));
+  return repairFlow();
 }

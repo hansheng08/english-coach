@@ -143,6 +143,58 @@ describe('ensureTtsAudio repair copy (AC-T64-2 … AC-T64-5)', () => {
     expect([...sizes.keys()].sort()).toEqual([PATH, REPAIR].sort());
     expect(sizes.get(PATH)).toBe(0);
   });
+
+  it('(AC-T64-5) (TC-5) main path raced to a 0-byte object during upload (QA-T64-E8): falls to the repair copy, never returns the damaged main path', async () => {
+    const sizes = new Map<string, number>();
+    const h = setupMap(sizes);
+    h.upload.mockImplementation((p) => {
+      h.writes.push(p);
+      // 別人搶先寫入 0 位元組；insert-only 所以本次內容不覆寫。
+      if (!sizes.has(p)) sizes.set(p, p === PATH ? 0 : 30_000);
+      return Promise.resolve(ok(null));
+    });
+    const r = expectOk(await h.run());
+    expect(r).toMatchObject({ cached: false, path: REPAIR, durationMs: 4200 });
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.writes).toEqual([PATH, REPAIR]);
+  });
+
+  it('(AC-T64-5) (TC-5) repair copy raced to a 0-byte object during upload (QA-T64-E7): find runs 3 times, main path and synthesized duration returned, no further write', async () => {
+    const sizes = new Map([[PATH, 0]]);
+    const finds: string[] = [];
+    const h = setup((p) => {
+      finds.push(p);
+      return Promise.resolve(ok(sizes.has(p) ? { bytes: sizes.get(p) ?? 0 } : null));
+    });
+    h.upload.mockImplementation((p) => {
+      sizes.set(p, 0);
+      return Promise.resolve(ok(null));
+    });
+    const r = expectOk(await h.run());
+    expect(r).toEqual({ durationMs: 4200, cached: false, ttsProvider: 'azure-speech', path: PATH });
+    expect(finds).toEqual([PATH, REPAIR, REPAIR]);
+    expect(h.upload).toHaveBeenCalledTimes(1);
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+  });
+
+  it('(AC-T64-5) (TC-5) a find error after upload is 502 storage_failed (download) on both the main path and the repair copy', async () => {
+    const storageError = err({ kind: 'storage_failed' as const, op: 'download' as const, message: 'x' });
+    const mainMiss = setup((p) => (p === PATH && mainMiss.upload.mock.calls.length > 0 ? Promise.resolve(storageError) : Promise.resolve(ok(null))));
+    expect(expectErr(await mainMiss.run())).toMatchObject({ kind: 'storage_failed', op: 'download' });
+
+    const repairMiss = setup((p) => {
+      if (p === PATH) return Promise.resolve(ok({ bytes: 0 }));
+      return repairMiss.upload.mock.calls.length > 0 ? Promise.resolve(storageError) : Promise.resolve(ok(null));
+    });
+    expect(expectErr(await repairMiss.run())).toMatchObject({ kind: 'storage_failed', op: 'download' });
+  });
+
+  it('(AC-T64-5) (TC-5) a fake store that does not keep the uploaded object (find still null) returns the uploaded path as before', async () => {
+    const main = setup(() => Promise.resolve(ok(null)));
+    expect(expectOk(await main.run())).toMatchObject({ path: PATH, cached: false });
+    const repair = setup((p) => Promise.resolve(ok(p === PATH ? { bytes: 0 } : null)));
+    expect(expectOk(await repair.run())).toMatchObject({ path: REPAIR, cached: false });
+  });
 });
 
 describe('ensureTtsAudio (AC-T30-3)', () => {
