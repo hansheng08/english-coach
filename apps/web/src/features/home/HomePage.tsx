@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ok, SlotStartSchema } from '@english-coach/contracts';
-import type { AppError, CheckinRecord, DailyPlan, PlanDate, PlanFailure, Result, SettingsResponse, Slot } from '@english-coach/contracts';
+import { err, ok, SlotStartSchema } from '@english-coach/contracts';
+import type { AppError, CheckinRecord, DailyPlan, PlanDate, PlanFailure, Result, SettingsResponse, Slot, SlotStep } from '@english-coach/contracts';
 import { slotAt, taipeiMinuteOfDay, toTaipeiPlanDate } from '@english-coach/domain';
 import { ApiProvider, useApi } from '../../api';
 import { AccountMenu } from '../../ui/AccountMenu';
@@ -83,7 +83,11 @@ function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void 
 }
 
 /** 今天的打卡；讀不到就當成沒有（首頁沒有這個錯誤的文案）。 */
-function useCheckins(planDate: PlanDate | null): readonly CheckinRecord[] {
+function useCheckins(planDate: PlanDate | null): {
+  readonly events: readonly CheckinRecord[];
+  /** 送「跳過」（`client.checkin` 不存在時是 `null`）；成功時先重讀打卡紀錄再回。 */
+  readonly skip: ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
+} {
   const { client } = useApi();
   const [events, setEvents] = useState<readonly CheckinRecord[]>([]);
   useEffect(() => {
@@ -96,7 +100,20 @@ function useCheckins(planDate: PlanDate | null): readonly CheckinRecord[] {
       cancelled = true;
     };
   }, [client, planDate]);
-  return events;
+  const { checkin } = client;
+  const skip = useCallback(
+    async (slot: Slot, step: SlotStep): Promise<Result<null, AppError>> => {
+      if (checkin === undefined || planDate === null) return err({ kind: 'internal', message: 'checkin is not available' });
+      const sent = await checkin({ planDate, slot, step, status: 'skipped' });
+      if (!sent.ok) return sent;
+      const fresh = await client.listCheckins(planDate);
+      // 重讀失敗時，把這筆事件補進畫面（伺服器已寫入）。
+      setEvents(fresh.ok ? fresh.value : (prev) => [...prev, { planDate, slot, step, status: 'skipped', recordedAt: new Date().toISOString() }]);
+      return ok(null);
+    },
+    [checkin, client, planDate],
+  );
+  return { events, skip: checkin === undefined || planDate === null ? null : skip };
 }
 
 /** 中午名單已凍結時：舊卡／新卡的張數（`collected`＝新卡）與今天已答的張數。 */
@@ -178,7 +195,7 @@ function View({
   readonly onRetryPlan: () => void;
 }) {
   const settings = useSettings();
-  const events = useCheckins(planDate);
+  const { events, skip } = useCheckins(planDate);
   const start = settings.state.kind === 'ok' ? settings.state.value.slotStart : null;
   const slot: Slot = slotAt(taipeiMinuteOfDay(now), start ?? DEFAULT_SLOT_START);
 
@@ -234,6 +251,7 @@ function View({
         noonRow={noonRow}
         planReady={plan.kind === 'ready'}
         noonCount={frozen === null ? null : frozen.cardIds.length}
+        onSkip={skip}
       />
     </main>
   );

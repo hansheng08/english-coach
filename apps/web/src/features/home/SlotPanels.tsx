@@ -1,10 +1,20 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { SLOTS } from '@english-coach/contracts';
-import type { AppError, CheckinRecord, Slot, SlotStart } from '@english-coach/contracts';
-import { StepDoneIcon, StepNextIcon, StepSkippedIcon, StepTodoIcon, StepWaitIcon } from '../../ui/icons';
-import { SLOT_TITLES, STEP_NAMES, STEP_NOT_OPEN, settingsErrorLine } from './labels';
+import { SLOT_STEPS, SLOTS } from '@english-coach/contracts';
+import type { AppError, CheckinRecord, Result, Slot, SlotStart, SlotStep } from '@english-coach/contracts';
+import { AlertIcon, StepDoneIcon, StepNextIcon, StepSkippedIcon, StepTodoIcon, StepWaitIcon } from '../../ui/icons';
+import {
+  SKIP_BUSY_LABEL,
+  SKIP_LABEL,
+  SKIPPED_META,
+  SKIPPED_STREAK_NOTE,
+  SLOT_TITLES,
+  STEP_NAMES,
+  STEP_NOT_OPEN,
+  settingsErrorLine,
+  skipFailureLine,
+} from './labels';
 import styles from './SlotPanels.module.css';
 import { slotOpened, stepStates } from './today';
 import type { StepState } from './today';
@@ -23,6 +33,8 @@ export type SlotPanelsProps = {
   readonly planReady: boolean;
   /** 中午排入的張數；還不知道時是 `null`。 */
   readonly noonCount: number | null;
+  /** 送「跳過」；`null`＝沒有打卡 API，不顯示跳過鈕。成功時呼叫端已重讀打卡紀錄。 */
+  readonly onSkip?: ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
 };
 
 const STATE_LABELS: Readonly<Record<StepState, string>> = { done: '完成', next: '下一步', todo: '未做', skipped: '已跳過' };
@@ -54,36 +66,103 @@ type RowProps = {
   readonly waiting: boolean;
   /** 計畫還沒備好的早上／晚上列：名稱用灰字。 */
   readonly muted?: boolean;
+  /** 這一列的「跳過」要送的時段與步驟；`null`＝這列沒有跳過鈕（`onSkip` 不存在、等待列）。 */
+  readonly skip: { readonly slot: Slot; readonly step: SlotStep } | null;
 };
 
-const SKIPPED_META = '已跳過，不算完成';
+type SkipView = { readonly kind: 'idle' } | { readonly kind: 'busy' } | { readonly kind: 'failed'; readonly line: string | null };
 
-function Row({ state, name, to, meta, waiting, muted = false }: RowProps) {
+function SkipDots() {
+  return (
+    <span className={styles['dots']} aria-hidden="true">
+      <span className={styles['dot']} />
+      <span className={styles['dot']} />
+      <span className={styles['dot']} />
+    </span>
+  );
+}
+
+type RowSkip = ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
+
+function Row({ state, name, to, meta, waiting, muted = false, skip, onSkip }: RowProps & { readonly onSkip: RowSkip }) {
   const metaId = useId();
+  const nameRef = useRef<HTMLSpanElement | null>(null);
+  const [view, setView] = useState<SkipView>({ kind: 'idle' });
+  const [focusName, setFocusName] = useState(false);
   const struck = state === 'skipped' && !waiting;
+
+  // 跳過成功、按鈕消失後，焦點移到該列標題（`home.md` §5）。
+  useEffect(() => {
+    if (focusName && state === 'skipped') {
+      nameRef.current?.focus();
+      setFocusName(false);
+    }
+  }, [focusName, state]);
+
+  const canSkip = onSkip !== null && skip !== null && !waiting && (state === 'next' || state === 'todo');
+  const press = () => {
+    if (!canSkip || view.kind === 'busy') return;
+    setView({ kind: 'busy' });
+    void onSkip(skip.slot, skip.step).then((r) => {
+      if (r.ok) {
+        setView({ kind: 'idle' });
+        setFocusName(true);
+        return;
+      }
+      setView({ kind: 'failed', line: skipFailureLine(r.error, window.navigator.onLine) });
+    });
+  };
+
   const nameClass = [styles['name'], muted ? styles['muted'] : undefined, struck ? styles['struck'] : undefined].filter((c) => c !== undefined).join(' ');
   const content: ReactNode = (
     <>
       <span className={styles['icon']} data-state={waiting ? 'wait' : state}>
         <StateIcon state={state} waiting={waiting} />
       </span>
-      <span className={nameClass}>{name}</span>
+      <span ref={nameRef} tabIndex={-1} className={nameClass}>
+        {name}
+      </span>
       <span className={styles['state']}>{STATE_LABELS[state]}</span>
     </>
   );
+  const failedLine = view.kind === 'failed' && canSkip ? view.line : null;
   return (
     <li className={styles['item']}>
-      {to === null ? (
-        <button type="button" className={styles['row']} aria-disabled="true" aria-describedby={metaId}>
-          {content}
-        </button>
-      ) : (
-        <Link to={to} className={styles['row']}>
-          {content}
-        </Link>
-      )}
-      {struck ? <p className={styles['meta']}>{SKIPPED_META}</p> : null}
-      {meta === null ? null : (
+      <div className={styles['line']}>
+        {to === null ? (
+          <button type="button" className={styles['row']} aria-disabled="true" aria-describedby={metaId}>
+            {content}
+          </button>
+        ) : (
+          <Link to={to} className={styles['row']}>
+            {content}
+          </Link>
+        )}
+        {canSkip ? (
+          view.kind === 'busy' ? (
+            <button type="button" className={styles['skipBtn']} aria-busy="true" aria-disabled="true">
+              <SkipDots />
+              {SKIP_BUSY_LABEL}
+            </button>
+          ) : (
+            <button type="button" className={styles['skipBtn']} aria-label={`${SKIP_LABEL}：${name}`} onClick={press}>
+              {SKIP_LABEL}
+            </button>
+          )
+        ) : null}
+      </div>
+      {struck ? (
+        <p className={styles['meta']}>
+          {SKIPPED_META}
+          <span>{SKIPPED_STREAK_NOTE}</span>
+        </p>
+      ) : null}
+      {failedLine !== null ? (
+        <p role="status" className={`${styles['meta'] ?? ''} ${styles['skipError'] ?? ''}`}>
+          <AlertIcon />
+          {failedLine}
+        </p>
+      ) : meta === null ? null : (
         <p id={metaId} className={styles['meta']}>
           {meta}
         </p>
@@ -95,16 +174,19 @@ function Row({ state, name, to, meta, waiting, muted = false }: RowProps) {
 function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
   const states = stepStates(slot, p.events);
   const names = STEP_NAMES[slot];
+  const steps: readonly SlotStep[] = SLOT_STEPS[slot];
   return states.map((state, i): RowProps => {
     const notOpen = STEP_NOT_OPEN[slot][i] ?? null;
+    const step = steps[i];
+    const skip = step === undefined ? null : { slot, step };
     if (slot === 'noon') {
       const waiting = p.noonRow !== 'ready';
       const meta = p.noonRow === 'preparing' ? '中午的字卡還在準備' : p.noonRow === 'missing' ? '中午的字卡還沒備好' : null;
       const name = p.noonCount === null ? (names[i] ?? '') : `複習 ${String(p.noonCount)} 張字卡`;
-      return { state, name, to: '/noon', meta, waiting };
+      return { state, name, to: '/noon', meta, waiting, skip };
     }
-    if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true };
-    return { state, name: names[i] ?? '', to: notOpen === null ? '/morning' : null, meta: notOpen, waiting: false };
+    if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true, skip };
+    return { state, name: names[i] ?? '', to: notOpen === null ? '/morning' : null, meta: notOpen, waiting: false, skip };
   });
 }
 
@@ -124,7 +206,7 @@ function Panel({ slot, p }: { readonly slot: Slot; readonly p: SlotPanelsProps }
       </div>
       <ul className={styles['list']}>
         {rows.map((row) => (
-          <Row key={row.name} {...row} />
+          <Row key={row.name} {...row} onSkip={p.onSkip ?? null} />
         ))}
       </ul>
     </section>

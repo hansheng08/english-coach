@@ -1,10 +1,15 @@
-import { CheckinEventSchema, httpStatusOf, toApiErrorBody, type AppError } from '@english-coach/contracts';
-import { addDays, toTaipeiPlanDate } from '@english-coach/domain';
+import { CheckinEventSchema, httpStatusOf, SlotStartSchema, toApiErrorBody, type AppError } from '@english-coach/contracts';
+import { addDays, slotAt, taipeiMinuteOfDay, toTaipeiPlanDate } from '@english-coach/domain';
 import type { AuthContext } from '../_shared/db/auth.ts';
+import type { SettingsStore } from '../_shared/db/settings-store.ts';
 import type { UserDb } from '../_shared/db/user-db.ts';
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構相同；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
-type CheckinsDeps = { readonly userDb: (ctx: AuthContext) => UserDb; readonly now: () => Date };
+type CheckinsDeps = {
+  readonly userDb: (ctx: AuthContext) => UserDb;
+  readonly now: () => Date;
+  readonly settingsStore: (ctx: AuthContext) => SettingsStore;
+};
 type CheckinsRoute = (req: Request, ctx: AuthContext, deps: CheckinsDeps) => Promise<Response>;
 
 type Issue = { readonly path: string; readonly message: string };
@@ -44,6 +49,15 @@ export const postCheckins: CheckinsRoute = async (req, ctx, deps) => {
   if (!yesterday.ok) return failure({ kind: 'internal', message: 'cannot compute yesterday' });
   if (event.planDate !== today.value && event.planDate !== yesterday.value) {
     return invalid([{ path: 'planDate', message: 'planDate must be today or yesterday (Asia/Taipei)' }]);
+  }
+
+  // 只有 opened 要看當下時段（§4.15.3）；completed／skipped 不讀設定。
+  if (event.status === 'opened') {
+    const read = await deps.settingsStore(ctx).read();
+    if (!read.ok) return failure(read.error);
+    const slotStart = SlotStartSchema.safeParse(read.value.slotStart);
+    if (!slotStart.success) return failure({ kind: 'internal', message: 'stored settings are invalid' });
+    if (slotAt(taipeiMinuteOfDay(deps.now()), slotStart.data) !== event.slot) return new Response(null, { status: 204 });
   }
 
   const written = await deps.userDb(ctx).insertCheckin(event);

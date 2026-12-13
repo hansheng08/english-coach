@@ -143,6 +143,32 @@
   gap: var(--space-3);
 }
 
+.slotGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+.timeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rules {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+.input:hover:not(:disabled),
+.secondary:hover {
+  border-color: var(--color-ink-3);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
