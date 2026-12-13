@@ -12,6 +12,7 @@ import {
   ResumeUploadSchema,
   SettingsPatchSchema,
   SettingsSchema,
+  ShadowAttemptMetaSchema,
   SlotStartSchema,
   SrsSettingsSchema,
   StoragePathSchema,
@@ -27,6 +28,7 @@ import type {
   Settings,
   SettingsPatch,
   SettingsResponse,
+  ShadowResult,
 } from '@english-coach/contracts';
 import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
@@ -178,6 +180,7 @@ export function createMockApi(search: string): ApiRuntime {
   const resumeVariant = resumeVariantOf(search);
   let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
   const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
+  const shadowAttempts = new Map<number, number>();
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -349,6 +352,30 @@ export function createMockApi(search: string): ApiRuntime {
     // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
     uploadEveningAudio: () => Promise.resolve(ok(null)),
     submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
+    // 跟讀（T-031a）：同一句第 1 次未達標（0.6）、第 2 次起達標；不發網路請求。
+    submitShadowAttempt: (req) => {
+      const meta = ShadowAttemptMetaSchema.safeParse({ planDate: req.planDate, itemIndex: req.itemIndex });
+      if (!meta.success) return Promise.resolve(err(issuesOf(meta.error)));
+      const item = fixture.plan.status === 'ready' ? fixture.plan.shadowItems[meta.data.itemIndex] : undefined;
+      if (item === undefined) return Promise.resolve(err({ kind: 'not_found', entity: 'card', message: 'mock shadow item not found' }));
+      const attempt = (shadowAttempts.get(meta.data.itemIndex) ?? 0) + 1;
+      shadowAttempts.set(meta.data.itemIndex, attempt);
+      const first = attempt === 1;
+      const recognizedText = first
+        ? item.text.split(/\s+/).filter((_, i) => i % 5 !== 1 && i % 5 !== 3).join(' ')
+        : item.text;
+      return Promise.resolve(
+        ok<ShadowResult>({
+          recognizedText,
+          accuracy: first ? 0.6 : 1,
+          speedRatio: 1,
+          pronScore: first ? 70 : 90,
+          passed: !first,
+          scoring: 'azure',
+          meta: { sttProvider: 'azure-speech', pronProvider: 'azure-speech' },
+        }),
+      );
+    },
   };
   return { client, preview: { marker: MOCK_MARKER, unknownScenario: unknown } };
 }

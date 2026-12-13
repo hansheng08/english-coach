@@ -33,6 +33,7 @@ export function withMorningContent(plan: ReadyPlan, fallback: boolean): ReadyPla
     actualCategory: NewsCategorySchema.parse('semiconductor'),
     categorySkipped: fallback ? [] : [NewsCategorySchema.parse('ai'), NewsCategorySchema.parse('software')],
     isFallbackArticle: fallback,
+    shadowItems: SENTENCES.slice(0, 5).map((s) => ({ source: 'news' as const, text: s.replaceAll(' / ', ' '), tts_path: null })),
     article: {
       ...plan.article,
       title: 'Mock article',

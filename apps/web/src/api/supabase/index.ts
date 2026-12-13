@@ -23,6 +23,8 @@ import {
   ResumeUploadSchema,
   ResumeViewSchema,
   SettingsResponseSchema,
+  ShadowAttemptMetaSchema,
+  ShadowResultSchema,
   SrsSettingsSchema,
   StoragePathSchema,
   toApiErrorBody,
@@ -56,10 +58,11 @@ import type {
   ResumeView,
   ReviewRequest,
   SettingsResponse,
+  ShadowResult,
   SrsSettings,
   StoragePath,
 } from '@english-coach/contracts';
-import type { ApiClient, ApiClientDeps, ApiRuntime, AuthSession } from '../client';
+import type { ApiClient, ShadowAttemptRequest, ApiClientDeps, ApiRuntime, AuthSession } from '../client';
 
 type AuthErrorLike = { readonly message: string; readonly status?: number | undefined; readonly code?: string | undefined };
 type SessionLike = { readonly user: { readonly id: string; readonly email?: string | undefined } };
@@ -223,7 +226,13 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
   async function send(
     url: string,
-    init: { readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; readonly body?: unknown; readonly signal?: AbortSignal | undefined },
+    init: {
+      readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+      readonly body?: unknown;
+      /** multipart：不寫 `Content-Type`，讓瀏覽器帶 boundary。 */
+      readonly form?: FormData;
+      readonly signal?: AbortSignal | undefined;
+    },
     label: string,
   ): Promise<Result<unknown, AppError>> {
     const token = await tryCatchAsync(() => deps.getAccessToken(), () => internal('getAccessToken failed'));
@@ -239,7 +248,7 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
             ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
             ...(config.publishableKey === undefined ? {} : { apikey: config.publishableKey }),
           },
-          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+          ...(init.form !== undefined ? { body: init.form } : init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
           ...(init.signal === undefined ? {} : { signal: init.signal }),
         }),
       () => internal(`${label} request failed`),
@@ -384,6 +393,17 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = EveningAnswerResponseSchema.safeParse(json.value);
       return parsed.success ? ok<EveningAnswerResponse>(parsed.data) : err(internal('evening answer response has an unexpected shape'));
+    },
+    async submitShadowAttempt(req: ShadowAttemptRequest) {
+      const meta = ShadowAttemptMetaSchema.safeParse({ planDate: req.planDate, itemIndex: req.itemIndex });
+      if (!meta.success) return err(internal('shadow attempt request has an unexpected shape'));
+      const form = new FormData();
+      form.append('audio', new Blob([req.wav.slice()],{ type: 'audio/wav' }), 'shadow.wav');
+      form.append('meta', JSON.stringify(meta.data));
+      const json = await send(`${functionsUrl}/shadow/attempts`, { method: 'POST', form }, '/shadow/attempts');
+      if (!json.ok) return json;
+      const parsed = ShadowResultSchema.safeParse(json.value);
+      return parsed.success ? ok<ShadowResult>(parsed.data) : err(internal('shadow attempt response has an unexpected shape'));
     },
     async listCheckins(planDate: PlanDate) {
       const userId = await signedInUserId();

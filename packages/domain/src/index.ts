@@ -19,8 +19,8 @@ export { checkChunk, checkExampleEn, checkMeaningZh, checkSynonyms, toChunkText 
 export { mulberry32, sampleWithSeed, seedFromString } from './prng.ts';
 export { detectChunkHits, scoreChunkHits } from './chunk-hit.ts';
 export type { ChunkHit, ChunkHitLevel } from './chunk-hit.ts';
-export { SHADOW_MIN_ACCURACY, SHADOW_MIN_SPEED_RATIO, canUnlock, maskWords, scoreShadowAttempt } from './shadowing.ts';
-export type { ShadowScore } from './shadowing.ts';
+export { SHADOW_MIN_ACCURACY, SHADOW_MIN_SPEED_RATIO, canUnlock, diffWords, maskWords, scoreShadowAttempt } from './shadowing.ts';
+export type { ShadowScore, WordDiff, WordDiffKind } from './shadowing.ts';
 export { buildNoonItem, recallPrompt, selectNoonMode, shuffleBlocks } from './noon.ts';
 export type { NoonCardFields, NoonCardInput, NoonMode } from './noon.ts';
 export { selectDailyCards, selectEveningHintChunks, selectShadowSentences, selectTonightQuestion } from './plan.ts';
