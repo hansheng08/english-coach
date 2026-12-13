@@ -209,10 +209,28 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
     if (settled) dismiss(true);
     session.play(i);
   };
-  const sayHandlers = { onPlay: play, onStop: session.stop, onPlus: session.addManual };
+  const sayTall = view.phase === 'failed' || (view.phase === 'idle' && view.mic !== 'unknown' && view.mic !== 'ok');
+  // 跟唸列變高時（麥克風說明、失敗原因句），把它的實際高度寫成 `--say-h`，收錄卡抬到它上方（D-1）。
+  const barUp = !wide && opened === undefined && !hideSayBar;
+  useEffect(() => {
+    const layout = layoutRef.current;
+    const bar = layout?.querySelector('[data-phase]');
+    if (layout == null || !(bar instanceof HTMLElement) || !sayTall || !barUp || typeof ResizeObserver === 'undefined') return undefined;
+    const sync = (): void => {
+      layout.style.setProperty('--say-h', `${String(bar.getBoundingClientRect().height)}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      layout.style.removeProperty('--say-h');
+    };
+  }, [sayTall, barUp]);
+  const sayHandlers ={ onPlay: play, onStop: session.stop, onPlus: session.addManual };
 
   return (
-    <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined}>
+    <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined} data-say-tall={sayTall ? 'true' : undefined}>
       <article className={styles['article']}>
         <div className={styles['chips']}>
           <span className={styles['chip']}>{CATEGORY_NAMES[plan.actualCategory]}</span>
