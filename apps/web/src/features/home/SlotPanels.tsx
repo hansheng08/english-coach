@@ -186,7 +186,8 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
       return { state, name, to: '/noon', meta, waiting, skip };
     }
     if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true, skip };
-    return { state, name: names[i] ?? '', to: notOpen === null ? '/morning' : null, meta: notOpen, waiting: false, skip };
+    const target = slot === 'morning' && i === 1 ? '/shadow' : '/morning';
+    return { state, name: names[i] ?? '', to: notOpen === null ? target : null, meta: notOpen, waiting: false, skip };
   });
 }
 

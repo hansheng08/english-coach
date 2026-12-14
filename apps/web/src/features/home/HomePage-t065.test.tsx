@@ -128,10 +128,8 @@ describe('T-065 morning not finished', () => {
     expect(within(card).getByText('半導體產業')).toBeTruthy();
     expect(within(card).getByText('要先開始閱讀，早上才算有進入。')).toBeTruthy();
     expect(within(card).getByRole('link', { name: '開始閱讀' }).getAttribute('href')).toBe('/morning');
-    const off = within(card).getByRole('button', { name: '繼續跟讀' });
-    expect(off.getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(off.getAttribute('aria-describedby') ?? '')?.textContent).toBe('跟讀闖關還沒開放。');
-    fireEvent.click(off);
+    expect(within(card).getByRole('link', { name: '繼續跟讀' }).getAttribute('href')).toBe('/shadow');
+    expect(within(card).queryByText('跟讀闖關還沒開放。')).toBeNull();
     expect(r.checkin).not.toHaveBeenCalled();
     expect(within(panel('早上 07:30 開始')).getByText('0／2 完成')).toBeTruthy();
   });
@@ -141,10 +139,35 @@ describe('T-065 morning not finished', () => {
     await renderHome({ plans: [makePlan(12)], events: [opened('morning'), completed('morning', 'reading'), skipped('morning', 'shadowing')] });
     await screen.findByRole('heading', { name: '早上還沒完成' });
     const card = hero();
-    expect(within(card).queryAllByRole('link')).toHaveLength(0);
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['繼續跟讀']);
+    expect(within(card).queryAllByRole('button')).toHaveLength(0);
+    expect(within(card).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['繼續跟讀', '/shadow']]);
     expect(within(card).queryByText('要先開始閱讀，早上才算有進入。')).toBeNull();
     expect(within(panel('早上 07:30 開始')).getByText('1／2 完成')).toBeTruthy();
+  });
+
+  it('(AC-T31-7) (TC-1) every 繼續跟讀 entry links to /shadow, the not-open sentence is gone, and the other three entries stay disabled', async () => {
+    at('08:00');
+    await renderHome({ plans: [makePlan(12)], events: [opened('morning'), completed('morning', 'reading')] });
+    await screen.findByText('第 2 步：跟讀闖關 5 句');
+    const entries = screen.getAllByRole('link', { name: /繼續跟讀|跟讀闖關 5 句/u });
+    expect(entries.length).toBeGreaterThanOrEqual(2); // 焦點卡與時段列
+    for (const entry of entries) expect(entry.getAttribute('href')).toBe('/shadow');
+    expect(screen.queryByText('跟讀闖關還沒開放。')).toBeNull();
+    cleanup();
+
+    await renderHome({ plans: [makePlan(12)], events: [skipped('morning', 'reading'), skipped('morning', 'shadowing')] });
+    await screen.findByRole('heading', { name: '早上還沒完成' });
+    expect(within(hero()).getByRole('link', { name: '繼續跟讀' }).getAttribute('href')).toBe('/shadow');
+    expect(screen.queryByText('跟讀闖關還沒開放。')).toBeNull();
+    cleanup();
+
+    at('21:30');
+    await renderHome({ plans: [makePlan(12)], events: [opened('evening')] });
+    const off = await screen.findAllByRole('button', { name: /^(開始錄音|看診斷|開始跟讀)$/u });
+    expect(off.length).toBeGreaterThanOrEqual(1);
+    for (const b of off) expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(document.body.textContent).toContain('診斷頁還沒開放。');
+    expect(document.body.textContent).toContain('跟讀改寫還沒開放。');
   });
 
   it('(AC-T65-2) (TC-4) both steps completed keeps 早上完成了', async () => {

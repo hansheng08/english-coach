@@ -196,7 +196,7 @@ function MorningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
     const opened = slotOpened('morning', p.events);
     const actions: readonly SkipAction[] = [
       { label: opened ? '繼續閱讀' : '開始閱讀', to: '/morning', note: null },
-      { label: '繼續跟讀', to: null, note: NOT_OPEN.shadowing },
+      { label: '繼續跟讀', to: '/shadow', note: null },
     ];
     return (
       <Shell eyebrow={eyebrow} title="早上還沒完成">
@@ -216,7 +216,7 @@ function MorningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
       <Shell eyebrow={eyebrow} aside={aside} title={`第 2 步：${names[1] ?? ''}`}>
         <p className={styles['body']}>共 5 句</p>
         <Segments states={states} />
-        <DisabledAction label="繼續跟讀" note={NOT_OPEN.shadowing} />
+        <PrimaryLink to="/shadow" label="繼續跟讀" />
       </Shell>
     );
   }
