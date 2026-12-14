@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ArticleIdSchema, NtdSchema, PlanDateSchema, SettingsSchema, SlotStartSchema, err, ok } from '@english-coach/contracts';
 import type { PlanFailure, PlanMeta } from '@english-coach/contracts';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -18,8 +18,10 @@ afterEach(() => {
   cleanup();
 });
 
-/** vitest 的工作目錄是 repo 根；jsdom 環境下 `import.meta.url` 不一定是 file: 網址，所以用相對 repo 根的路徑。 */
-const readRepo = (rel: string): string => readFileSync(resolve(process.cwd(), rel), 'utf8');
+/** 本檔位於 apps/web/src/features/morning/，往上五層是 repo 根；路徑以字串相接，不用 node:path 與 process。 */
+const THIS_FILE = fileURLToPath(new URL(import.meta.url));
+const REPO_ROOT = `${THIS_FILE.slice(0, THIS_FILE.lastIndexOf('/') + 1)}../../../../../`;
+const readRepo = (rel: string): string => readFileSync(`${REPO_ROOT}${rel}`, 'utf8');
 const MORNING = 'apps/web/src/features/morning';
 
 const META_FULL: PlanMeta = { llmProvider: 'gemini', llmModel: 'gemini-3.5-flash-lite', ttsProvider: 'azure-speech', ttsVoice: 'azure:en-US-AvaNeural' };
