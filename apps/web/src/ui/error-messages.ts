@@ -50,6 +50,65 @@ function quotaMessage(error: PlanFailure['error'], now: Date): string {
   return `${label}的免費額度用完了（${capability}），${when}。${NO_FALLBACK}`;
 }
 
+/** 中英文交界補一個半形空格（「Gemini 的免費額度」）。 */
+function spaceCjkLatin(s: string): string {
+  return s.replace(/([一-鿿])([A-Za-z])/gu, '$1 $2').replace(/([A-Za-z])([一-鿿])/gu, '$1 $2');
+}
+
+/**
+ * `DailyPlan.fallbackReason` → 改用舊文章說明框的原因句「原因：…。」（`prep.md` §4；T-058）。
+ * 輸入是 `fallbackReason`（計畫已就緒），不是 `failed` 回傳的 `failure`；不改 `planFailureMessage` 的既有句。
+ * 不寫重送時間、不寫錯誤代碼；`step` 不顯示。
+ */
+export function fallbackReasonMessage(reason: PlanFailure): string {
+  const { error } = reason;
+  const name = providerName(error);
+  let body: string;
+  switch (error.kind) {
+    case 'quota_exhausted':
+      body = `${name}的免費額度用完了（${CAPABILITY_LABELS[error.capability ?? 'llm']}）`;
+      break;
+    case 'rate_limited':
+      body = `${name}暫時太忙`;
+      break;
+    case 'unavailable':
+      body = `${name}暫時無法使用`;
+      break;
+    case 'timeout':
+      body = reason.timeout_sec === null ? `${name}沒有回應` : `${name}超過 ${String(reason.timeout_sec)} 秒沒有回應`;
+      break;
+    case 'invalid_response':
+      body = '語言模型回傳的內容格式不對';
+      break;
+    case 'not_configured':
+      body = `${name}還沒設定金鑰`;
+      break;
+    case 'auth':
+      body = `${name}的金鑰無效或沒有權限`;
+      break;
+    case 'region_blocked':
+      body = `${name}不支援目前的伺服器地區`;
+      break;
+    case 'paid_not_allowed':
+    case 'news_unavailable':
+    case 'plan_not_ready':
+    case 'db_failed':
+    case 'internal':
+    case 'storage_failed':
+    case 'validation':
+    case 'unauthenticated':
+    case 'not_found':
+    case 'conflict':
+      body = UNEXPECTED.slice(0, -1);
+      break;
+    default: {
+      const unreachable: never = error.kind;
+      return unreachable;
+    }
+  }
+  return spaceCjkLatin(`原因：${body}。`);
+}
+
 /**
  * `PlanFailure` → 一句原因。`now` 只用在 Gemini 沒有 `retryAfterSec` 時算太平洋時間的夏令／冬令。
  * `monthlyCapNtd`（選填，T-026）：只有呼叫端傳入金額時，`monthly_cap_reached` 才寫「本月付費上限 NT$… 已用完。」；
