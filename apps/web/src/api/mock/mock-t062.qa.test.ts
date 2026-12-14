@@ -18,13 +18,13 @@ describe('T-062 QA: mock noon variants (AC-T62-12)', () => {
         expect(c.value.failure.error.kind).toBe('plan_not_ready');
       }
     }
-    const before = await client.planToday?.();
-    expect(before?.ok && before.value.status).toBe('failed');
+    const before = await client.planToday();
+    expect(before.ok && before.value.status).toBe('failed');
     const r = await client.noonToday(true);
     expect(r.ok && r.value.status).toBe('ready');
-    const plan = await client.planToday?.();
-    expect(plan?.ok && plan.value.status).toBe('ready');
-    if (r.ok && r.value.status === 'ready' && plan?.ok && plan.value.status === 'ready') {
+    const plan = await client.planToday();
+    expect(plan.ok && plan.value.status).toBe('ready');
+    if (r.ok && r.value.status === 'ready' && plan.ok && plan.value.status === 'ready') {
       expect(r.value.cardIds).toEqual(plan.value.cardIds);
       expect(r.value.cardIds).toHaveLength(25);
       expect(r.value.noonFallbackReason).toBeNull();
@@ -34,8 +34,8 @@ describe('T-062 QA: mock noon variants (AC-T62-12)', () => {
 
   it('(QA-T62-23) (AC-T62-12) list-pending keeps the plan failed and the list pending; simplified variants come back the same through noonToday', async () => {
     const pending = createMockApi('?noon=list-pending').client;
-    const p = await pending.planToday?.();
-    expect(p?.ok && p.value.status).toBe('failed');
+    const p = await pending.planToday();
+    expect(p.ok && p.value.status).toBe('failed');
     for (let i = 0; i < 4; i += 1) {
       const r = await pending.noonToday(i % 2 === 0);
       expect(r.ok && r.value.status).toBe('pending');
@@ -45,21 +45,21 @@ describe('T-062 QA: mock noon variants (AC-T62-12)', () => {
       const r = await c.noonToday(false);
       expect(r.ok && r.value.status === 'ready' && r.value.cardIds.length).toBe(n);
       expect(r.ok && r.value.status === 'ready' && r.value.noonFallbackReason).toBe('llm_batch_failed');
-      const cards = r.ok && r.value.status === 'ready' ? await c.listCards?.(r.value.cardIds) : undefined;
+      const cards = r.ok && r.value.status === 'ready' ? await c.listCards(r.value.cardIds) : undefined;
       expect(cards?.ok && cards.value.length).toBe(n);
     }
   });
 
   it('(QA-T62-24) (AC-T62-12) existing variants keep their behaviour; an unknown ?noon= value is the default 25 with no reason; MOCK_SCENARIOS is unchanged', async () => {
-    const empty = await createMockApi('?scenario=empty').client.planToday?.();
-    expect(empty?.ok && empty.value.status === 'ready' && empty.value.cardIds.length).toBe(0);
-    const pend = await createMockApi('?scenario=prep-pending').client.planToday?.();
-    expect(pend?.ok && pend.value.status).toBe('pending');
-    const short = await createMockApi('?noon=short').client.planToday?.();
-    expect(short?.ok && short.value.status === 'ready' && short.value.cardIds.length).toBe(18);
-    const odd = await createMockApi('?noon=bogus').client.planToday?.();
-    expect(odd?.ok && odd.value.status === 'ready' && odd.value.cardIds.length).toBe(25);
-    expect(odd?.ok && odd.value.status === 'ready' && odd.value.noonFallbackReason).toBeNull();
+    const empty = await createMockApi('?scenario=empty').client.planToday();
+    expect(empty.ok && empty.value.status === 'ready' && empty.value.cardIds.length).toBe(0);
+    const pend = await createMockApi('?scenario=prep-pending').client.planToday();
+    expect(pend.ok && pend.value.status).toBe('pending');
+    const short = await createMockApi('?noon=short').client.planToday();
+    expect(short.ok && short.value.status === 'ready' && short.value.cardIds.length).toBe(18);
+    const odd = await createMockApi('?noon=bogus').client.planToday();
+    expect(odd.ok && odd.value.status === 'ready' && odd.value.cardIds.length).toBe(25);
+    expect(odd.ok && odd.value.status === 'ready' && odd.value.noonFallbackReason).toBeNull();
     expect([...MOCK_SCENARIOS]).toEqual(['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline']);
   });
 });
