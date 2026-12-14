@@ -91,6 +91,16 @@ test.describe('walk through five sentences', () => {
       await expect(panel.getByText(/解鎖了/u)).toHaveCount(0);
       await page.getByRole('button', { name: '重錄' }).click();
       await recordAndStop(page);
+      if (n === 1) {
+        // 第 1 句的核心語塊 test line 不在 mock 種子字卡裡，第一次存才會是「已收錄」。
+        await panel.getByRole('button', { name: '存成字卡' }).click();
+        await expect(panel.getByText('✓ 已收錄')).toBeVisible();
+        await page.getByRole('button', { name: '重錄' }).click();
+        await recordAndStop(page);
+        await panel.getByRole('button', { name: '存成字卡' }).click();
+        await expect(panel.getByText('已收藏', { exact: true })).toBeVisible();
+        await expect(panel.getByText(/已經在你的字卡裡了，這次沒有再新增一張。/u)).toBeVisible();
+      }
       if (n < 5) {
         await expect(panel.getByText(`第 ${String(n + 1)} 句解鎖了`)).toBeVisible();
         await page.getByRole('button', { name: '下一句' }).click();
@@ -98,15 +108,8 @@ test.describe('walk through five sentences', () => {
     }
     const panel = page.getByRole('region', { name: '結果' });
     await expect(panel.getByText('全部過關')).toBeVisible();
-    await panel.getByRole('button', { name: '存成字卡' }).click();
-    await expect(panel.getByText('✓ 已收錄')).toBeVisible();
-    await page.getByRole('button', { name: '重錄' }).click();
-    await recordAndStop(page);
-    await panel.getByRole('button', { name: '存成字卡' }).click();
-    await expect(panel.getByText('已收藏', { exact: true })).toBeVisible();
-    await expect(panel.getByText(/已經在你的字卡裡了，這次沒有再新增一張。/u)).toBeVisible();
 
-    await page.getByRole('link', { name: '回今天' }).click();
+    await page.getByRole('link', { name: '回今天', exact: true }).click();
     await expect(page).toHaveURL(/\/$/u);
     await expect(page.getByRole('link', { name: /跟讀闖關 5 句.*完成/u }).first()).toBeVisible();
   });
