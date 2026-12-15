@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toApiErrorBody } from '@english-coach/contracts';
 import type { PlanFailure } from '@english-coach/contracts';
-import { planFailureMessage } from './error-messages';
+import { fallbackReasonMessage, planFailureMessage } from './error-messages';
 
 type ErrorBody = PlanFailure['error'];
 
@@ -112,5 +112,39 @@ describe('planFailureMessage', () => {
     expect(planFailureMessage(f)).toBe('本月付費上限已用完。不會自動改用其他或付費供應商。');
     const noConsent = failure({ kind: 'paid_not_allowed', reason: 'no_consent', provider: 'gemini-paid', capability: 'llm' });
     expect(planFailureMessage(noConsent, new Date(), 300)).toBe('付費供應商要先在設定頁同意並設定每月上限。不會自動改用其他或付費供應商。');
+  });
+});
+
+describe('fallbackReasonMessage', () => {
+  const g = { provider: 'gemini', capability: 'llm' } as const;
+
+  it('(AC-T58-3) (TC-3) each provider kind gives its 「原因：…。」 sentence with spaces at CJK/Latin borders', () => {
+    expect(fallbackReasonMessage(failure({ kind: 'quota_exhausted', ...g, retryAfterSec: 600 }))).toBe('原因：Gemini 的免費額度用完了（語言模型）。');
+    expect(fallbackReasonMessage(failure({ kind: 'rate_limited', ...g }))).toBe('原因：Gemini 暫時太忙。');
+    expect(fallbackReasonMessage(failure({ kind: 'unavailable', ...g }))).toBe('原因：Gemini 暫時無法使用。');
+    expect(fallbackReasonMessage(failure({ kind: 'invalid_response', ...g }))).toBe('原因：語言模型回傳的內容格式不對。');
+    expect(fallbackReasonMessage(failure({ kind: 'not_configured', ...g }))).toBe('原因：Gemini 還沒設定金鑰。');
+    expect(fallbackReasonMessage(failure({ kind: 'auth', ...g }))).toBe('原因：Gemini 的金鑰無效或沒有權限。');
+    expect(fallbackReasonMessage(failure({ kind: 'region_blocked', ...g }))).toBe('原因：Gemini 不支援目前的伺服器地區。');
+  });
+
+  it('(AC-T58-3) (TC-3) timeout uses timeout_sec when present, otherwise no seconds', () => {
+    expect(fallbackReasonMessage(failure({ kind: 'timeout', ...g }, { timeout_sec: 8 }))).toBe('原因：Gemini 超過 8 秒沒有回應。');
+    expect(fallbackReasonMessage(failure({ kind: 'timeout', ...g }, { timeout_sec: null }))).toBe('原因：Gemini 沒有回應。');
+  });
+
+  it('(AC-T58-3) (TC-3) a missing provider is written as 服務; paid providers keep 「（付費）」', () => {
+    expect(fallbackReasonMessage(failure({ kind: 'unavailable' }))).toBe('原因：服務暫時無法使用。');
+    expect(fallbackReasonMessage(failure({ kind: 'unavailable', provider: 'gemini-paid' }))).toBe('原因：Gemini（付費）暫時無法使用。');
+  });
+
+  it('(AC-T58-3) (TC-3) other kinds, including paid_not_allowed and news_unavailable, never hide the reason', () => {
+    for (const kind of ['db_failed', 'internal', 'storage_failed', 'paid_not_allowed', 'news_unavailable'] as const) {
+      expect(fallbackReasonMessage(failure({ kind }))).toBe('原因：發生未預期的錯誤。');
+    }
+  });
+
+  it('(AC-T58-3) (TC-3) does not change planFailureMessage for the failed card', () => {
+    expect(planFailureMessage(failure({ kind: 'unavailable', ...g }))).toBe('Gemini暫時無法使用。不會自動改用其他或付費供應商。');
   });
 });

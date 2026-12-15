@@ -14,6 +14,14 @@ describe('provider-labels (AC-T20-14)', () => {
     expect(Object.values(VOICE_LABELS)).toEqual(['Ava（女聲）', 'Andrew（男聲）', 'Kore（女聲）', 'Puck（男聲）']);
   });
 
+  it('(AC-T58-4) (TC-4) every label differs from its raw ID, so a raw ID never shows on screen', () => {
+    for (const id of PROVIDER_IDS) expect(PROVIDER_LABELS[id]).not.toBe(id);
+    for (const id of LLM_MODEL_IDS) expect(MODEL_LABELS[id]).not.toBe(id);
+    for (const id of VOICE_IDS) expect(VOICE_LABELS[id]).not.toBe(id);
+    expect(PROVIDER_LABELS.gemini).toBe('Gemini');
+    expect(MODEL_LABELS['gemini-3.5-flash-lite']).toBe('Gemini 3.5 Flash-Lite');
+  });
+
   it('(AC-T20-14) (TC-21) the tables are exhaustive Records, so a missing ID is a compile error', () => {
     expectTypeOf<keyof typeof PROVIDER_LABELS>().toEqualTypeOf<ProviderId>();
     expectTypeOf<keyof typeof MODEL_LABELS>().toEqualTypeOf<LlmModelId | SttModelId>();
