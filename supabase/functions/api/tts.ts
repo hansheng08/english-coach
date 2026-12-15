@@ -77,14 +77,14 @@ export const postTts: TtsRoute = async (req, ctx, deps) => {
     { path, text, voice: voice.value },
   );
   if (!ensured.ok) return failure(ensured.error);
-  const { cached, durationMs, ttsProvider } = ensured.value;
+  const { cached, durationMs, ttsProvider, path: usedPath } = ensured.value;
 
-  const signed = await store.signedUrl(path);
+  const signed = await store.signedUrl(usedPath);
   if (!signed.ok) return failure(signed.error);
 
   const response = TtsResponseSchema.safeParse({
     audioUrl: signed.value,
-    path,
+    path: usedPath,
     durationMs,
     cached,
     meta: { ttsProvider, voice: voice.value },

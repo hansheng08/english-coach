@@ -427,7 +427,18 @@ describe('POST /shadow/attempts plan, settings and reference (AC-T30-2, AC-T30-3
     const zero = setup({ find: () => Promise.resolve(ok({ bytes: 0 })) });
     expect((await zero.post(goodForm())).status).toBe(200);
     expect(zero.synthesize).toHaveBeenCalledTimes(1);
-    expect(zero.ttsUpload).toHaveBeenCalledTimes(1);
+    // 主路徑與副本都是 0 位元組：不寫任何物件（AC-T64-4）。
+    expect(zero.ttsUpload).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T64-6) (TC-6) a 0-byte main path without a repair copy: scored normally, only the repair copy is inserted, no validation error', async () => {
+    const h = setup({ find: (p) => Promise.resolve(ok(p.endsWith('.r1.mp3') ? null : { bytes: 0 })) });
+    const res = await h.post(goodForm());
+    expect(res.status).toBe(200);
+    expect(ShadowResultSchema.safeParse(await res.json()).success).toBe(true);
+    expect(h.synthesize).toHaveBeenCalledTimes(1);
+    expect(h.ttsUpload).toHaveBeenCalledTimes(1);
+    expect(h.ttsUpload.mock.calls[0]?.[0].endsWith('.r1.mp3')).toBe(true);
   });
 
   it('(AC-T30-10) (TC-21) invalid stored settings are 500 internal; a refused paid provider is 403 with no provider_call', async () => {
