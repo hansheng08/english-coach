@@ -20,6 +20,7 @@ import {
   type ProviderId,
   type Result,
   type ShadowItem,
+  type StoragePath,
   type TtsProvider,
   type UserId,
   type VoiceId,
@@ -38,7 +39,7 @@ import type { TtsStore } from '../db/tts-store.ts';
 import type { FetchLike } from '../news/http.ts';
 import { findArticle, type IngestDeps, type NewsEvent } from '../news/ingest.ts';
 import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle } from '../news/rewrite.ts';
-import { ttsObjectPath } from '../tts/cache.ts';
+import { isTtsObjectDamaged, ttsObjectPath, ttsRepairPath } from '../tts/cache.ts';
 import {
   failing,
   leaseAndFreeze,
@@ -370,25 +371,39 @@ async function pregenerateTts(
   for (const item of items) {
     const text = normalizeTtsText(item.text);
     const path = await ttsObjectPath(userId, voice, text);
+    const synthesizeAndInsert = async (target: StoragePath): Promise<StoragePath | null> => {
+      sent ??= { provider: provider.id, voice };
+      const startedAt = deps.now().getTime();
+      const audio = await provider.synthesize(text, voice, { timeoutMs: PREGENERATE_TTS_TIMEOUT_MS });
+      const recorded = await deps.recordCall({
+        capability: 'tts',
+        provider: provider.id,
+        model: null,
+        tier: provider.tier,
+        errorKind: audio.ok ? null : audio.error.kind,
+        latencyMs: deps.now().getTime() - startedAt,
+      });
+      if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);
+      const uploaded = audio.ok ? await deps.ttsStore.upload(target, audio.value.audio, audio.value.mime) : null;
+      return uploaded !== null && uploaded.ok ? target : null;
+    };
     const found = await deps.ttsStore.find(path);
-    if (found.ok && found.value !== null) {
+    if (found.ok && found.value !== null && !isTtsObjectDamaged(found.value.bytes)) {
       out.push({ ...item, tts_path: path });
       continue;
     }
-    sent ??= { provider: provider.id, voice };
-    const startedAt = deps.now().getTime();
-    const audio = await provider.synthesize(text, voice, { timeoutMs: PREGENERATE_TTS_TIMEOUT_MS });
-    const recorded = await deps.recordCall({
-      capability: 'tts',
-      provider: provider.id,
-      model: null,
-      tier: provider.tier,
-      errorKind: audio.ok ? null : audio.error.kind,
-      latencyMs: deps.now().getTime() - startedAt,
-    });
-    if (!recorded.ok) deps.logLine(`plan recordCall kind=${recorded.error.kind}`);
-    const uploaded = audio.ok ? await deps.ttsStore.upload(path, audio.value.audio, audio.value.mime) : null;
-    out.push({ ...item, tts_path: uploaded !== null && uploaded.ok ? path : null });
+    if (!found.ok || found.value === null) {
+      out.push({ ...item, tts_path: await synthesizeAndInsert(path) });
+      continue;
+    }
+    // 主路徑損壞（§4.12.1）：改用修復副本，絕不寫損壞的主路徑。
+    const repairPath = ttsRepairPath(path);
+    const repair = await deps.ttsStore.find(repairPath);
+    if (repair.ok && repair.value !== null) {
+      out.push({ ...item, tts_path: isTtsObjectDamaged(repair.value.bytes) ? null : repairPath });
+      continue;
+    }
+    out.push({ ...item, tts_path: await synthesizeAndInsert(repairPath) });
   }
   return { items: out, sent };
 }

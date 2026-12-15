@@ -17,6 +17,17 @@ export async function ttsObjectPath(userId: UserId, voice: VoiceId, ttsText: str
   return StoragePathSchema.parse(`${userId.toLowerCase()}/${hash}.mp3`);
 }
 
+/** 修復副本路徑（§4.12.1）：主路徑的 `.mp3` 換成 `.r1.mp3`，同一個 `<user_id>/` 資料夾。 */
+export function ttsRepairPath(path: StoragePath): StoragePath {
+  return StoragePathSchema.parse(path.replace(/\.mp3$/, '.r1.mp3'));
+}
+
+/** 損壞判斷（§4.12.1）：0 位元組，或換算出的長度不是正整數（1、2 位元組也算）。 */
+export function isTtsObjectDamaged(bytes: number): boolean {
+  const durationMs = mp3DurationMs(bytes);
+  return bytes <= 0 || !Number.isInteger(durationMs) || durationMs <= 0;
+}
+
 /** §5.6.3 的位元率換算（48 kbps mp3）：Azure adapter 與快取命中用同一個公式。 */
 export function mp3DurationMs(bytes: number): number {
   return Math.round((bytes * 8) / 48);

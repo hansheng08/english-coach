@@ -109,7 +109,8 @@ describe('T-021 QA POST /tts route', () => {
     const s = setup();
     const res = await s.post(JSON.stringify({ text: '  Hello /\n  world  ' }));
     expect(res.status).toBe(200);
-    expect(s.found).toEqual([HELLO_AVA]);
+    // T-064-fix1（AC-T64-5、ARCH §4.12.1 ⑤）：主路徑不存在時合成並 insert 後，會重新 find 同一主路徑一次。
+    expect(s.found).toEqual([HELLO_AVA, HELLO_AVA]);
     expect(s.synthesize.mock.calls[0]?.[0]).toBe('Hello world');
     expect(s.synthesize.mock.calls[0]?.[1]).toBe(DEFAULT_TTS_VOICE);
     expect(s.synthesize.mock.calls[0]?.[2]).toEqual({ timeoutMs: TTS_TIMEOUT_MS });
@@ -124,7 +125,8 @@ describe('T-021 QA POST /tts route', () => {
     const s = setup({ store: { readVoice: () => Promise.resolve(ok(ANDREW)) } });
     const res = await s.post(JSON.stringify({ text: 'Hello world' }));
     expect(res.status).toBe(200);
-    expect(s.found).toEqual([HELLO_ANDREW]);
+    // T-064-fix1（AC-T64-5、ARCH §4.12.1 ⑤）：主路徑不存在時合成並 insert 後，會重新 find 同一主路徑一次。
+    expect(s.found).toEqual([HELLO_ANDREW, HELLO_ANDREW]);
     expect(s.synthesize.mock.calls[0]?.[1]).toBe(ANDREW);
     expect(TtsResponseSchema.parse(await res.json()).meta.voice).toBe(ANDREW);
   });
