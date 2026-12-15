@@ -23,7 +23,6 @@ export const CATEGORY_NAMES: Readonly<Record<NewsCategory, string>> = {
 
 /** 過渡期入口的說明句（`home.md` §4）：還沒上線的目的頁。 */
 export const NOT_OPEN = {
-  shadowing: '跟讀闖關還沒開放。',
   record: '晚上作答還沒開放。',
   diagnosis: '診斷頁還沒開放。',
   retell: '跟讀改寫還沒開放。',
@@ -31,7 +30,7 @@ export const NOT_OPEN = {
 
 /** 各時段每一步的「還沒開放」說明；`null`＝已經有頁面。 */
 export const STEP_NOT_OPEN: Readonly<Record<Slot, readonly (string | null)[]>> = {
-  morning: [null, NOT_OPEN.shadowing],
+  morning: [null, null],
   noon: [null],
   evening: [NOT_OPEN.record, NOT_OPEN.diagnosis, NOT_OPEN.retell],
 };

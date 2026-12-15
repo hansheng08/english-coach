@@ -46,7 +46,10 @@ describe('T-026 QA home probes', () => {
     await screen.findByText('今天的素材還在準備');
     const morning = panel('早上 07:30 開始');
     const evening = panel('晚上 21:00 開始');
-    expect(within(morning).getByText('跟讀闖關還沒開放。')).toBeTruthy();
+    // T-031 上線後 /shadow 已開放：NOT_OPEN.shadowing 句子刪除（home.md §4 拆除規則），準備中仍是等待列、不是連結。
+    expect(within(morning).queryByText('跟讀闖關還沒開放。')).toBeNull();
+    expect(within(morning).getByText('跟讀闖關 5 句')).toBeTruthy();
+    expect(within(morning).queryAllByRole('link')).toHaveLength(0);
     expect(within(morning).getByText('0／2 完成')).toBeTruthy();
     expect(within(evening).getByText('晚上作答還沒開放。')).toBeTruthy();
     expect(within(evening).getByText('診斷頁還沒開放。')).toBeTruthy();

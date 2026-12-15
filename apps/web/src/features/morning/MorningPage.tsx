@@ -4,11 +4,13 @@ import type { NewsCategory, SettingsResponse } from '@english-coach/contracts';
 import { slotAt, taipeiMinuteOfDay } from '@english-coach/domain';
 import { useApi } from '../../api';
 import { AccountMenu } from '../../ui/AccountMenu';
+import { fallbackReasonMessage } from '../../ui/error-messages';
 import { slotEyebrow } from '../../ui/noon-list';
 import { ChunkSheet } from './ChunkSheet';
 import { LookupPanel } from './LookupPanel';
 import styles from './Morning.module.css';
 import { PrepCard } from './PrepCard';
+import { PrepMetaLine } from './PrepMetaLine';
 import { startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
 import { Pips, SayBar } from './SayBar';
@@ -73,9 +75,13 @@ function FallbackNote({ plan }: { readonly plan: ReadyPlan }) {
   }, [client, plan.article.id]);
   if (title === null) return null;
   return (
-    <div className={styles['softNote']}>
+    <div className={styles['softNote']} role="note">
       <p className={styles['softTitle']}>{title}</p>
-      <p className={styles['softBody']}>AI、軟體工程、半導體產業三類今天都沒有新文章，改用最近一篇還沒讀過的文章。</p>
+      <p className={styles['softBody']}>
+        {plan.fallbackReason === null
+          ? 'AI、軟體工程、半導體產業三類今天都沒有新文章，改用最近一篇還沒讀過的文章。'
+          : fallbackReasonMessage(plan.fallbackReason)}
+      </p>
     </div>
   );
 }
@@ -235,7 +241,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
         <div className={styles['chips']}>
           <span className={styles['chip']}>{CATEGORY_NAMES[plan.actualCategory]}</span>
         </div>
-        {plan.isFallbackArticle ? (
+        {plan.isFallbackArticle || plan.fallbackReason !== null ? (
           <FallbackNote plan={plan} />
         ) : plan.categorySkipped.length > 0 ? (
           <p className={styles['skip']}>{skipExplanation(plan)}</p>
@@ -266,6 +272,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
             </span>
           ))}
         </p>
+        <PrepMetaLine meta={plan.meta} />
       </article>
       <div className={styles['rail']}>
         {wide && opened === undefined ? <SayBar variant="panel" view={view} chunks={chunks} {...sayHandlers} /> : null}

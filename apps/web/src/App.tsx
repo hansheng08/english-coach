@@ -5,6 +5,7 @@ import { useApi } from './api';
 import { AddCardPage } from './features/add-card/AddCardPage';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
+import { ChallengePage } from './features/morning/ChallengePage';
 import { MorningPage } from './features/morning/MorningPage';
 import { NoonPage } from './features/noon/NoonPage';
 import { RecordsPage } from './features/records/RecordsPage';
@@ -110,6 +111,14 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <MorningPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/shadow"
+          element={
+            <RequireSession>
+              <ChallengePage />
             </RequireSession>
           }
         />
