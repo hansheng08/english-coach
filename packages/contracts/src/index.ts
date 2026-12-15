@@ -41,3 +41,4 @@ export * from './plan.ts';
 export * from './tts.ts';
 export * from './resume.ts';
 export * from './shadow.ts';
+export * from './question.ts';
