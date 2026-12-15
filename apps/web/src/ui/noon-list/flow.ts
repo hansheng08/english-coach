@@ -110,10 +110,6 @@ export function startNoonFlow(client: ApiClient, emit: (state: NoonListState) =>
 
   async function enter(): Promise<void> {
     const { planToday } = client;
-    if (planToday === undefined) {
-      set({ kind: 'error', error: { kind: 'internal', message: 'planToday is not available' } });
-      return;
-    }
     let plan = await planToday();
     for (let waited = 0; ; waited += PLAN_POLL_MS) {
       if (isCancelled()) return;

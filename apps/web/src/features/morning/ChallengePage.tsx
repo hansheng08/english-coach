@@ -89,7 +89,7 @@ function Runner({ plan, shadow, recorder: recorderDeps }: { readonly plan: Ready
   useEffect(() => {
     if (total === 0 || passed.size < total || sent.current) return;
     sent.current = true;
-    fireAndForget(client.checkin?.({ planDate, slot: 'morning', step: 'shadowing', status: 'completed' }));
+    fireAndForget(client.checkin({ planDate, slot: 'morning', step: 'shadowing', status: 'completed' }));
   }, [client, planDate, passed, total]);
 
   const item = items[index];

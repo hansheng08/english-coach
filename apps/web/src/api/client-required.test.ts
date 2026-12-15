@@ -1,4 +1,6 @@
 import { CardIdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema, err, ok } from '@english-coach/contracts';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ApiClient } from './client';
 import { makeTestApiClient } from './test/fakes';
@@ -25,14 +27,51 @@ describe('ApiClient required methods (AC-T20-16)', () => {
     expectTypeOf<ApiClient['listRecentManualCards']>().toBeFunction();
     const client = makeTestApiClient();
     const answers = await Promise.all([
-      client.planToday?.(),
-      client.listCards?.([]),
-      client.listReviewedCardIds?.(PlanDateSchema.parse('2026-12-01')),
-      client.getSrsSettings?.(),
-      client.review?.({ cardId: CardIdSchema.parse('00000000-0000-4000-8000-000000000001'), mode: 'A', rating: 'fast' }),
-      client.checkin?.({ planDate: PlanDateSchema.parse('2026-12-01'), slot: 'noon', step: 'slot', status: 'opened' }),
+      client.planToday(),
+      client.listCards([]),
+      client.listReviewedCardIds(PlanDateSchema.parse('2026-12-01')),
+      client.getSrsSettings(),
+      client.review({ cardId: CardIdSchema.parse('00000000-0000-4000-8000-000000000001'), mode: 'A', rating: 'fast' }),
+      client.checkin({ planDate: PlanDateSchema.parse('2026-12-01'), slot: 'noon', step: 'slot', status: 'opened' }),
     ]);
-    for (const a of answers) expect(a !== undefined && !a.ok && a.error.message).toMatch(/^not stubbed:/u);
+    for (const a of answers) expect(!a.ok && a.error.message).toMatch(/^not stubbed:/u);
+  });
+
+  it('(AC-T34-14) (TC-16) an ApiClient missing any of the six methods does not type-check', () => {
+    const full = makeTestApiClient();
+    const { planToday, ...noPlan } = full;
+    const { listCards, ...noListCards } = full;
+    const { listReviewedCardIds, ...noReviewed } = full;
+    const { getSrsSettings, ...noSrs } = full;
+    const { review, ...noReview } = full;
+    const { checkin, ...noCheckin } = full;
+    expectTypeOf(noPlan).not.toExtend<ApiClient>();
+    expectTypeOf(noListCards).not.toExtend<ApiClient>();
+    expectTypeOf(noReviewed).not.toExtend<ApiClient>();
+    expectTypeOf(noSrs).not.toExtend<ApiClient>();
+    expectTypeOf(noReview).not.toExtend<ApiClient>();
+    expectTypeOf(noCheckin).not.toExtend<ApiClient>();
+    expect([planToday, listCards, listReviewedCardIds, getSrsSettings, review, checkin].every((m) => typeof m === 'function')).toBe(true);
+  });
+
+  it('(AC-T34-14) (TC-17) no leftover optional-call guards for the six methods in the client and feature sources', () => {
+    const dir = fileURLToPath(new URL('..', import.meta.url));
+    const names = '(?:planToday|listCards|listReviewedCardIds|getSrsSettings|review|checkin)';
+    const bad = new RegExp(`${names}\\s*(?:\\?\\.|\\?\\?|===\\s*undefined)|(?:\\?\\.|===\\s*undefined\\s*\\|\\|)\\s*${names}`, 'u');
+    const files = [
+      'api/client.ts',
+      'api/index.ts',
+      'api/supabase/index.ts',
+      'api/mock/index.ts',
+      'features/noon/NoonPage.tsx',
+      'features/home/HomePage.tsx',
+      'features/home/planFlow.ts',
+      'features/morning/MorningPage.tsx',
+      'features/morning/ChallengePage.tsx',
+      'features/morning/planFlow.ts',
+      'ui/noon-list/flow.ts',
+    ];
+    for (const f of files) expect(readFileSync(`${dir}${f}`, 'utf8').split('\n').filter((l) => bad.test(l))).toEqual([]);
   });
 
   it('(AC-T20-16) (TC-23) ttsResolver turns the client answers into URLs', async () => {

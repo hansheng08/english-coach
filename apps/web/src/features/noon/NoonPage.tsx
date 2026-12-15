@@ -37,9 +37,6 @@ const failed = (e: AppError): LoadState => ({ kind: 'error', text: errorText(e) 
 /** 名單已凍結：只讀卡、今天已評過的卡與間隔設定（不再碰計畫或名單端點）。 */
 async function load(client: ApiClient, list: NoonList): Promise<LoadState> {
   const { listCards, listReviewedCardIds, getSrsSettings } = client;
-  if (listCards === undefined || listReviewedCardIds === undefined || getSrsSettings === undefined) {
-    return failed({ kind: 'internal', message: 'noon api methods are not available' });
-  }
   const [cards, reviewed, srs] = await Promise.all([listCards(list.cardIds), listReviewedCardIds(list.planDate), getSrsSettings()]);
   if (!cards.ok) return failed(cards.error);
   if (!reviewed.ok) return failed(reviewed.error);
@@ -226,10 +223,6 @@ function NoonSession({ data }: { readonly data: Loaded }) {
 
   const sendCheckin = useCallback(
     async (status: CheckinEvent['status'], step: string) => {
-      if (client.checkin === undefined) {
-        setCheckinError(errorText({ kind: 'internal', message: 'checkin is not available' }));
-        return;
-      }
       const result = await client.checkin({ planDate: list.planDate, slot: 'noon', step, status });
       if (!result.ok) setCheckinError(errorText(result.error));
     },
@@ -250,10 +243,6 @@ function NoonSession({ data }: { readonly data: Loaded }) {
   const rate = useCallback(
     async (rating: ReviewRating) => {
       if (view === undefined || busy) return;
-      if (client.review === undefined) {
-        setError(errorText({ kind: 'internal', message: 'review is not available' }));
-        return;
-      }
       setBusy(true);
       const result = await client.review({ cardId: view.card.id, mode: view.mode === 'B' ? 'B' : 'A', rating });
       setBusy(false);

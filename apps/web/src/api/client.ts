@@ -67,21 +67,18 @@ export interface ApiClient {
   saveSettings(patch: SettingsPatch): Promise<Result<SettingsResponse, AppError>>;
   /** POST /noon/today（§4.14.6）：本體永遠 `{ retry }`；只有「重試」鈕傳 `true`。`signal` 傳給 fetch。 */
   noonToday(retry: boolean, signal?: AbortSignal): Promise<Result<NoonToday, AppError>>;
-  // T-033 的六個方法（§9.1.7 過渡 1）。T-034 本想改回必填（AC-T34-14），但 QA 擁有的探針
-  // （`mock-t062.qa.test.ts`、`noon-client.qa.test.ts`）與範圍外的 `features/morning/**`、`ui/noon-list/flow.ts`
-  // 仍用 `?.`／`=== undefined`，改成必填會讓 `pnpm lint` 失敗；照任務單停下，見 docs/reports/T-034.md。
   /** POST /plan/today（冪等）。 */
-  planToday?: () => Promise<Result<DailyPlan, AppError>>;
+  planToday: () => Promise<Result<DailyPlan, AppError>>;
   /** 讀 `card` 表（只回請求的 id 中讀得到的）。 */
-  listCards?: (ids: readonly CardId[]) => Promise<Result<readonly Card[], AppError>>;
+  listCards: (ids: readonly CardId[]) => Promise<Result<readonly Card[], AppError>>;
   /** 這個台北日期已評過的卡（`card_review.review_date`）。 */
-  listReviewedCardIds?: (planDate: PlanDate) => Promise<Result<readonly CardId[], AppError>>;
+  listReviewedCardIds: (planDate: PlanDate) => Promise<Result<readonly CardId[], AppError>>;
   /** `profile.settings.srs`；缺就用預設值。 */
-  getSrsSettings?: () => Promise<Result<SrsSettings, AppError>>;
+  getSrsSettings: () => Promise<Result<SrsSettings, AppError>>;
   /** POST /reviews；今天已評過回 `conflict`。 */
-  review?: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
+  review: (req: ReviewRequest) => Promise<Result<Card, AppError>>;
   /** POST /checkins（冪等）。 */
-  checkin?: (e: CheckinEvent) => Promise<Result<null, AppError>>;
+  checkin: (e: CheckinEvent) => Promise<Result<null, AppError>>;
   /** 把晚上錄音上傳到 `audio` bucket 的 `<user_id>/evening/<uploadId>.webm`（§4.16.0）；物件已存在算成功。 */
   uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
   /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
