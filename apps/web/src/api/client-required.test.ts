@@ -1,6 +1,4 @@
 import { CardIdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema, err, ok } from '@english-coach/contracts';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { ApiClient } from './client';
 import { makeTestApiClient } from './test/fakes';
@@ -55,23 +53,20 @@ describe('ApiClient required methods (AC-T20-16)', () => {
   });
 
   it('(AC-T34-14) (TC-17) no leftover optional-call guards for the six methods in the client and feature sources', () => {
-    const dir = fileURLToPath(new URL('..', import.meta.url));
-    const names = '(?:planToday|listCards|listReviewedCardIds|getSrsSettings|review|checkin)';
+    const names = '\\b(?:planToday|listCards|listReviewedCardIds|getSrsSettings|review|checkin)\\b';
     const bad = new RegExp(`${names}\\s*(?:\\?\\.|\\?\\?|===\\s*undefined)|(?:\\?\\.|===\\s*undefined\\s*\\|\\|)\\s*${names}`, 'u');
-    const files = [
-      'api/client.ts',
-      'api/index.ts',
-      'api/supabase/index.ts',
-      'api/mock/index.ts',
-      'features/noon/NoonPage.tsx',
-      'features/home/HomePage.tsx',
-      'features/home/planFlow.ts',
-      'features/morning/MorningPage.tsx',
-      'features/morning/ChallengePage.tsx',
-      'features/morning/planFlow.ts',
-      'ui/noon-list/flow.ts',
-    ];
-    for (const f of files) expect(readFileSync(`${dir}${f}`, 'utf8').split('\n').filter((l) => bad.test(l))).toEqual([]);
+    const scanned = {
+      ...import.meta.glob<string>('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }),
+      ...import.meta.glob<string>(['../features/noon/**/*.{ts,tsx}', '../features/home/**/*.{ts,tsx}', '../features/morning/**/*.{ts,tsx}', '../ui/noon-list/flow.ts'], { query: '?raw', import: 'default', eager: true }),
+    };
+    expect(Object.keys(scanned).length).toBeGreaterThan(40);
+    expect(Object.keys(scanned)).toEqual(expect.arrayContaining(['./client.ts', './mock/mock.test.ts', './supabase/supabase.test.ts', './shadow-client.test.ts', '../ui/noon-list/flow.ts']));
+    // 唯一豁免：測試輔助函式用自己的選項物件（本來就是選填）提供預設值。
+    const helperOptionDefault = /\b(?:s|o|opts|options|overrides)\.(?:client\??\.)?(?:planToday|listCards|listReviewedCardIds|getSrsSettings|review|checkin)\s*\?\?/u;
+    for (const [path, source] of Object.entries(scanned)) {
+      const hits = source.split('\n').filter((l) => bad.test(l) && !helperOptionDefault.test(l));
+      expect({ path, hits }).toEqual({ path, hits: [] });
+    }
   });
 
   it('(AC-T20-16) (TC-23) ttsResolver turns the client answers into URLs', async () => {

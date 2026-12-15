@@ -104,9 +104,9 @@ describe('submitShadowAttempt (mock)', () => {
 
   it('(AC-T31-4) (TC-4) recognizedText is the original sentence with words removed; the plan has 5 news items', async () => {
     const { client } = createMockApi('');
-    const plan = await client.planToday?.();
-    expect(plan?.ok && plan.value.status === 'ready').toBe(true);
-    if (!plan?.ok || plan.value.status !== 'ready') return;
+    const plan = await client.planToday();
+    expect(plan.ok && plan.value.status === 'ready').toBe(true);
+    if (!plan.ok || plan.value.status !== 'ready') return;
     const items = plan.value.shadowItems;
     expect(items).toHaveLength(5);
     expect(items.every((i) => i.source === 'news' && i.tts_path === null)).toBe(true);
