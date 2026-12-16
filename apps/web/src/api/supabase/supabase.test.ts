@@ -161,8 +161,8 @@ describe('supabase api client: noon methods', () => {
       masteredAt: null,
     };
     const { client, fetchFake } = noonClient(() => json(200, card));
-    const r = await client.review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
-    expect(r?.ok && r.value.schedule.state).toBe('reviewing');
+    const r = await client.review({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
+    expect(r.ok && r.value.schedule.state).toBe('reviewing');
     expect(fetchFake).toHaveBeenCalledTimes(1);
     const [url, init] = fetchFake.mock.calls[0] ?? [];
     expect(url).toBe(`${FUNCTIONS}/reviews`);
@@ -175,36 +175,36 @@ describe('supabase api client: noon methods', () => {
 
   it('(AC-T33-13) (TC-16) no token → unauthenticated without any request; the unstubbed factory method returns internal "not stubbed:"', async () => {
     const { client, fetchFake } = noonClient(() => json(200, {}), null);
-    const r = await client.planToday?.();
-    expect(r && !r.ok && r.error.kind).toBe('unauthenticated');
+    const r = await client.planToday();
+    expect(!r.ok && r.error.kind).toBe('unauthenticated');
     expect(fetchFake).not.toHaveBeenCalled();
-    const stub = await makeTestApiClient().review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
-    expect(stub && !stub.ok && stub.error.kind).toBe('internal');
-    expect(stub && !stub.ok && stub.error.message).toContain('not stubbed:');
+    const stub = await makeTestApiClient().review({ cardId: CardIdSchema.parse(CARD_ID), mode: 'A', rating: 'fast' });
+    expect(!stub.ok && stub.error.kind).toBe('internal');
+    expect(!stub.ok && stub.error.message).toContain('not stubbed:');
   });
 
   it('(AC-T33-6) a 409 from /reviews becomes a conflict error; other error bodies keep their kind', async () => {
     const conflict = noonClient(() => json(409, { error: { kind: 'conflict', message: 'x', retryable: false } }));
-    const a = await conflict.client.review?.({ cardId: CardIdSchema.parse(CARD_ID), mode: 'B', rating: 'forgot' });
-    expect(a && !a.ok && a.error).toMatchObject({ kind: 'conflict', entity: 'card' });
+    const a = await conflict.client.review({ cardId: CardIdSchema.parse(CARD_ID), mode: 'B', rating: 'forgot' });
+    expect(!a.ok && a.error).toMatchObject({ kind: 'conflict', entity: 'card' });
     const down = noonClient(() => json(500, { error: { kind: 'db_failed', message: 'x', retryable: true } }));
-    const b = await down.client.checkin?.({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'slot', status: 'opened' });
-    expect(b && !b.ok && b.error.kind).toBe('db_failed');
+    const b = await down.client.checkin({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'slot', status: 'opened' });
+    expect(!b.ok && b.error.kind).toBe('db_failed');
   });
 
   it('(AC-T33-7) checkin treats 204 as success and posts the event', async () => {
     const { client, fetchFake } = noonClient(() => new Response(null, { status: 204 }));
-    const r = await client.checkin?.({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'cards', status: 'completed' });
+    const r = await client.checkin({ planDate: PlanDateSchema.parse(TODAY), slot: 'noon', step: 'cards', status: 'completed' });
     expect(r).toEqual({ ok: true, value: null });
     expect(fetchFake.mock.calls[0]?.[0]).toBe(`${FUNCTIONS}/checkins`);
   });
 
   it('(AC-T33-1) planToday parses a DailyPlan; an unexpected shape is internal', async () => {
     const pending = noonClient(() => json(200, { status: 'pending', planDate: TODAY }));
-    expect(await pending.client.planToday?.()).toEqual({ ok: true, value: { status: 'pending', planDate: TODAY } });
+    expect(await pending.client.planToday()).toEqual({ ok: true, value: { status: 'pending', planDate: TODAY } });
     const bad = noonClient(() => json(200, { status: 'nope' }));
-    const r = await bad.client.planToday?.();
-    expect(r && !r.ok && r.error.kind).toBe('internal');
+    const r = await bad.client.planToday();
+    expect(!r.ok && r.error.kind).toBe('internal');
   });
 
   it('(AC-T62-1) (TC-1) noonToday posts { retry } with the injected fetch, token and signal; the global fetch is never used', async () => {
@@ -242,29 +242,29 @@ describe('supabase api client: noon methods', () => {
 
   it('(AC-T33-1) listCards reads the card table with the ids and maps the row to a Card; no ids means no request', async () => {
     const { client, fetchFake } = noonClient(() => json(200, [cardRow]));
-    const r = await client.listCards?.([CardIdSchema.parse(CARD_ID)]);
-    expect(r?.ok && r.value[0]).toMatchObject({ id: CARD_ID, chunk: 'wrap up', meaningZh: '收尾', schedule: { state: 'learning', correctCount: 1, intervalStep: 0, dueDate: TODAY } });
+    const r = await client.listCards([CardIdSchema.parse(CARD_ID)]);
+    expect(r.ok && r.value[0]).toMatchObject({ id: CARD_ID, chunk: 'wrap up', meaningZh: '收尾', schedule: { state: 'learning', correctCount: 1, intervalStep: 0, dueDate: TODAY } });
     expect(fetchFake.mock.calls[0]?.[0]).toBe(`${REST}/card?select=*&id=in.(${CARD_ID})`);
     expect(fetchFake.mock.calls[0]?.[1]?.method).toBe('GET');
     fetchFake.mockClear();
-    expect(await client.listCards?.([])).toEqual({ ok: true, value: [] });
+    expect(await client.listCards([])).toEqual({ ok: true, value: [] });
     expect(fetchFake).not.toHaveBeenCalled();
   });
 
   it('(AC-T33-6) listReviewedCardIds filters by review_date and returns the card ids', async () => {
     const { client, fetchFake } = noonClient(() => json(200, [{ card_id: CARD_ID }]));
-    const r = await client.listReviewedCardIds?.(PlanDateSchema.parse(TODAY));
+    const r = await client.listReviewedCardIds(PlanDateSchema.parse(TODAY));
     expect(r).toEqual({ ok: true, value: [CARD_ID] });
     expect(fetchFake.mock.calls[0]?.[0]).toBe(`${REST}/card_review?select=card_id&review_date=eq.${TODAY}`);
   });
 
   it('(AC-T33-5) getSrsSettings uses profile.settings.srs, and the schema defaults when it is missing', async () => {
     const custom = noonClient(() => json(200, [{ settings: { srs: { step_days: [2, 5, 10], after_last_days: 10, forgot_days: 1 } } }]));
-    const a = await custom.client.getSrsSettings?.();
-    expect(a?.ok && a.value.step_days).toEqual([2, 5, 10]);
+    const a = await custom.client.getSrsSettings();
+    expect(a.ok && a.value.step_days).toEqual([2, 5, 10]);
     const missing = noonClient(() => json(200, []));
-    const b = await missing.client.getSrsSettings?.();
-    expect(b?.ok && b.value).toEqual({ step_days: [3, 7, 14], after_last_days: 14, forgot_days: 1 });
+    const b = await missing.client.getSrsSettings();
+    expect(b.ok && b.value).toEqual({ step_days: [3, 7, 14], after_last_days: 14, forgot_days: 1 });
   });
 });
 

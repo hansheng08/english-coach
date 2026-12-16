@@ -86,7 +86,7 @@ function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void 
 /** 今天的打卡；讀不到就當成沒有（首頁沒有這個錯誤的文案）。 */
 function useCheckins(planDate: PlanDate | null): {
   readonly events: readonly CheckinRecord[];
-  /** 送「跳過」（`client.checkin` 不存在時是 `null`）；成功時先重讀打卡紀錄再回。 */
+  /** 送「跳過」（沒有 `planDate` 時是 `null`）；成功時先重讀打卡紀錄再回。 */
   readonly skip: ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
 } {
   const { client } = useApi();
@@ -104,7 +104,7 @@ function useCheckins(planDate: PlanDate | null): {
   const { checkin } = client;
   const skip = useCallback(
     async (slot: Slot, step: SlotStep): Promise<Result<null, AppError>> => {
-      if (checkin === undefined || planDate === null) return err({ kind: 'internal', message: 'checkin is not available' });
+      if (planDate === null) return err({ kind: 'internal', message: 'checkin is not available' });
       const sent = await checkin({ planDate, slot, step, status: 'skipped' });
       if (!sent.ok) return sent;
       const fresh = await client.listCheckins(planDate);
@@ -114,7 +114,7 @@ function useCheckins(planDate: PlanDate | null): {
     },
     [checkin, client, planDate],
   );
-  return { events, skip: checkin === undefined || planDate === null ? null : skip };
+  return { events, skip: planDate === null ? null : skip };
 }
 
 /** 中午名單已凍結時：舊卡／新卡的張數（`collected`＝新卡）與今天已答的張數。 */
@@ -129,12 +129,12 @@ function useNoonStats(list: NoonList | null): NoonStats {
     const isCancelled = (): boolean => cancelled;
     const { listCards, listReviewedCardIds } = client;
     void (async () => {
-      const cards = listCards === undefined ? null : await listCards(list.cardIds);
-      const reviewed = listReviewedCardIds === undefined ? null : await listReviewedCardIds(list.planDate);
+      const cards = await listCards(list.cardIds);
+      const reviewed = await listReviewedCardIds(list.planDate);
       if (isCancelled()) return;
       setStats({
-        collected: cards?.ok === true ? cards.value.filter((c) => c.schedule.state === 'collected').length : null,
-        answered: reviewed?.ok === true ? list.cardIds.filter((id) => reviewed.value.includes(id)).length : null,
+        collected: cards.ok ? cards.value.filter((c) => c.schedule.state === 'collected').length : null,
+        answered: reviewed.ok ? list.cardIds.filter((id) => reviewed.value.includes(id)).length : null,
       });
     })();
     return () => {

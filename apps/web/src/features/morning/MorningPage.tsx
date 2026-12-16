@@ -110,7 +110,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
   useEffect(() => {
     if (sent.current === plan.article.id) return;
     sent.current = plan.article.id;
-    fireAndForget(client.checkin?.({ planDate: plan.planDate, slot: 'morning', step: 'slot', status: 'opened' }));
+    fireAndForget(client.checkin({ planDate: plan.planDate, slot: 'morning', step: 'slot', status: 'opened' }));
     fireAndForget(client.markArticleRead(plan.article.id));
   }, [client, plan]);
 
@@ -122,7 +122,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
   // 跟唸（`morning.md` 增補 §4、§6）：5 個語塊都計滿（含手動 +1）才送一次早上第 1 步 `reading` completed；失敗不顯示。
   const { planDate } = plan;
   const onAllDone = useCallback(() => {
-    fireAndForget(client.checkin?.({ planDate, slot: 'morning', step: 'reading', status: 'completed' }));
+    fireAndForget(client.checkin({ planDate, slot: 'morning', step: 'reading', status: 'completed' }));
   }, [client, planDate]);
   const { session, view } = useShadowSession({ client, chunks, sentences: article.sentences, deps: shadow, onAllDone });
   const current = currentChunk(view.counts, view.active);

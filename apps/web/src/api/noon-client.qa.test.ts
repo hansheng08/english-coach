@@ -29,12 +29,12 @@ afterEach(() => {
 describe('T-033 QA ApiClient noon methods', () => {
   it('(QA-15) (AC-T33-12) (TC-15) un-overridden factory methods for the six new names return internal with not stubbed:', async () => {
     const client = makeTestApiClient();
-    const planToday = await client.planToday?.();
-    const listCards = await client.listCards?.([CARD]);
-    const listReviewed = await client.listReviewedCardIds?.(TODAY);
-    const srs = await client.getSrsSettings?.();
-    const review = await client.review?.({ cardId: CARD, mode: 'A', rating: 'fast' });
-    const checkin = await client.checkin?.({ planDate: TODAY, slot: 'noon', step: 'slot', status: 'opened' });
+    const planToday = await client.planToday();
+    const listCards = await client.listCards([CARD]);
+    const listReviewed = await client.listReviewedCardIds(TODAY);
+    const srs = await client.getSrsSettings();
+    const review = await client.review({ cardId: CARD, mode: 'A', rating: 'fast' });
+    const checkin = await client.checkin({ planDate: TODAY, slot: 'noon', step: 'slot', status: 'opened' });
     for (const [name, result] of [
       ['planToday', planToday],
       ['listCards', listCards],
@@ -44,8 +44,8 @@ describe('T-033 QA ApiClient noon methods', () => {
       ['checkin', checkin],
     ] as const) {
       expect(result, name).toBeDefined();
-      expect(result?.ok, name).toBe(false);
-      if (result !== undefined && !result.ok) {
+      expect(result.ok, name).toBe(false);
+      if (!result.ok) {
         expect(result.error.kind).toBe('internal');
         expect(result.error.message).toContain(`not stubbed: ${name}`);
       }
@@ -58,16 +58,16 @@ describe('T-033 QA ApiClient noon methods', () => {
     const def = createMockApi('');
     const empty = createMockApi('?scenario=empty');
     const short = createMockApi('?noon=short');
-    const defPlan = await def.client.planToday?.();
-    const emptyPlan = await empty.client.planToday?.();
-    const shortPlan = await short.client.planToday?.();
-    expect(defPlan?.ok && defPlan.value.status === 'ready' ? defPlan.value.cardIds : []).toHaveLength(25);
-    expect(emptyPlan?.ok && emptyPlan.value.status === 'ready' ? emptyPlan.value.cardIds : []).toHaveLength(0);
-    const shortIds = shortPlan?.ok && shortPlan.value.status === 'ready' ? shortPlan.value.cardIds : [];
+    const defPlan = await def.client.planToday();
+    const emptyPlan = await empty.client.planToday();
+    const shortPlan = await short.client.planToday();
+    expect(defPlan.ok && defPlan.value.status === 'ready' ? defPlan.value.cardIds : []).toHaveLength(25);
+    expect(emptyPlan.ok && emptyPlan.value.status === 'ready' ? emptyPlan.value.cardIds : []).toHaveLength(0);
+    const shortIds = shortPlan.ok && shortPlan.value.status === 'ready' ? shortPlan.value.cardIds : [];
     expect(shortIds).toHaveLength(18);
-    const shortCards = await short.client.listCards?.(shortIds);
-    expect(shortCards?.ok).toBe(true);
-    if (shortCards?.ok) {
+    const shortCards = await short.client.listCards(shortIds);
+    expect(shortCards.ok).toBe(true);
+    if (shortCards.ok) {
       expect(shortCards.value.filter((c) => c.schedule.dueDate !== null)).toHaveLength(14);
       expect(shortCards.value.filter((c) => c.schedule.dueDate === null)).toHaveLength(4);
     }
@@ -90,7 +90,7 @@ describe('T-033 QA ApiClient noon methods', () => {
       { fetch: fetchImpl, getAccessToken: vi.fn(() => Promise.resolve('k-qa-secret-qa-secret-qa-secret')) },
       { functionsUrl: FUNCTIONS },
     );
-    const result = await client.review?.({ cardId: CARD, mode: 'A', rating: 'hesitant' });
+    const result = await client.review({ cardId: CARD, mode: 'A', rating: 'hesitant' });
     expect(result).toEqual(err({ kind: 'conflict', entity: 'card', message: 'already' }));
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls).toHaveLength(1);
@@ -122,13 +122,13 @@ describe('T-033 QA ApiClient noon methods', () => {
   it('(QA-20) (AC-T33-6) (TC-9) mock review writes the card id into sessionStorage so a new client still lists it', async () => {
     window.sessionStorage.clear();
     const first = createMockApi('');
-    const plan = await first.client.planToday?.();
-    const ids = plan?.ok && plan.value.status === 'ready' ? plan.value.cardIds : [];
+    const plan = await first.client.planToday();
+    const ids = plan.ok && plan.value.status === 'ready' ? plan.value.cardIds : [];
     const cardId = ids[0];
     expect(cardId).toBeDefined();
     if (cardId === undefined) return;
-    const done = await first.client.review?.({ cardId, mode: 'A', rating: 'fast' });
-    expect(done?.ok).toBe(true);
+    const done = await first.client.review({ cardId, mode: 'A', rating: 'fast' });
+    expect(done.ok).toBe(true);
     const stored: string[] = [];
     for (let i = 0; i < window.sessionStorage.length; i += 1) {
       const key = window.sessionStorage.key(i);
@@ -142,8 +142,8 @@ describe('T-033 QA ApiClient noon methods', () => {
     }
     expect(stored).toContain(cardId);
     const reloaded = createMockApi('');
-    const reviewed = await reloaded.client.listReviewedCardIds?.(
-      plan?.ok ? plan.value.planDate : PlanDateSchema.parse('2026-11-29'),
+    const reviewed = await reloaded.client.listReviewedCardIds(
+      plan.ok ? plan.value.planDate : PlanDateSchema.parse('2026-11-29'),
     );
     expect(reviewed).toEqual({ ok: true, value: [cardId] });
   });

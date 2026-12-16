@@ -72,12 +72,7 @@ export function startPlanFlow(client: ApiClient, emit: (state: PlanFlowState) =>
       }, ms);
       timers.add(id);
     });
-  const call = (): Promise<Result<DailyPlan, AppError>> => {
-    const { planToday } = client;
-    return planToday === undefined
-      ? Promise.resolve({ ok: false, error: { kind: 'internal', message: 'planToday is not available' } })
-      : planToday();
-  };
+  const call = (): Promise<Result<DailyPlan, AppError>> => client.planToday();
 
   async function drive(first: Result<DailyPlan, AppError>, autoRetried: boolean): Promise<void> {
     let result = first;

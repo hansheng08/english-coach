@@ -69,10 +69,10 @@ describe('mock api', () => {
 
 async function readyPlan(search: string) {
   const { client } = createMockApi(search);
-  const plan = await client.planToday?.();
-  if (plan === undefined || !plan.ok || plan.value.status !== 'ready') throw new Error('expected a ready plan');
-  const cards = await client.listCards?.(plan.value.cardIds);
-  if (cards === undefined || !cards.ok) throw new Error('expected cards');
+  const plan = await client.planToday();
+  if (!plan.ok || plan.value.status !== 'ready') throw new Error('expected a ready plan');
+  const cards = await client.listCards(plan.value.cardIds);
+  if (!cards.ok) throw new Error('expected cards');
   return { client, plan: plan.value, cards: cards.value };
 }
 
@@ -102,11 +102,11 @@ describe('mock api: noon', () => {
   it('(AC-T33-12) (TC-15) prep-pending answers pending; srs defaults; checkin succeeds; nothing touches the network', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { client } = createMockApi('?scenario=prep-pending');
-    const plan = await client.planToday?.();
-    expect(plan?.ok && plan.value.status).toBe('pending');
-    const srs = await client.getSrsSettings?.();
-    expect(srs?.ok && srs.value.step_days).toEqual([3, 7, 14]);
-    const checkin = await client.checkin?.({ planDate: DEMO_PLAN_DATE, slot: 'noon', step: 'slot', status: 'opened' });
+    const plan = await client.planToday();
+    expect(plan.ok && plan.value.status).toBe('pending');
+    const srs = await client.getSrsSettings();
+    expect(srs.ok && srs.value.step_days).toEqual([3, 7, 14]);
+    const checkin = await client.checkin({ planDate: DEMO_PLAN_DATE, slot: 'noon', step: 'slot', status: 'opened' });
     expect(checkin).toEqual({ ok: true, value: null });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
@@ -133,11 +133,11 @@ describe('mock api: noon', () => {
     const first = plan.cardIds[0];
     if (first === undefined) throw new Error('no card');
     const before = cards.find((c) => c.id === first);
-    const done = await client.review?.({ cardId: first, mode: 'A', rating: 'forgot' });
-    expect(done?.ok && done.value.schedule.state).toBe(before?.schedule.state === 'reviewing' ? 'learning' : before?.schedule.state);
-    const again = await client.review?.({ cardId: first, mode: 'A', rating: 'fast' });
-    expect(again && !again.ok && again.error.kind).toBe('conflict');
-    const reviewed = await client.listReviewedCardIds?.(plan.planDate);
+    const done = await client.review({ cardId: first, mode: 'A', rating: 'forgot' });
+    expect(done.ok && done.value.schedule.state).toBe(before?.schedule.state === 'reviewing' ? 'learning' : before?.schedule.state);
+    const again = await client.review({ cardId: first, mode: 'A', rating: 'fast' });
+    expect(!again.ok && again.error.kind).toBe('conflict');
+    const reviewed = await client.listReviewedCardIds(plan.planDate);
     expect(reviewed).toEqual({ ok: true, value: [first] });
   });
 
@@ -155,8 +155,8 @@ describe('mock api: noon', () => {
   it('(AC-T62-12) (TC-20) list-failed: plan and list fail until the first retry, which freezes a ready list; no network', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { client } = createMockApi('?noon=list-failed');
-    const plan = await client.planToday?.();
-    expect(plan?.ok && plan.value.status).toBe('failed');
+    const plan = await client.planToday();
+    expect(plan.ok && plan.value.status).toBe('failed');
     const checked = await client.noonToday(false);
     expect(checked.ok && checked.value.status).toBe('failed');
     const retried = await client.noonToday(true);
@@ -188,8 +188,8 @@ describe('mock api: morning and check-ins (T-026)', () => {
     expect(typeof client.markArticleRead).toBe('function');
     expect(typeof client.getArticlePublishedAt).toBe('function');
     expect(await client.listCheckins(planDate)).toEqual({ ok: true, value: [] });
-    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
-    await client.checkin?.({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    await client.checkin({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
+    await client.checkin({ planDate, slot: 'morning', step: 'slot', status: 'opened' });
     const r = await client.listCheckins(planDate);
     expect(r.ok && r.value.map((e) => `${e.slot}.${e.step}.${e.status}`)).toEqual(['morning.slot.opened']);
   });
@@ -201,13 +201,13 @@ describe('mock api: morning and check-ins (T-026)', () => {
   });
 
   it('(AC-T26-14) (TC-23) the plan carries a five-chunk article, and fallback-article answers an old article', async () => {
-    const normal = await createMockApi('').client.planToday?.();
-    expect(normal?.ok && normal.value.status === 'ready' && normal.value.article.chunks.length).toBe(5);
-    expect(normal?.ok && normal.value.status === 'ready' && normal.value.isFallbackArticle).toBe(false);
+    const normal = await createMockApi('').client.planToday();
+    expect(normal.ok && normal.value.status === 'ready' && normal.value.article.chunks.length).toBe(5);
+    expect(normal.ok && normal.value.status === 'ready' && normal.value.isFallbackArticle).toBe(false);
     const { client } = createMockApi('?scenario=fallback-article');
-    const old = await client.planToday?.();
-    expect(old?.ok && old.value.status === 'ready' && old.value.isFallbackArticle).toBe(true);
-    const published = await client.getArticlePublishedAt(old?.ok && old.value.status === 'ready' ? old.value.article.id : ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'));
+    const old = await client.planToday();
+    expect(old.ok && old.value.status === 'ready' && old.value.isFallbackArticle).toBe(true);
+    const published = await client.getArticlePublishedAt(old.ok && old.value.status === 'ready' ? old.value.article.id : ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'));
     expect(published.ok && published.value.startsWith('2026-11-24')).toBe(true);
   });
 
