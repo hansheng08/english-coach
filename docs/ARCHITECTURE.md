@@ -1665,8 +1665,8 @@ export type ChunkHits = z.infer<typeof ChunkHitsSchema>;
 4. `transcript` 是 null → 500 `db_failed`。
 5. 依 §4.7 與本節第 1～3 點決定目標並計算，在同一個請求寫 `chunk_hits`、`chunk_target_count`、`chunk_full_hit_count`，`full` 命中且目標是 Reviewing 卡的逐張 `markMastered`。升級語塊目標不是卡，不轉 Mastered（除非它同時是 Reviewing 卡，去重後只算一次）。
 6. 成功 → 200 `ChunkHits`。**不改 `status`**：首答維持原狀態，無稿重答維持 `transcribed`。
-8. **`/retry` 的 `chunks` 步驟成功後**（v1.32 更正 §4.16.3 重送表）：恢復失敗前的狀態，不一律寫 `diagnosed`。`/chunks` 失敗只會發生在本節步驟 2、3 接受的狀態，而 `/chunks` 成功時不改 `status`，所以失敗前的狀態可以由 `kind` 與 `diagnosis` 推出，不必另存：`kind = 'no_script'` → `transcribed`；`kind = 'first'` 且 `diagnosis` 不是 null → `diagnosed`；`kind = 'first'` 且 `diagnosis` 是 null → `transcribed`（首答的 `diagnosis` 只在診斷成功、同時寫成 `diagnosed` 時寫入）。同時 `failure = null`。理由：還沒診斷的首答若被改成 `diagnosed`，之後打開診斷會因為 `diagnosis` 是 null 而回 500 `db_failed`（§4.16.1 第 2 步）；無稿重答沒有診斷，也不該是 `diagnosed`。
 7. 寫入失敗 → 先寫 `status = 'failed'`、`failure.step = 'chunks'`（§4.16.3），再回 500 `db_failed`。
+8. **`/retry` 的 `chunks` 步驟成功後**（v1.32 更正 §4.16.3 重送表）：恢復失敗前的狀態，不一律寫 `diagnosed`。`/chunks` 失敗只會發生在本節步驟 2、3 接受的狀態，而 `/chunks` 成功時不改 `status`，所以失敗前的狀態可以由 `kind` 與 `diagnosis` 推出，不必另存：`kind = 'no_script'` → `transcribed`；`kind = 'first'` 且 `diagnosis` 不是 null → `diagnosed`；`kind = 'first'` 且 `diagnosis` 是 null → `transcribed`（首答的 `diagnosis` 只在診斷成功、同時寫成 `diagnosed` 時寫入）。同時 `failure = null`。理由：還沒診斷的首答若被改成 `diagnosed`，之後打開診斷會因為 `diagnosis` 是 null 而回 500 `db_failed`（§4.16.1 第 2 步）；無稿重答沒有診斷，也不該是 `diagnosed`。
 - **已算過的列重送**：再呼叫一次 → 整個重算一次並覆寫三個欄位（§4.16.2），回 200。目標沒變時結果相同；Reviewing 卡在兩次之間變了，結果可能不同，接受。已經 Mastered 的卡不會退回。
 - 兩個請求同時進來：兩邊都重算並寫入，最後寫入的為準；重算是安全的（§4.16.2）。
 
