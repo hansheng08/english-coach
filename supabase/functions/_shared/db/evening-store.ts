@@ -9,11 +9,15 @@ import {
   type AnswerFailure,
   type AnswerId,
   type AppError,
+  type LlmModelId,
   type QuestionId,
   type Result,
   type StoragePath,
+  type StoredDiagnosis,
+  type UpgradeChunk,
   type UserId,
   type WordTiming,
+  QuestionIdSchema,
 } from '@english-coach/contracts';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -48,6 +52,32 @@ export type AnswerInsert =
     })
   | (AnswerBase & { readonly status: 'failed'; readonly failure: AnswerFailure });
 
+/** `POST /evening/answers/:id/diagnose` 讀的列（§4.16.1）；jsonb 欄位不在這裡驗證，由呼叫端用 contracts 的 schema 解析。 */
+export type AnswerRow = {
+  readonly id: AnswerId;
+  readonly questionId: QuestionId;
+  readonly kind: 'first' | 'no_script';
+  readonly status: 'uploaded' | 'transcribed' | 'diagnosed' | 'failed';
+  readonly transcript: string | null;
+  readonly wordTimings: unknown;
+  readonly speechDurationMs: number | null;
+  readonly sttProvider: string | null;
+  readonly diagnosis: unknown;
+  readonly upgradeChunks: unknown;
+  readonly llmModel: string | null;
+};
+
+/** 診斷成功時一次寫入的欄位（§4.16.1 第 6 點、「存法」）。 */
+export type DiagnosisWrite = {
+  readonly diagnosis: StoredDiagnosis;
+  readonly upgradeChunks: readonly UpgradeChunk[];
+  readonly rewriteText: string;
+  readonly pauseCount: number;
+  readonly fillerCount: number;
+  readonly wpm: number;
+  readonly llmModel: LlmModelId;
+};
+
 export type EveningStore = {
   /** 依 `audio_path` 找本人的列；有多列時取 `created_at` 最早的一列；沒有 → null。 */
   readonly findByPath: (path: StoragePath) => Res<ExistingAnswer | null>;
@@ -59,6 +89,14 @@ export type EveningStore = {
   readonly insert: (row: AnswerInsert) => Res<AnswerId>;
   /** 只轉呼叫 insertProviderCall（不含文字與路徑）。 */
   readonly recordCall: (r: ProviderCallRecord) => Res<null>;
+  /** 依 id 讀本人的列；不存在或不是本人的 → null（兩者不分）。 */
+  readonly readAnswer: (id: AnswerId) => Res<AnswerRow | null>;
+  /** 題目文字（題庫題或本人的題）；讀不到 → null。 */
+  readonly readQuestionText: (id: QuestionId) => Res<string | null>;
+  /** 條件式寫入診斷結果：`where id = :id and status = 'transcribed'`；回寫後的列，0 列 → null。 */
+  readonly completeDiagnosis: (id: AnswerId, write: DiagnosisWrite) => Res<AnswerRow | null>;
+  /** 條件式寫 `failed`：`where id = :id and status = 'transcribed'`；寫到 1 列 → true，0 列 → false。 */
+  readonly failDiagnosis: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
 };
 
 /** EveningStore 用到的 client：查詢鏈與 `audio` bucket 的下載。 */
@@ -77,6 +115,39 @@ const ExistingRowSchema = z.object({
   transcript: z.string().nullable(),
 });
 const InsertedRowSchema = z.object({ id: AnswerIdSchema });
+
+const ANSWER_COLUMNS =
+  'id, question_id, kind, status, transcript, word_timings, speech_duration_ms, stt_provider, diagnosis, upgrade_chunks, llm_model';
+const AnswerRowSchema = z
+  .object({
+    id: AnswerIdSchema,
+    question_id: QuestionIdSchema,
+    kind: z.enum(['first', 'no_script']),
+    status: z.enum(['uploaded', 'transcribed', 'diagnosed', 'failed']),
+    transcript: z.string().nullable(),
+    word_timings: z.unknown(),
+    speech_duration_ms: z.number().int().nullable(),
+    stt_provider: z.string().nullable(),
+    diagnosis: z.unknown(),
+    upgrade_chunks: z.unknown(),
+    llm_model: z.string().nullable(),
+  })
+  .transform(
+    (r): AnswerRow => ({
+      id: r.id,
+      questionId: r.question_id,
+      kind: r.kind,
+      status: r.status,
+      transcript: r.transcript,
+      wordTimings: r.word_timings,
+      speechDurationMs: r.speech_duration_ms,
+      sttProvider: r.stt_provider,
+      diagnosis: r.diagnosis,
+      upgradeChunks: r.upgrade_chunks,
+      llmModel: r.llm_model,
+    }),
+  );
+const QuestionTextSchema = z.object({ text: z.string() });
 
 export function eveningStoreFrom(client: EveningDbClient, userId: UserId): EveningStore {
   return {
@@ -149,6 +220,65 @@ export function eveningStoreFrom(client: EveningDbClient, userId: UserId): Eveni
       return ok(parsed.data.id);
     },
     recordCall: (r) => insertProviderCall(client.db, userId, r),
+    readAnswer: async (id) => {
+      const res = await runDb('select evening_answer row', () =>
+        client.db.from('evening_answer').select(ANSWER_COLUMNS).eq('id', id).eq('user_id', userId).maybeSingle(),
+      );
+      if (!res.ok) return err(res.error);
+      if (res.value === null || res.value === undefined) return ok(null);
+      const parsed = AnswerRowSchema.safeParse(res.value);
+      if (!parsed.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      return ok(parsed.data);
+    },
+    readQuestionText: async (id) => {
+      const res = await runDb('select question text', () =>
+        client.db.from('question').select('text').eq('id', id).or(`user_id.is.null,user_id.eq.${userId}`).limit(1),
+      );
+      if (!res.ok) return err(res.error);
+      if (!Array.isArray(res.value) || res.value.length === 0) return ok(null);
+      const parsed = QuestionTextSchema.safeParse(res.value[0]);
+      if (!parsed.success) return err({ kind: 'db_failed', message: 'question row is invalid' });
+      return ok(parsed.data.text);
+    },
+    completeDiagnosis: async (id, write) => {
+      const values = {
+        status: 'diagnosed',
+        diagnosis: write.diagnosis,
+        upgrade_chunks: write.upgradeChunks,
+        rewrite_text: write.rewriteText,
+        pause_count: write.pauseCount,
+        filler_count: write.fillerCount,
+        wpm: write.wpm,
+        llm_model: write.llmModel,
+      };
+      const res = await runDb('update evening_answer diagnosis', () =>
+        client.db
+          .from('evening_answer')
+          .update(values)
+          .eq('id', id)
+          .eq('user_id', userId)
+          .eq('status', 'transcribed')
+          .select(ANSWER_COLUMNS),
+      );
+      if (!res.ok) return err(res.error);
+      if (!Array.isArray(res.value) || res.value.length === 0) return ok(null);
+      const parsed = AnswerRowSchema.safeParse(res.value[0]);
+      if (!parsed.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      return ok(parsed.data);
+    },
+    failDiagnosis: async (id, failure) => {
+      const res = await runDb('update evening_answer failure', () =>
+        client.db
+          .from('evening_answer')
+          .update({ status: 'failed', failure })
+          .eq('id', id)
+          .eq('user_id', userId)
+          .eq('status', 'transcribed')
+          .select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
   };
 }
 

@@ -38,6 +38,10 @@ export function makeTestEveningStore(overrides?: Partial<EveningStore>): Evening
     download: () => notStubbed('download'),
     insert: () => notStubbed('insert'),
     recordCall: () => notStubbed('recordCall'),
+    readAnswer: () => notStubbed('readAnswer'),
+    readQuestionText: () => notStubbed('readQuestionText'),
+    completeDiagnosis: () => notStubbed('completeDiagnosis'),
+    failDiagnosis: () => notStubbed('failDiagnosis'),
     ...overrides,
   };
 }
