@@ -22,6 +22,7 @@ import type {
   Card,
   CheckinRecord,
   DailyPlan,
+  DiagnoseResponse,
   NoonToday,
   PlanDate,
   ResumeView,
@@ -150,6 +151,38 @@ function saveReviewed(key: string, ids: ReadonlySet<string>): void {
   }
 }
 
+type EveningSubmitScenario = 'upload-fail' | 'failed' | 'needs-retry' | 'rejected';
+const EVENING_SUBMIT_SCENARIOS: readonly EveningSubmitScenario[] = ['upload-fail', 'failed', 'needs-retry', 'rejected'];
+const eveningSubmitOf = (raw: string | null): EveningSubmitScenario | null => EVENING_SUBMIT_SCENARIOS.find((s) => s === raw) ?? null;
+const eveningFirstOf = (raw: string | null): 'diagnosed' | 'failed' | null => (raw === 'diagnosed' || raw === 'failed' ? raw : null);
+
+/** 假診斷：字序號對 `MOCK_EVENING_TRANSCRIPT` 用空白切出的 9 個字；第 0 個字沒被 Senior 版蓋到，最後一句沒有來源。 */
+function mockDiagnosis(llmModel: Settings['llm']['model']): DiagnoseResponse {
+  return {
+    answerId: MOCK_EVENING_ANSWER_ID,
+    transcript: MOCK_EVENING_TRANSCRIPT,
+    words: MOCK_EVENING_TRANSCRIPT.split(' '),
+    diagnosis: {
+      marks: [
+        { type: 'filler', span: { start: 0, end: 1 }, suggestion: null },
+        { type: 'grammar', span: { start: 3, end: 4 }, suggestion: 'work → have been working' },
+        { type: 'plain', span: { start: 7, end: 8 }, suggestion: 'every → each' },
+      ],
+      senior: [
+        { text: 'I usually spend my evenings practicing English.', source: { start: 1, end: 9 } },
+        { text: 'It keeps my speaking sharp.', source: null },
+      ],
+      upgrade_chunks: [
+        { chunk: 'spend my evenings', meaning_zh: '把晚上時間花在', example_en: 'I spend my evenings reading.', senior_index: 0 },
+        { chunk: 'keep my speaking sharp', meaning_zh: '讓口說維持敏銳', example_en: 'Daily practice keeps my speaking sharp.', senior_index: 1 },
+        { chunk: 'practice every day', meaning_zh: '每天練習', example_en: 'I practice every day.', senior_index: 0 },
+      ],
+      stats: { pause_count: 3, filler_count: 2, wpm: 96 },
+    },
+    meta: { llmModel },
+  };
+}
+
 /** 資料在記憶體、不發任何網路請求。`error` 讓登入與存設定失敗、`empty` 是 0 張、`prep-pending` 是素材準備中，其他已知名稱同 default。 */
 export function createMockApi(search: string): ApiRuntime {
   const { scenario, unknown } = parseScenario(search);
@@ -181,6 +214,12 @@ export function createMockApi(search: string): ApiRuntime {
   let resume: ResumeView | null = resumeVariant === 'has' || resumeVariant === 'delete-fail' ? mockResumeView(new Date()) : null;
   const resumeFailures = new Set<string>(resumeVariant === null ? [] : [resumeVariant]);
   const shadowAttempts = new Map<number, number>();
+  const params = new URLSearchParams(search);
+  const eveningSubmit = eveningSubmitOf(params.get('evsubmit'));
+  const eveningFirst = eveningFirstOf(params.get('evfirst'));
+  const hintCount = Math.min(4, Math.max(0, Number.parseInt(params.get('evhints') ?? '3', 10) || 0));
+  const weekEmpty = params.get('evweek') === 'none';
+  let eveningAnswered = false;
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -349,9 +388,66 @@ export function createMockApi(search: string): ApiRuntime {
       resume = null;
       return Promise.resolve(ok(null));
     },
-    // 晚上錄音：不發網路請求，上傳一律成功，送出回固定的 answerId 與逐字稿。
-    uploadEveningAudio: () => Promise.resolve(ok(null)),
-    submitEveningAnswer: () => Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT })),
+    // 晚上錄音（T-037b、T-039）：不發網路請求；`?evsubmit=upload-fail|failed|needs-retry|rejected` 讓送出走對應的失敗，預設回固定的 answerId 與逐字稿。
+    uploadEveningAudio: () =>
+      Promise.resolve(eveningSubmit === 'upload-fail' ? err({ kind: 'storage_failed', op: 'upload', message: 'mock: upload failed' }) : ok(null)),
+    submitEveningAnswer: () => {
+      switch (eveningSubmit) {
+        case 'failed':
+          return Promise.resolve(
+            err({ kind: 'quota_exhausted', provider: 'groq', capability: 'stt', message: 'mock: quota exhausted', retryAfterSec: null }),
+          );
+        case 'needs-retry':
+          return Promise.resolve(err({ kind: 'conflict', entity: 'answer', message: 'mock: answer exists', answerId: MOCK_EVENING_ANSWER_ID }));
+        case 'rejected':
+          return Promise.resolve(err({ kind: 'validation', message: 'mock: audio rejected', issues: [{ path: 'audio', message: 'too short' }] }));
+        case 'upload-fail':
+        case null:
+          eveningAnswered = true;
+          return Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT }));
+        default: {
+          const unreachable: never = eveningSubmit;
+          return unreachable;
+        }
+      }
+    },
+    diagnoseEveningAnswer: (answerId) =>
+      Promise.resolve(
+        answerId === MOCK_EVENING_ANSWER_ID
+          ? ok(mockDiagnosis(settings.llm.model))
+          : err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }),
+      ),
+    // 提示 chunk 的來源：取假卡片的前 N 張當「今天評過的」（`?evhints=0～4`，預設 3）。
+    listEveningHintSources: () => {
+      const picks = [...cards.values()].slice(0, hintCount);
+      return Promise.resolve(
+        ok({
+          reviewedToday: picks.map((card, i) => ({
+            cardId: card.id,
+            chunk: card.chunk,
+            state: card.schedule.state,
+            intervalStep: card.schedule.intervalStep,
+            reviewedAtMs: i,
+          })),
+          reviewingFallback: [],
+          states: new Map(picks.map((card) => [card.id, card.schedule.state])),
+        }),
+      );
+    },
+    // 當天首答：`?evfirst=diagnosed|failed` 先放一筆；沒有參數時，這次送出過才有。
+    findEveningFirstAnswer: () => {
+      const status = eveningFirst ?? (eveningAnswered ? 'transcribed' : null);
+      return Promise.resolve(
+        ok(
+          status === null
+            ? null
+            : { id: MOCK_EVENING_ANSWER_ID, status, failure: status === 'failed' ? { step: 'stt' } : null },
+        ),
+      );
+    },
+    // 上週平均：`?evweek=none` 沒有資料。
+    lastWeekEveningAverages: () =>
+      Promise.resolve(ok(weekEmpty ? { pauseCount: null, fillerCount: null, wpm: null } : { pauseCount: 5.5, fillerCount: 7.2, wpm: 92.4 })),
     // 跟讀（T-031a）：同一句第 1 次未達標（0.6）、第 2 次起達標；不發網路請求。
     submitShadowAttempt: (req) => {
       const meta = ShadowAttemptMetaSchema.safeParse({ planDate: req.planDate, itemIndex: req.itemIndex });

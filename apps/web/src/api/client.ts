@@ -1,4 +1,5 @@
 import type {
+  AnswerId,
   AppError,
   ArticleId,
   Card,
@@ -12,6 +13,7 @@ import type {
   CreateCardRequest,
   CreateCardResponse,
   DailyPlan,
+  DiagnoseResponse,
   EveningAnswerRequest,
   EveningAnswerResponse,
   NoonToday,
@@ -29,6 +31,28 @@ import type {
   TtsResponse,
   UserId,
 } from '@english-coach/contracts';
+import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
+
+/** 晚上提示 chunk 的來源（T-039）：今天評過的卡、補位用的 Reviewing 卡，加上每張卡目前的狀態（畫面顯示用）。 */
+export type EveningHintSources = {
+  readonly reviewedToday: readonly ReviewedTodayCard[];
+  readonly reviewingFallback: readonly ReviewingFallbackCard[];
+  readonly states: ReadonlyMap<CardId, CardState>;
+};
+
+/** 本人這個台北日期 `kind = 'first'` 的晚上作答列（只取首頁與作答頁要的欄位）。 */
+export type EveningFirstAnswer = {
+  readonly id: AnswerId;
+  readonly status: 'uploaded' | 'transcribed' | 'diagnosed' | 'failed';
+  readonly failure: Readonly<Record<string, unknown>> | null;
+};
+
+/** 上一個台北週首答的三個統計平均；沒有可用的列時三個都是 `null`。 */
+export type EveningWeekAverages = {
+  readonly pauseCount: number | null;
+  readonly fillerCount: number | null;
+  readonly wpm: number | null;
+};
 
 /** `wav` 是 T-029 `ShadowWav.wav` 的位元組（16 kHz mono）。 */
 export type ShadowAttemptRequest = {
@@ -83,6 +107,14 @@ export interface ApiClient {
   uploadEveningAudio(uploadId: string, audio: ArrayBuffer): Promise<Result<null, AppError>>;
   /** POST /evening/answers（§4.16.0）：錄音已先上傳，送 `{ uploadId, questionId, kind }`。 */
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
+  /** POST /evening/answers/:id/diagnose（§4.16.1）：已診斷過的列回已存結果；沒有 GET，重新整理也用這個。 */
+  diagnoseEveningAnswer(answerId: AnswerId): Promise<Result<DiagnoseResponse, AppError>>;
+  /** 晚上提示 chunk 的輸入（§4.5）：當天 `card_review` 與補位用的 Reviewing 卡；讀表用使用者身分。 */
+  listEveningHintSources(planDate: PlanDate): Promise<Result<EveningHintSources, AppError>>;
+  /** 本人當天（台北日期）`kind = 'first'` 的作答列；沒有回 `null`。 */
+  findEveningFirstAnswer(planDate: PlanDate): Promise<Result<EveningFirstAnswer | null, AppError>>;
+  /** 上一個台北週（週一到週日）首答的 `pause_count`、`filler_count`、`wpm` 平均。 */
+  lastWeekEveningAverages(planDate: PlanDate): Promise<Result<EveningWeekAverages, AppError>>;
   /** POST /shadow/attempts（§4.18.1）：multipart 送 WAV 與 `{ planDate, itemIndex }`；不重試、不改用其他供應商。 */
   submitShadowAttempt(req: ShadowAttemptRequest): Promise<Result<ShadowResult, AppError>>;
   /** 讀本人這個台北日期的 `slot_checkin`（§4.8.3、§5.1 讀取類）。 */

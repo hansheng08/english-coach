@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
+import { addDays } from '@english-coach/domain';
+import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
 import {
+  AnswerIdSchema,
   ApiErrorBodySchema,
   CardGenerateRequestSchema,
   CardIdSchema,
@@ -12,6 +15,7 @@ import {
   CreateCardRequestSchema,
   CreateCardResponseSchema,
   DailyPlanSchema,
+  DiagnoseResponseSchema,
   err,
   EveningAnswerRequestSchema,
   EveningAnswerResponseSchema,
@@ -34,6 +38,7 @@ import {
   UserIdSchema,
 } from '@english-coach/contracts';
 import type {
+  AnswerId,
   ApiErrorBody,
   AppError,
   ArticleId,
@@ -48,6 +53,7 @@ import type {
   CreateCardRequest,
   CreateCardResponse,
   DailyPlan,
+  DiagnoseResponse,
   EveningAnswerRequest,
   EveningAnswerResponse,
   NoonToday,
@@ -62,7 +68,16 @@ import type {
   SrsSettings,
   StoragePath,
 } from '@english-coach/contracts';
-import type { ApiClient, ShadowAttemptRequest, ApiClientDeps, ApiRuntime, AuthSession } from '../client';
+import type {
+  ApiClient,
+  ApiClientDeps,
+  ApiRuntime,
+  AuthSession,
+  EveningFirstAnswer,
+  EveningHintSources,
+  EveningWeekAverages,
+  ShadowAttemptRequest,
+} from '../client';
 
 type AuthErrorLike = { readonly message: string; readonly status?: number | undefined; readonly code?: string | undefined };
 type SessionLike = { readonly user: { readonly id: string; readonly email?: string | undefined } };
@@ -146,6 +161,13 @@ const CARD_STATE_PAGE = 1000;
 /** 沒有設定 `functionsUrl` 時的預設：本機 `supabase start` 的位址（絕對網址）。`createApi` 一定傳入真正的網址。 */
 const LOCAL_FUNCTIONS_URL = 'http://127.0.0.1:54321/functions/v1/api';
 const LOCAL_REST_URL = 'http://127.0.0.1:54321/rest/v1';
+/** 晚上提示 chunk 的個數（ARCHITECTURE §4.5）；補位時最多往回看這麼多筆 Reviewing 的評分。 */
+const EVENING_HINT_COUNT = 3;
+const EVENING_FALLBACK_SCAN = 30;
+const ANSWER_STATUSES = ['uploaded', 'transcribed', 'diagnosed', 'failed'] as const;
+
+/** 台北日期當天 00:00（UTC+8）的 PostgREST 時間字面值；`+` 要編成 `%2B`。 */
+const taipeiMidnight = (date: PlanDate): string => `${date}T00:00:00%2B08:00`;
 
 /** `card` 表的一列（snake_case）→ `CardSchema` 的候選物件；欄位型別由 `CardSchema.safeParse` 檢查。 */
 function cardCandidate(row: Readonly<Record<string, unknown>>): unknown {
@@ -393,6 +415,113 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = EveningAnswerResponseSchema.safeParse(json.value);
       return parsed.success ? ok<EveningAnswerResponse>(parsed.data) : err(internal('evening answer response has an unexpected shape'));
+    },
+    async diagnoseEveningAnswer(answerId: AnswerId) {
+      const json = await send(`${functionsUrl}/evening/answers/${answerId}/diagnose`, { method: 'POST' }, '/evening/answers/:id/diagnose');
+      if (!json.ok) return json;
+      const parsed = DiagnoseResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<DiagnoseResponse>(parsed.data) : err(internal('diagnose response has an unexpected shape'));
+    },
+    async listEveningHintSources(planDate: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const todayRows = await getRows(
+        `/card_review?select=card_id,reviewed_at,state_after&user_id=eq.${userId.value}&review_date=eq.${planDate}&order=reviewed_at.asc`,
+      );
+      if (!todayRows.ok) return todayRows;
+      const today: { readonly cardId: CardId; readonly reviewedAtMs: number; readonly stateAfter: CardState }[] = [];
+      for (const row of todayRows.value) {
+        const cardId = CardIdSchema.safeParse(row['card_id']);
+        const stateAfter = CardStateSchema.safeParse(row['state_after']);
+        const reviewedAtMs = typeof row['reviewed_at'] === 'string' ? Date.parse(row['reviewed_at']) : Number.NaN;
+        if (!cardId.success || !stateAfter.success || Number.isNaN(reviewedAtMs)) return err(internal('card_review row has an unexpected shape'));
+        today.push({ cardId: cardId.data, reviewedAtMs, stateAfter: stateAfter.data });
+      }
+      // 今天評過的不足 3 張才需要補位：最近一次評成 Reviewing 的卡（新的在前）。
+      const recent: { readonly cardId: CardId; readonly reviewDate: PlanDate }[] = [];
+      if (today.length < EVENING_HINT_COUNT) {
+        const recentRows = await getRows(
+          `/card_review?select=card_id,review_date&user_id=eq.${userId.value}&state_after=eq.reviewing&order=reviewed_at.desc&limit=${String(EVENING_FALLBACK_SCAN)}`,
+        );
+        if (!recentRows.ok) return recentRows;
+        for (const row of recentRows.value) {
+          const cardId = CardIdSchema.safeParse(row['card_id']);
+          const reviewDate = PlanDateSchema.safeParse(row['review_date']);
+          if (!cardId.success || !reviewDate.success) return err(internal('card_review row has an unexpected shape'));
+          recent.push({ cardId: cardId.data, reviewDate: reviewDate.data });
+        }
+      }
+      const ids = [...new Set([...today.map((r) => r.cardId), ...recent.map((r) => r.cardId)])];
+      const cards = new Map<CardId, Card>();
+      if (ids.length > 0) {
+        const cardRows = await getRows(`/card?select=*&user_id=eq.${userId.value}&id=in.(${ids.join(',')})`);
+        if (!cardRows.ok) return cardRows;
+        for (const row of cardRows.value) {
+          const parsed = CardSchema.safeParse(cardCandidate(row));
+          if (!parsed.success) return err(internal('card row has an unexpected shape'));
+          cards.set(parsed.data.id, parsed.data);
+        }
+      }
+      const reviewedToday: ReviewedTodayCard[] = [];
+      for (const r of today) {
+        const card = cards.get(r.cardId);
+        if (card !== undefined) reviewedToday.push({ cardId: r.cardId, chunk: card.chunk, state: r.stateAfter, intervalStep: card.schedule.intervalStep, reviewedAtMs: r.reviewedAtMs });
+      }
+      const reviewingFallback: ReviewingFallbackCard[] = [];
+      const seen = new Set<CardId>();
+      for (const r of recent) {
+        const card = cards.get(r.cardId);
+        if (card === undefined || card.schedule.state !== 'reviewing' || seen.has(r.cardId)) continue;
+        seen.add(r.cardId);
+        reviewingFallback.push({ cardId: r.cardId, chunk: card.chunk, intervalStep: card.schedule.intervalStep, lastReviewedDate: r.reviewDate });
+      }
+      const states = new Map<CardId, CardState>([...cards].map(([id, card]) => [id, card.schedule.state]));
+      return ok<EveningHintSources>({ reviewedToday, reviewingFallback, states });
+    },
+    async findEveningFirstAnswer(planDate: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const next = addDays(planDate, 1);
+      if (!next.ok) return err(internal('plan date is out of range'));
+      const rows = await getRows(
+        `/evening_answer?select=id,status,failure&user_id=eq.${userId.value}&kind=eq.first&created_at=gte.${taipeiMidnight(planDate)}&created_at=lt.${taipeiMidnight(next.value)}&order=created_at.desc&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined) return ok<EveningFirstAnswer | null>(null);
+      const id = AnswerIdSchema.safeParse(row['id']);
+      const status = ANSWER_STATUSES.find((s) => s === row['status']);
+      const failure: unknown = row['failure'];
+      const failureObject = typeof failure === 'object' && failure !== null && !Array.isArray(failure) ? { ...failure } : null;
+      if (!id.success || status === undefined || (failure !== null && failureObject === null)) return err(internal('evening_answer row has an unexpected shape'));
+      return ok<EveningFirstAnswer | null>({ id: id.data, status, failure: failureObject });
+    },
+    async lastWeekEveningAverages(planDate: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      // 上一個台北週：本週一往前 7 天到本週一（不含）。
+      const sinceMonday = (new Date(`${planDate}T00:00:00Z`).getUTCDay() + 6) % 7;
+      const monday = addDays(planDate, -sinceMonday);
+      const from = monday.ok ? addDays(monday.value, -7) : monday;
+      if (!monday.ok || !from.ok) return err(internal('plan date is out of range'));
+      const rows = await getRows(
+        `/evening_answer?select=pause_count,filler_count,wpm&user_id=eq.${userId.value}&kind=eq.first&pause_count=not.is.null&filler_count=not.is.null&wpm=not.is.null&created_at=gte.${taipeiMidnight(from.value)}&created_at=lt.${taipeiMidnight(monday.value)}`,
+      );
+      if (!rows.ok) return rows;
+      const sums = { pause: 0, filler: 0, wpm: 0 };
+      for (const row of rows.value) {
+        const pause: unknown = row['pause_count'];
+        const filler: unknown = row['filler_count'];
+        const wpm: unknown = row['wpm'];
+        if (typeof pause !== 'number' || typeof filler !== 'number' || typeof wpm !== 'number') return err(internal('evening_answer row has an unexpected shape'));
+        sums.pause += pause;
+        sums.filler += filler;
+        sums.wpm += wpm;
+      }
+      const n = rows.value.length;
+      return ok<EveningWeekAverages>(
+        n === 0 ? { pauseCount: null, fillerCount: null, wpm: null } : { pauseCount: sums.pause / n, fillerCount: sums.filler / n, wpm: sums.wpm / n },
+      );
     },
     async submitShadowAttempt(req: ShadowAttemptRequest) {
       const meta = ShadowAttemptMetaSchema.safeParse({ planDate: req.planDate, itemIndex: req.itemIndex });

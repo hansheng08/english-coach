@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { useApi } from './api';
 import { AddCardPage } from './features/add-card/AddCardPage';
+import { EveningDiagnosisPage } from './features/evening/EveningDiagnosisPage';
+import { EveningPage } from './features/evening/EveningPage';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
 import { ChallengePage } from './features/morning/ChallengePage';
@@ -127,6 +129,22 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <NoonPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/evening"
+          element={
+            <RequireSession>
+              <EveningPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/evening/diagnosis/:answerId"
+          element={
+            <RequireSession>
+              <EveningDiagnosisPage />
             </RequireSession>
           }
         />
