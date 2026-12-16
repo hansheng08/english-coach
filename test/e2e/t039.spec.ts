@@ -117,7 +117,7 @@ for (const scheme of SCHEMES) {
       await noHorizontalScroll(page);
       await expectControlsLarge(page);
 
-      const row = page.getByRole('region', { name: '逐句對照' }).getByRole('listitem').nth(1);
+      const row = page.getByRole('region', { name: '逐句對照' }).locator('ol').getByRole('listitem').nth(1);
       const mine = await rect(row.locator('[data-side="mine"]'));
       const senior = await rect(row.locator('[data-side="senior"]'));
       const switcher = page.getByRole('radiogroup', { name: '檢視' });
@@ -254,7 +254,7 @@ test('(AC-T39-1) (AC-T39-2) (AC-T39-4) (AC-T39-5) (AC-T39-6) (TC-7) home → 開
   await expect(page.getByRole('heading', { level: 1, name: '診斷' })).toBeVisible();
 
   // 標記可點：開說明、Esc 關閉
-  const mark = page.getByRole('button', { name: 'work', exact: true });
+  const mark = page.getByRole('button', { name: /^work/ });
   await mark.click();
   await expect(page.getByText('work　文法：work → have been working')).toBeVisible();
   await page.keyboard.press('Escape');
