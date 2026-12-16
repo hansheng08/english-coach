@@ -1,6 +1,6 @@
 // 晚上作答的診斷形狀（ARCHITECTURE §4.16.1）。存 evening_answer.diagnosis／upgrade_chunks；只檢查形狀，內容檢查在 _shared/ai/diagnose.ts。
 import { z } from 'zod';
-import { ChunkTextSchema } from './card.ts';
+import { CardSchema, ChunkTextSchema } from './card.ts';
 import { AnswerIdSchema, LlmModelIdSchema, QuestionIdSchema } from './ids.ts';
 
 /** `audio` bucket 的 `file_size_limit`，也是 `POST /evening/answers` 讀回物件後的大小上限（§4.16.0、§5.7.2）。 */
@@ -109,6 +109,20 @@ export const ChunkHitsSchema = z.object({
   fullHitCount: z.number().int().min(0),
 });
 export type ChunkHits = z.infer<typeof ChunkHitsSchema>;
+
+/** `POST /evening/upgrade` 的請求（§4.16.6 第 1 點、§5.1）：`chunkIndexes` 是首答 `upgrade_chunks` 的索引（0 起算），可為空。 */
+export const EveningUpgradeRequestSchema = z.strictObject({
+  answerId: AnswerIdSchema,
+  chunkIndexes: z.array(z.number().int()),
+});
+export type EveningUpgradeRequest = z.infer<typeof EveningUpgradeRequestSchema>;
+
+/** `POST /evening/upgrade` 的回應：`items` 依索引遞增；不帶 `selected_upgrade_indexes`。 */
+export const EveningUpgradeResponseSchema = z.strictObject({
+  answerId: AnswerIdSchema,
+  items: z.array(z.strictObject({ index: z.number().int().min(0), card: CardSchema, alreadyCollected: z.boolean() })),
+});
+export type EveningUpgradeResponse = z.infer<typeof EveningUpgradeResponseSchema>;
 
 /** `POST /evening/answers/:id/diagnose` 的完整回應（§4.16.1）。 */
 export const DiagnoseResponseSchema = z.object({
