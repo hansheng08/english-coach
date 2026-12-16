@@ -12,10 +12,22 @@ const POSSESSIVES: ReadonlySet<string> = new Set(['my', 'your', 'his', 'her', 'i
 const MAX_GAP = 4;
 const VOWELS = 'aeiou';
 
-/** ARCHITECTURE §4.7 normalization: curly quotes → "'", hyphen → space, then normalizeWords. */
-function normalize(text: string): readonly string[] {
-  return normalizeWords(text.replace(/[‘’]/g, "'").replace(/-/g, ' '));
+const EDGE_QUOTES = /^['"‘’“”]+|['"‘’“”]+$/g;
+
+/**
+ * ARCHITECTURE §4.7、§4.16.2 QA ①: curly apostrophes → "'", hyphen → space, `normalizeWords`, then strip quote characters
+ * (' " ‘ ’ “ ”) from both ends of every word. Apostrophes inside a word stay (`don't`, `team's`). `normalizeWords` itself is unchanged.
+ */
+export function normalizeChunkWords(text: string): readonly string[] {
+  const words: string[] = [];
+  for (const word of normalizeWords(text.replace(/[‘’]/g, "'").replace(/-/g, ' '))) {
+    const bare = word.replace(EDGE_QUOTES, '');
+    if (bare !== '') words.push(bare);
+  }
+  return words;
 }
+
+const normalize = normalizeChunkWords;
 
 function isConsonant(ch: string): boolean {
   return ch !== '' && /[a-z]/.test(ch) && !VOWELS.includes(ch);
