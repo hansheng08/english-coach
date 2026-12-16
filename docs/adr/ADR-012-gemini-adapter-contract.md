@@ -122,3 +122,11 @@ TechLead 寫 T-015（Gemini adapter）前列了一份草案，涵蓋六件事：
   - ADR-010 決定 1 表中 `GEMINI_API_KEY` 的「讀取位置」改為 `_shared/config/provider-keys.ts`（只有 `wiring.ts` 呼叫）。
   - ARCHITECTURE §3.1 adapter 列不再允許依賴 `config`。
   - CLAUDE.md §4、§5 同步更新。
+
+## 決定（2026-12-16）
+
+Hansheng 於 2026-12-16 決定：`gemini-3.8-flash` 不作為任何功能的預設模型，但保留在可選模型清單中，不從 `LLM_MODEL_IDS`、計費單價或顯示名稱移除。
+
+當日免費金鑰實測 5 次：成功 1 次、503 兩次、逾時無回應兩次。五次裡有四次是 503 或無回應，依上文建議，在設定頁的 3.8-flash 選項旁註明「尖峰時段可能無法使用」。
+
+核對結果：`llm.model` 預設仍是 `gemini-3.5-flash-lite`，`llm.diagnose_model` 預設是 null（用 `model`），沒有任何地方把 `gemini-3.8-flash` 設成預設，所以沒有改預設值。
