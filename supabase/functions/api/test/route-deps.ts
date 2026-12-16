@@ -42,6 +42,11 @@ export function makeTestEveningStore(overrides?: Partial<EveningStore>): Evening
     readQuestionText: () => notStubbed('readQuestionText'),
     completeDiagnosis: () => notStubbed('completeDiagnosis'),
     failDiagnosis: () => notStubbed('failDiagnosis'),
+    readReviewingCards: () => notStubbed('readReviewingCards'),
+    findPriorFirstAnswer: () => notStubbed('findPriorFirstAnswer'),
+    writeChunkHits: () => notStubbed('writeChunkHits'),
+    failChunks: () => notStubbed('failChunks'),
+    markCardMastered: () => notStubbed('markCardMastered'),
     ...overrides,
   };
 }
