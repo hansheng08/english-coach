@@ -17,6 +17,7 @@ import { postCardEnrich, postCards, postCardsLookup } from './cards.ts';
 import { postCardsGenerate } from './cards-generate.ts';
 import { postCheckins } from './checkins.ts';
 import { postEveningAnswer } from './evening/answers.ts';
+import { postEveningChunks } from './evening/chunks.ts';
 import { postEveningDiagnose } from './evening/diagnose.ts';
 import { postNoonToday } from './noon.ts';
 import { postPlanToday } from './plan.ts';
@@ -62,6 +63,7 @@ export type RouteKey =
   | 'POST /shadow/attempts'
   | 'POST /evening/answers'
   | 'POST /evening/answers/:id/diagnose'
+  | 'POST /evening/answers/:id/chunks'
   | 'GET /settings'
   | 'POST /settings'
   | 'POST /resume'
@@ -97,6 +99,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /shadow/attempts': postShadowAttempt,
   'POST /evening/answers': postEveningAnswer,
   'POST /evening/answers/:id/diagnose': postEveningDiagnose,
+  'POST /evening/answers/:id/chunks': postEveningChunks,
   'GET /settings': getSettings,
   'POST /settings': postSettings,
   'POST /resume': postResume,
