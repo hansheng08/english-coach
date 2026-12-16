@@ -91,6 +91,25 @@ export const StoredDiagnosisSchema = DiagnosisSchema.omit({ upgrade_chunks: true
 });
 export type StoredDiagnosis = z.infer<typeof StoredDiagnosisSchema>;
 
+/** chunk 命中（§4.16.6 第 4 點）；形狀與 domain 的 `ChunkHit` 相同（contracts 不能 import domain，測試驗欄位一致）。 */
+export const ChunkHitSchema = z.object({
+  target: z.string().min(1),
+  level: z.enum(['full', 'partial', 'none']),
+  matchedText: z.string().nullable(),
+});
+export type ChunkHitEntry = z.infer<typeof ChunkHitSchema>;
+
+/** `POST /evening/answers/:id/chunks` 的回應（§4.16.6 第 4 點）。 */
+export const ChunkHitsSchema = z.object({
+  answerId: AnswerIdSchema,
+  kind: z.enum(['first', 'no_script']),
+  hits: z.array(ChunkHitSchema),
+  score: z.number().int().min(0),
+  targetCount: z.number().int().min(0),
+  fullHitCount: z.number().int().min(0),
+});
+export type ChunkHits = z.infer<typeof ChunkHitsSchema>;
+
 /** `POST /evening/answers/:id/diagnose` 的完整回應（§4.16.1）。 */
 export const DiagnoseResponseSchema = z.object({
   answerId: AnswerIdSchema,

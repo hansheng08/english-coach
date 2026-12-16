@@ -1,9 +1,10 @@
-import { ChunkTextSchema } from '@english-coach/contracts';
+import { ChunkHitSchema, ChunkTextSchema } from '@english-coach/contracts';
 import { describe, expect, it } from 'vitest';
-import { detectChunkHits, scoreChunkHits } from './chunk-hit.ts';
+import { detectChunkHits, normalizeChunkWords, scoreChunkHits } from './chunk-hit.ts';
 import type { ChunkHit } from './chunk-hit.ts';
 import * as domain from './index.ts';
 import { IRREGULAR_VERB_FORMS } from './irregular-verbs.ts';
+import { normalizeWords } from './words.ts';
 
 function first(transcript: string, target: string): ChunkHit {
   const hit = detectChunkHits(transcript, [target])[0];
@@ -180,5 +181,54 @@ describe('package exports', () => {
     expect(ChunkTextSchema.safeParse('take ownership').success).toBe(true);
     const hit: domain.ChunkHit = { target: 'x', level: 'none' satisfies domain.ChunkHitLevel, matchedText: null };
     expect(hit.level).toBe('none');
+    expect(typeof domain.normalizeChunkWords).toBe('function');
+  });
+});
+
+describe('normalizeChunkWords (T-041)', () => {
+  it('(AC-T41-8) (TC-9) strips quote characters from both ends of every word and keeps inner apostrophes', () => {
+    expect(normalizeChunkWords(`'take ownership of'`)).toEqual(['take', 'ownership', 'of']);
+    expect(normalizeChunkWords('"quoted" ‘single’ “double” don\'t team\'s')).toEqual(['quoted', 'single', 'double', "don't", "team's"]);
+    expect(normalizeChunkWords("'' ' word")).toEqual(['word']);
+  });
+
+  it('(AC-T41-8) (TC-9) a quoted phrase in the transcript is a full hit for the plain chunk, and a quoted target works too', () => {
+    expect(level("we should 'take ownership of' it", 'take ownership of')).toBe('full');
+    expect(level('we should take ownership of it', "'take ownership of'")).toBe('full');
+    expect(first("he said 'take ownership of' it", 'take ownership of').matchedText).toBe('take ownership of');
+  });
+
+  it('(AC-T41-8) (TC-9) inner apostrophes still match (don\'t, team\'s, curly)', () => {
+    expect(level("I don't give up", "don't give up")).toBe('full');
+    expect(level('the team’s goal', "one's goal")).toBe('full');
+    expect(normalizeChunkWords('team’s')).toEqual(["team's"]);
+  });
+
+  it('(AC-T41-8) (TC-9) normalizeWords keeps its old behavior: edge apostrophes stay', () => {
+    expect(normalizeWords(`'take ownership of'`)).toEqual(["'take", 'ownership', "of'"]);
+    expect(normalizeWords('"Hello," she said')).toEqual(['hello', 'she', 'said']);
+  });
+});
+
+describe('detectChunkHits repeated words (T-041)', () => {
+  it('(AC-T41-9) (TC-9) a repeated first word gives partial with the shortest range: "take ownership of"', () => {
+    const hit = first('take take ownership of', 'take ownership of the project');
+    expect(hit.level).toBe('partial');
+    expect(hit.matchedText).toBe('take ownership of');
+  });
+
+  it('(AC-T41-9) (TC-9) full takes the earliest occurrence', () => {
+    const hit = first('we take ownership of it and then take ownership of that', 'take ownership of');
+    expect(hit).toMatchObject({ level: 'full', matchedText: 'take ownership of' });
+    expect(first('x take ownership of a then take ownership of b', 'take ownership of a').matchedText).toBe('take ownership of a');
+  });
+});
+
+describe('contracts ChunkHitSchema matches the domain ChunkHit (T-041)', () => {
+  it('(AC-T41-10) (TC-9) every domain hit parses as ChunkHitSchema and the field names are the same', () => {
+    const hits = detectChunkHits('we take ownership of it and drive the plan', ['take ownership of', 'drive the roadmap', 'zzz qqq']);
+    expect(hits.map((h) => h.level)).toEqual(['full', 'partial', 'none']);
+    for (const h of hits) expect(ChunkHitSchema.parse(h)).toEqual(h);
+    for (const h of hits) expect(Object.keys(h).sort()).toEqual(Object.keys(ChunkHitSchema.shape).sort());
   });
 });

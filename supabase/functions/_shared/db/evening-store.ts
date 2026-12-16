@@ -3,12 +3,15 @@
 // 錯誤訊息只有操作名稱與代碼，不含路徑、逐字稿或原始錯誤訊息。
 import {
   AnswerIdSchema,
+  CardIdSchema,
   err,
   ok,
   tryCatchAsync,
   type AnswerFailure,
   type AnswerId,
   type AppError,
+  type CardId,
+  type ChunkHitEntry,
   type LlmModelId,
   type QuestionId,
   type Result,
@@ -78,6 +81,23 @@ export type DiagnosisWrite = {
   readonly llmModel: LlmModelId;
 };
 
+/** `/chunks` 的目標之一：本人的 Reviewing 卡（`id` 遞增；§4.16.6 第 4 點）。 */
+export type ReviewingCard = { readonly id: CardId; readonly chunk: string };
+
+/** 無稿重答對應的首答（§4.16.6 第 2 點）；jsonb 欄位由呼叫端驗證。 */
+export type PriorFirstAnswer = {
+  readonly status: 'uploaded' | 'transcribed' | 'diagnosed' | 'failed';
+  readonly diagnosis: unknown;
+  readonly upgradeChunks: unknown;
+};
+
+/** `/chunks` 成功時一次寫入的三個欄位（§4.16.2）。 */
+export type ChunkHitsWrite = {
+  readonly hits: readonly ChunkHitEntry[];
+  readonly targetCount: number;
+  readonly fullHitCount: number;
+};
+
 export type EveningStore = {
   /** 依 `audio_path` 找本人的列；有多列時取 `created_at` 最早的一列；沒有 → null。 */
   readonly findByPath: (path: StoragePath) => Res<ExistingAnswer | null>;
@@ -97,6 +117,19 @@ export type EveningStore = {
   readonly completeDiagnosis: (id: AnswerId, write: DiagnosisWrite) => Res<AnswerRow | null>;
   /** 條件式寫 `failed`：`where id = :id and status = 'transcribed'`；寫到 1 列 → true，0 列 → false。 */
   readonly failDiagnosis: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
+  /** 本人所有 `state = 'reviewing'` 的卡，`id` 遞增。 */
+  readonly readReviewingCards: () => Res<readonly ReviewingCard[]>;
+  /**
+   * 無稿重答 `id` 對應的首答：同 `user_id`、同 `question_id`、`kind = 'first'`、`(created_at, id)` 小於這一列之中最大的一筆；
+   * 找不到（或 `id` 不是本人的列）→ null。
+   */
+  readonly findPriorFirstAnswer: (id: AnswerId) => Res<PriorFirstAnswer | null>;
+  /** 條件式寫三個命中欄位：`where id = :id and status in ('transcribed', 'diagnosed')`；寫到 1 列 → true，0 列 → false。 */
+  readonly writeChunkHits: (id: AnswerId, write: ChunkHitsWrite) => Res<boolean>;
+  /** 條件式寫 `failed`（`failure.step = 'chunks'`）：`where id = :id and status in ('transcribed', 'diagnosed')`；1 列 → true，0 列 → false。 */
+  readonly failChunks: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
+  /** 條件式把一張卡從 reviewing 改成 mastered（只寫 `state`、`due_date`；§4.8.1）；改到 1 列 → true，0 列（已 mastered 等）→ false。 */
+  readonly markCardMastered: (id: CardId) => Res<boolean>;
 };
 
 /** EveningStore 用到的 client：查詢鏈與 `audio` bucket 的下載。 */
@@ -148,6 +181,17 @@ const AnswerRowSchema = z
     }),
   );
 const QuestionTextSchema = z.object({ text: z.string() });
+const ReviewingCardRowSchema = z.object({ id: CardIdSchema, chunk: z.string() });
+const AnswerPositionSchema = z.object({ question_id: QuestionIdSchema, created_at: z.string().min(1) });
+const PriorFirstRowSchema = z
+  .object({
+    status: z.enum(['uploaded', 'transcribed', 'diagnosed', 'failed']),
+    diagnosis: z.unknown(),
+    upgrade_chunks: z.unknown(),
+  })
+  .transform((r): PriorFirstAnswer => ({ status: r.status, diagnosis: r.diagnosis, upgradeChunks: r.upgrade_chunks }));
+/** `/chunks` 接受的狀態（§4.16.6 第 5 點步驟 2、3）。 */
+const CHUNKS_ACCEPTED = 'status.eq.transcribed,status.eq.diagnosed';
 
 export function eveningStoreFrom(client: EveningDbClient, userId: UserId): EveningStore {
   return {
@@ -274,6 +318,80 @@ export function eveningStoreFrom(client: EveningDbClient, userId: UserId): Eveni
           .eq('id', id)
           .eq('user_id', userId)
           .eq('status', 'transcribed')
+          .select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
+    readReviewingCards: async () => {
+      const res = await runDb('select reviewing cards', () =>
+        client.db.from('card').select('id, chunk').eq('user_id', userId).eq('state', 'reviewing').order('id', { ascending: true }),
+      );
+      if (!res.ok) return err(res.error);
+      if (!Array.isArray(res.value)) return err({ kind: 'db_failed', message: 'card rows are invalid' });
+      const cards: ReviewingCard[] = [];
+      for (const raw of res.value) {
+        const parsed = ReviewingCardRowSchema.safeParse(raw);
+        if (!parsed.success) return err({ kind: 'db_failed', message: 'card row is invalid' });
+        cards.push(parsed.data);
+      }
+      return ok(cards);
+    },
+    findPriorFirstAnswer: async (id) => {
+      const here = await runDb('select evening_answer position', () =>
+        client.db.from('evening_answer').select('question_id, created_at').eq('id', id).eq('user_id', userId).maybeSingle(),
+      );
+      if (!here.ok) return err(here.error);
+      if (here.value === null || here.value === undefined) return ok(null);
+      const pos = AnswerPositionSchema.safeParse(here.value);
+      if (!pos.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      const res = await runDb('select prior first answer', () =>
+        client.db
+          .from('evening_answer')
+          .select('status, diagnosis, upgrade_chunks')
+          .eq('user_id', userId)
+          .eq('question_id', pos.data.question_id)
+          .eq('kind', 'first')
+          .or(`created_at.lt."${pos.data.created_at}",and(created_at.eq."${pos.data.created_at}",id.lt.${id})`)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(1),
+      );
+      if (!res.ok) return err(res.error);
+      if (!Array.isArray(res.value) || res.value.length === 0) return ok(null);
+      const parsed = PriorFirstRowSchema.safeParse(res.value[0]);
+      if (!parsed.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      return ok(parsed.data);
+    },
+    writeChunkHits: async (id, write) => {
+      const values = { chunk_hits: write.hits, chunk_target_count: write.targetCount, chunk_full_hit_count: write.fullHitCount };
+      const res = await runDb('update evening_answer chunk hits', () =>
+        client.db.from('evening_answer').update(values).eq('id', id).eq('user_id', userId).or(CHUNKS_ACCEPTED).select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
+    failChunks: async (id, failure) => {
+      const res = await runDb('update evening_answer failure', () =>
+        client.db
+          .from('evening_answer')
+          .update({ status: 'failed', failure })
+          .eq('id', id)
+          .eq('user_id', userId)
+          .or(CHUNKS_ACCEPTED)
+          .select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
+    markCardMastered: async (id) => {
+      const res = await runDb('update card mastered', () =>
+        client.db
+          .from('card')
+          .update({ state: 'mastered', due_date: null })
+          .eq('id', id)
+          .eq('user_id', userId)
+          .eq('state', 'reviewing')
           .select('id'),
       );
       if (!res.ok) return err(res.error);

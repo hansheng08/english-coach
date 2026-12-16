@@ -14,10 +14,10 @@ const lv = (transcript: string, target: string): string => hit(transcript, targe
 const mt = (transcript: string, target: string): string | null => hit(transcript, target).matchedText;
 
 describe('T-013 QA normalization order', () => {
-  it('(QA-1) curly quotes become straight quotes before normalizeWords, so a curly quote mark is kept like a straight one', () => {
-    // Ticket order: ‘’ → ' first, then normalizeWords keeps edge "'" (T-010 definition).
-    expect(lv('‘take ownership of’ now', 'take ownership of')).toBe('none');
-    expect(lv("'take ownership of' now", 'take ownership of')).toBe('none');
+  it('(QA-1) curly quotes become straight quotes, then edge quotes are stripped for chunk hits (ARCH §4.16.2 QA ①), so a quoted phrase is a full hit', () => {
+    // Ticket order: ‘’ → ' first; chunk hits strip edge quotes per ARCH §4.16.2 QA ① (AC-T41-8). Inner apostrophes stay.
+    expect(lv('‘take ownership of’ now', 'take ownership of')).toBe('full');
+    expect(lv("'take ownership of' now", 'take ownership of')).toBe('full');
     expect(lv('make up the team’s mind', "make up one's mind")).toBe('partial');
     expect(mt('make up THE BOSS’S mind', "make up one's mind")).toBe('make up');
     expect(mt('make up Tom’s mind!', "make up one's mind")).toBe("make up tom's mind");
