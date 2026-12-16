@@ -11,13 +11,11 @@ import {
   type Result,
   type StoragePath,
 } from '@english-coach/contracts';
-import { speechDurationMs } from '@english-coach/domain';
 import type { AuthContext } from '../../_shared/db/auth.ts';
 import type { EveningStore } from '../../_shared/db/evening-store.ts';
-import type { ProviderCallRecord } from '../../_shared/db/provider-call.ts';
 import type { SettingsStore } from '../../_shared/db/settings-store.ts';
+import { transcribeAnswerAudio } from '../../_shared/evening/steps.ts';
 import type { Registry } from '../../_shared/providers/registry.ts';
-import { loadProviderPick } from '../../_shared/settings/provider-settings.ts';
 import { EVENING_STT_PROMPT, EVENING_STT_TIMEOUT_MS } from './stt-prompt.ts';
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構子集；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
@@ -123,36 +121,14 @@ export const postEveningAnswer: EveningRoute = async (req, ctx, deps) => {
     });
   }
 
-  const pick = await loadProviderPick(deps.settingsStore(ctx));
-  if (!pick.ok) return failure(pick.error);
-  const startedAt = deps.now().getTime();
-  // 用量接線（ARCHITECTURE §4.15.6、ADR-019 決定 4）：本檔唯一的 resolve 呼叫點。
-  const used = await deps.settingsStore(ctx).paidUsageThisMonthNtd(new Date(startedAt));
-  if (!used.ok) return failure(used.error);
-  const provider = deps.providers.resolve('stt', pick.value, used.value);
-  if (!provider.ok) return await failWith('stt', provider.error);
-
-  const transcript = await provider.value.transcribe(
-    { format: 'webm-opus', bytes },
-    { language: 'en', wordTimestamps: true, prompt: EVENING_STT_PROMPT, timeoutMs: EVENING_STT_TIMEOUT_MS },
+  // STT 與用量接線（§4.15.6、ADR-019 決定 4）在共用步驟內（`_shared/evening/steps.ts`，與 /retry 同一份）。
+  const stt = await transcribeAnswerAudio(
+    { now: deps.now, store, settings: deps.settingsStore(ctx), providers: deps.providers, log: deps.log },
+    bytes,
+    { prompt: EVENING_STT_PROMPT, timeoutMs: EVENING_STT_TIMEOUT_MS },
   );
-  const latencyMs = deps.now().getTime() - startedAt;
-  const record: ProviderCallRecord = {
-    capability: 'stt',
-    provider: provider.value.id,
-    model: transcript.ok ? transcript.value.model : null,
-    tier: provider.value.tier,
-    errorKind: transcript.ok ? null : transcript.error.kind,
-    latencyMs,
-  };
-  const recorded = await store.recordCall(record);
-  if (!recorded.ok) deps.log(`evening recordCall kind=${recorded.error.kind}`);
-  if (!transcript.ok) return await failWith('stt', transcript.error);
-
-  const t = transcript.value;
-  if (t.timing !== 'words') {
-    return await failWith('stt', { kind: 'internal', message: 'transcript has no word timings' });
-  }
+  if (!stt.ok) return stt.error.record ? await failWith('stt', stt.error.error) : failure(stt.error.error);
+  const t = stt.value;
 
   const inserted: Result<AnswerId, AppError> = await store.insert({
     status: 'transcribed',
@@ -161,8 +137,8 @@ export const postEveningAnswer: EveningRoute = async (req, ctx, deps) => {
     audioPath,
     transcript: t.text,
     wordTimings: t.words,
-    speechDurationMs: speechDurationMs(t.words),
-    sttProvider: provider.value.id,
+    speechDurationMs: t.speechDurationMs,
+    sttProvider: t.sttProvider,
   });
   if (!inserted.ok) {
     deps.log('evening insert kind=db_failed');

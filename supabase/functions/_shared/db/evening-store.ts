@@ -98,6 +98,21 @@ export type ChunkHitsWrite = {
   readonly fullHitCount: number;
 };
 
+/** `POST /retry/:answerId` 讀的列（§4.16.3）：`AnswerRow` 再加 `failure`、`audio_path`；`failure` 由呼叫端用 `AnswerFailureSchema` 解析。 */
+export type RetryRow = AnswerRow & { readonly failure: unknown; readonly audioPath: string | null };
+
+/** 重送成功時一次寫入的欄位（§4.16.3 重做表、§4.16.6 第 5 點步驟 8）；一律同時 `failure = null`。 */
+export type RetryWrite =
+  | {
+      readonly step: 'stt';
+      readonly transcript: string;
+      readonly wordTimings: readonly WordTiming[];
+      readonly speechDurationMs: number;
+      readonly sttProvider: string;
+    }
+  | ({ readonly step: 'diagnose' } & DiagnosisWrite)
+  | { readonly step: 'chunks'; readonly status: 'transcribed' | 'diagnosed'; readonly hits: ChunkHitsWrite };
+
 export type EveningStore = {
   /** 依 `audio_path` 找本人的列；有多列時取 `created_at` 最早的一列；沒有 → null。 */
   readonly findByPath: (path: StoragePath) => Res<ExistingAnswer | null>;
@@ -130,6 +145,12 @@ export type EveningStore = {
   readonly failChunks: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
   /** 條件式把一張卡從 reviewing 改成 mastered（只寫 `state`、`due_date`；§4.8.1）；改到 1 列 → true，0 列（已 mastered 等）→ false。 */
   readonly markCardMastered: (id: CardId) => Res<boolean>;
+  /** 重送用：依 id 讀本人的列（含 `failure`、`audio_path`）；不存在或不是本人的 → null。 */
+  readonly readRetryAnswer: (id: AnswerId) => Res<RetryRow | null>;
+  /** 重送成功：`where id = :id and status = 'failed'`，寫目標狀態、結果欄位與 `failure = null`；1 列 → true，0 列 → false。 */
+  readonly completeRetry: (id: AnswerId, write: RetryWrite) => Res<boolean>;
+  /** 重送再失敗：`where id = :id and status = 'failed'`，把 `failure` 整個換成新的；1 列 → true，0 列 → false。 */
+  readonly failRetry: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
 };
 
 /** EveningStore 用到的 client：查詢鏈與 `audio` bucket 的下載。 */
@@ -151,35 +172,37 @@ const InsertedRowSchema = z.object({ id: AnswerIdSchema });
 
 const ANSWER_COLUMNS =
   'id, question_id, kind, status, transcript, word_timings, speech_duration_ms, stt_provider, diagnosis, upgrade_chunks, llm_model';
-const AnswerRowSchema = z
-  .object({
-    id: AnswerIdSchema,
-    question_id: QuestionIdSchema,
-    kind: z.enum(['first', 'no_script']),
-    status: z.enum(['uploaded', 'transcribed', 'diagnosed', 'failed']),
-    transcript: z.string().nullable(),
-    word_timings: z.unknown(),
-    speech_duration_ms: z.number().int().nullable(),
-    stt_provider: z.string().nullable(),
-    diagnosis: z.unknown(),
-    upgrade_chunks: z.unknown(),
-    llm_model: z.string().nullable(),
-  })
-  .transform(
-    (r): AnswerRow => ({
-      id: r.id,
-      questionId: r.question_id,
-      kind: r.kind,
-      status: r.status,
-      transcript: r.transcript,
-      wordTimings: r.word_timings,
-      speechDurationMs: r.speech_duration_ms,
-      sttProvider: r.stt_provider,
-      diagnosis: r.diagnosis,
-      upgradeChunks: r.upgrade_chunks,
-      llmModel: r.llm_model,
-    }),
-  );
+const AnswerRawSchema = z.object({
+  id: AnswerIdSchema,
+  question_id: QuestionIdSchema,
+  kind: z.enum(['first', 'no_script']),
+  status: z.enum(['uploaded', 'transcribed', 'diagnosed', 'failed']),
+  transcript: z.string().nullable(),
+  word_timings: z.unknown(),
+  speech_duration_ms: z.number().int().nullable(),
+  stt_provider: z.string().nullable(),
+  diagnosis: z.unknown(),
+  upgrade_chunks: z.unknown(),
+  llm_model: z.string().nullable(),
+});
+const toAnswerRow = (r: z.infer<typeof AnswerRawSchema>): AnswerRow => ({
+  id: r.id,
+  questionId: r.question_id,
+  kind: r.kind,
+  status: r.status,
+  transcript: r.transcript,
+  wordTimings: r.word_timings,
+  speechDurationMs: r.speech_duration_ms,
+  sttProvider: r.stt_provider,
+  diagnosis: r.diagnosis,
+  upgradeChunks: r.upgrade_chunks,
+  llmModel: r.llm_model,
+});
+const AnswerRowSchema = AnswerRawSchema.transform(toAnswerRow);
+const RETRY_COLUMNS = `${ANSWER_COLUMNS}, failure, audio_path`;
+const RetryRowSchema = AnswerRawSchema.extend({ failure: z.unknown(), audio_path: z.string().nullable() }).transform(
+  (r): RetryRow => ({ ...toAnswerRow(r), failure: r.failure, audioPath: r.audio_path }),
+);
 const QuestionTextSchema = z.object({ text: z.string() });
 const ReviewingCardRowSchema = z.object({ id: CardIdSchema, chunk: z.string() });
 const AnswerPositionSchema = z.object({ question_id: QuestionIdSchema, created_at: z.string().min(1) });
@@ -397,7 +420,71 @@ export function eveningStoreFrom(client: EveningDbClient, userId: UserId): Eveni
       if (!res.ok) return err(res.error);
       return ok(Array.isArray(res.value) && res.value.length > 0);
     },
+    readRetryAnswer: async (id) => {
+      const res = await runDb('select evening_answer retry row', () =>
+        client.db.from('evening_answer').select(RETRY_COLUMNS).eq('id', id).eq('user_id', userId).maybeSingle(),
+      );
+      if (!res.ok) return err(res.error);
+      if (res.value === null || res.value === undefined) return ok(null);
+      const parsed = RetryRowSchema.safeParse(res.value);
+      if (!parsed.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      return ok(parsed.data);
+    },
+    completeRetry: async (id, write) => {
+      const values = retryValues(write);
+      const res = await runDb('update evening_answer retry', () =>
+        client.db.from('evening_answer').update(values).eq('id', id).eq('user_id', userId).eq('status', 'failed').select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
+    failRetry: async (id, failure) => {
+      const res = await runDb('update evening_answer failure', () =>
+        client.db.from('evening_answer').update({ failure }).eq('id', id).eq('user_id', userId).eq('status', 'failed').select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
   };
+}
+
+/** 重送成功寫入的欄位（一律 `failure = null`；§4.16.3）。 */
+function retryValues(write: RetryWrite): Record<string, unknown> {
+  switch (write.step) {
+    case 'stt':
+      return {
+        status: 'transcribed',
+        failure: null,
+        transcript: write.transcript,
+        word_timings: write.wordTimings,
+        speech_duration_ms: write.speechDurationMs,
+        stt_provider: write.sttProvider,
+      };
+    case 'diagnose':
+      return {
+        status: 'diagnosed',
+        failure: null,
+        diagnosis: write.diagnosis,
+        upgrade_chunks: write.upgradeChunks,
+        rewrite_text: write.rewriteText,
+        pause_count: write.pauseCount,
+        filler_count: write.fillerCount,
+        wpm: write.wpm,
+        llm_model: write.llmModel,
+      };
+    case 'chunks':
+      return {
+        status: write.status,
+        failure: null,
+        chunk_hits: write.hits.hits,
+        chunk_target_count: write.hits.targetCount,
+        chunk_full_hit_count: write.hits.fullHitCount,
+      };
+    default: {
+      const unreachable: never = write;
+      return unreachable;
+    }
+  }
 }
 
 /** index.ts 的接線：使用者身分，受 RLS 限制。 */

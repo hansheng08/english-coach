@@ -3,19 +3,13 @@ import {
   ChunkHitsSchema,
   httpStatusOf,
   toApiErrorBody,
-  UpgradeChunkSchema,
   type AnswerFailure,
   type AnswerId,
   type AppError,
-  type CardId,
-  type Result,
-  err,
-  ok,
 } from '@english-coach/contracts';
-import { detectChunkHits, normalizeChunkWords, scoreChunkHits } from '@english-coach/domain';
-import { z } from 'zod';
 import type { AuthContext } from '../../_shared/db/auth.ts';
 import type { EveningStore } from '../../_shared/db/evening-store.ts';
+import { masterCards, scoreAnswerChunks } from '../../_shared/evening/steps.ts';
 
 /** router.ts 的 `RouteDeps`／`Route` 的結構子集；不從 router 匯入，避免循環相依（adr008-10-no-circular）。 */
 type ChunksRouteDeps = {
@@ -36,33 +30,6 @@ function failure(e: AppError): Response {
 const dbFailed = (message: string): AppError => ({ kind: 'db_failed', message });
 const notFound = (): AppError => ({ kind: 'not_found', entity: 'answer', message: 'answer not found' });
 const conflict = (answerId: AnswerId, message: string): AppError => ({ kind: 'conflict', entity: 'answer', message, answerId });
-
-const SelectedIndexesSchema = z.array(z.number().int().min(0));
-
-/**
- * 首答存的 `selected_upgrade_indexes`（§4.16.6 第 1、3 點）→ 升級語塊文字（索引遞增）。
- * 鍵不存在或 `[]` → 空；形狀不對或索引超出 `upgrade_chunks` 範圍 → `db_failed`。
- */
-function selectedUpgradeTargets(diagnosis: unknown, upgradeChunks: unknown): Result<readonly string[], AppError> {
-  if (typeof diagnosis !== 'object' || diagnosis === null || Array.isArray(diagnosis) || !('selected_upgrade_indexes' in diagnosis)) {
-    return ok([]);
-  }
-  const indexes = SelectedIndexesSchema.safeParse(diagnosis.selected_upgrade_indexes);
-  if (!indexes.success) return err(dbFailed('stored upgrade selection is invalid'));
-  if (indexes.data.length === 0) return ok([]);
-  const chunks = z.array(UpgradeChunkSchema).safeParse(upgradeChunks);
-  if (!chunks.success) return err(dbFailed('stored upgrade selection is invalid'));
-  const targets: string[] = [];
-  for (const index of [...new Set(indexes.data)].sort((a, b) => a - b)) {
-    const chunk = chunks.data[index];
-    if (chunk === undefined) return err(dbFailed('stored upgrade selection is invalid'));
-    targets.push(chunk.chunk);
-  }
-  return ok(targets);
-}
-
-/** 去重的 key（§4.16.6 第 4 點）：正規化後的字以空白連接。 */
-const keyOf = (target: string): string => normalizeChunkWords(target).join(' ');
 
 /** 條件式寫入回 0 列之後（§4.16.6 第 5 點步驟 0、1）：重讀；列不見 → 404、`failed`／`uploaded` → 409、其他 → 500。 */
 async function settleLostWrite(store: EveningStore, id: AnswerId): Promise<AppError> {
@@ -111,39 +78,9 @@ export const postEveningChunks: ChunksRoute = async (_req, ctx, deps) => {
       return unreachable;
     }
   }
-  if (row.transcript === null) return failure(dbFailed('stored transcript is invalid'));
-  const transcript = row.transcript;
-
-  // 升級語塊目標：只有無稿重答、且對應首答是 diagnosed（§4.16.6 第 1～3 點）。
-  let upgradeTargets: readonly string[] = [];
-  if (row.kind === 'no_script') {
-    const prior = await store.findPriorFirstAnswer(id);
-    if (!prior.ok) return failure(prior.error);
-    if (prior.value === null) {
-      // 找不到首答：不是錯誤。
-    } else if (prior.value.status === 'diagnosed') {
-      const selected = selectedUpgradeTargets(prior.value.diagnosis, prior.value.upgradeChunks);
-      if (!selected.ok) return failure(selected.error);
-      upgradeTargets = selected.value;
-    }
-  }
-
-  // Reviewing 卡以這次請求當下的狀態為準（重送時重新讀）。
-  const cards = await store.readReviewingCards();
-  if (!cards.ok) return failure(cards.error);
-
-  const seen = new Set<string>();
-  const targets: string[] = [];
-  for (const target of [...upgradeTargets, ...cards.value.map((c) => c.chunk)]) {
-    const key = keyOf(target);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    targets.push(target);
-  }
-  const hits = detectChunkHits(transcript, targets);
-  const fullKeys = new Set(hits.filter((h) => h.level === 'full').map((h) => keyOf(h.target)));
-  const toMaster: CardId[] = cards.value.filter((c) => fullKeys.has(keyOf(c.chunk))).map((c) => c.id);
-  const score = scoreChunkHits(hits);
+  const scored = await scoreAnswerChunks(store, row);
+  if (!scored.ok) return failure(scored.error);
+  const { hits, score, toMaster } = scored.value;
 
   // 寫入失敗：先寫 failed（step: 'chunks'），再回 500 db_failed（§4.16.6 第 5 點步驟 7）。
   const failWith = async (e: AppError): Promise<Response> => {
@@ -160,12 +97,10 @@ export const postEveningChunks: ChunksRoute = async (_req, ctx, deps) => {
   }
   if (!wrote.value) return failure(await settleLostWrite(store, id));
 
-  for (const cardId of toMaster) {
-    const mastered = await store.markCardMastered(cardId);
-    if (!mastered.ok) {
-      deps.log('evening chunks kind=db_failed');
-      return await failWith(dbFailed('update card failed'));
-    }
+  const mastered = await masterCards(store, toMaster);
+  if (!mastered.ok) {
+    deps.log('evening chunks kind=db_failed');
+    return await failWith(mastered.error);
   }
 
   const body = ChunkHitsSchema.safeParse({
