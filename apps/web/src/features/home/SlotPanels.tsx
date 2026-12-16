@@ -35,6 +35,8 @@ export type SlotPanelsProps = {
   readonly noonCount: number | null;
   /** 送「跳過」；`null`＝沒有打卡 API，不顯示跳過鈕。成功時呼叫端已重讀打卡紀錄。 */
   readonly onSkip?: ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
+  /** 晚上第 2 步「看診斷」的目的地（T-039）；沒傳就是 `/evening`。 */
+  readonly diagnosisTo?: string;
 };
 
 const STATE_LABELS: Readonly<Record<StepState, string>> = { done: '完成', next: '下一步', todo: '未做', skipped: '已跳過' };
@@ -186,7 +188,7 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
       return { state, name, to: '/noon', meta, waiting, skip };
     }
     if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true, skip };
-    const target = slot === 'morning' && i === 1 ? '/shadow' : '/morning';
+    const target = slot === 'evening' ? (i === 1 ? (p.diagnosisTo ?? '/evening') : '/evening') : i === 1 ? '/shadow' : '/morning';
     return { state, name: names[i] ?? '', to: notOpen === null ? target : null, meta: notOpen, waiting: false, skip };
   });
 }

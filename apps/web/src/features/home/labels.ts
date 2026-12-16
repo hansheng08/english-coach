@@ -23,8 +23,6 @@ export const CATEGORY_NAMES: Readonly<Record<NewsCategory, string>> = {
 
 /** 過渡期入口的說明句（`home.md` §4）：還沒上線的目的頁。 */
 export const NOT_OPEN = {
-  record: '晚上作答還沒開放。',
-  diagnosis: '診斷頁還沒開放。',
   retell: '跟讀改寫還沒開放。',
 } as const;
 
@@ -32,7 +30,7 @@ export const NOT_OPEN = {
 export const STEP_NOT_OPEN: Readonly<Record<Slot, readonly (string | null)[]>> = {
   morning: [null, null],
   noon: [null],
-  evening: [NOT_OPEN.record, NOT_OPEN.diagnosis, NOT_OPEN.retell],
+  evening: [null, null, NOT_OPEN.retell],
 };
 
 /** 已跳過列的說明句（`home.md` 第 7 行）：前半是既有的 meta，後半說明 streak。 */

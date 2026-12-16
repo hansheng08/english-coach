@@ -97,29 +97,25 @@ test.describe('on a touch phone', () => {
 test.describe('with a mouse', () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
 
-  test('(AC-T26-12) (AC-T26-8) (TC-21) no hint for 開始錄音 while it is not open, and pressing R does nothing', async ({ page }) => {
+  // T-039：開始錄音已上線，是通往 /evening 的連結；沒有快捷鍵提示，按 R 也不會動。
+  test('(AC-T26-12) (AC-T26-8) (TC-21) 開始錄音 is a link to /evening with no keyboard hint, and pressing R does nothing', async ({ page }) => {
     await page.clock.setFixedTime(EVENING);
     await page.goto('/');
-    const start = page.getByRole('button', { name: '開始錄音' }).first();
-    await expect(start).toHaveAttribute('aria-disabled', 'true');
+    const start = page.getByRole('link', { name: '開始錄音' }).first();
+    await expect(start).toHaveAttribute('href', '/evening');
     await expect(page.locator('kbd')).toHaveCount(0);
     await page.keyboard.press('r');
     await page.keyboard.press('R');
-    await start.click({ force: true });
     await expect(page).toHaveURL(/\/$/u);
     await expect(page.getByText(/23:59/u)).toHaveCount(0);
   });
 
-  test('(AC-T26-20) (TC-33) (AC-T26-21) (TC-34) forcing a click on the not-open 開始錄音 stays on the root and shows no hint', async ({ page }) => {
+  test('(AC-T26-20) (TC-33) (AC-T26-21) (TC-34) pressing 開始錄音 goes to the evening page and shows no hint', async ({ page }) => {
     await page.clock.setFixedTime(EVENING);
     await page.goto('/');
-    const start = page.getByRole('button', { name: '開始錄音' }).first();
-    await expect(start).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator('kbd')).toHaveCount(0);
-    await page.keyboard.press('r');
-    await page.keyboard.press('R');
-    await start.click({ force: true });
-    await expect(page).toHaveURL(/\/$/u);
+    await page.getByRole('link', { name: '開始錄音' }).first().click();
+    await expect(page).toHaveURL(/\/evening$/u);
     await expect(page.getByText(/23:59/u)).toHaveCount(0);
   });
 });
@@ -141,9 +137,10 @@ for (const scheme of SCHEMES) {
   test(`(AC-T26-13) (AC-T26-8) (TC-22) ${scheme}: the not-open sentence in the focus card uses on-hero-2`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.clock.setFixedTime(EVENING);
-    await page.goto('/?checkins=evening.opened');
-    const hero = page.getByRole('heading', { level: 2, name: '第 1 步：錄音回答' }).locator('xpath=..');
-    const note = hero.getByText('晚上作答還沒開放。');
+    // T-039：開始錄音、看診斷已上線，還沒開放的只剩第 3 步（跟讀改寫）。
+    await page.goto('/?checkins=evening.opened,evening.first_answer.completed,evening.rewrite_shadow.completed');
+    const hero = page.getByRole('heading', { level: 2, name: '第 3 步：跟讀改寫版，再無稿重答' }).locator('xpath=..');
+    const note = hero.getByText('跟讀改寫還沒開放。');
     await expect(note).toBeVisible();
     const [actual, expected] = await Promise.all([
       note.evaluate((el) => getComputedStyle(el).color),

@@ -31,6 +31,8 @@ export type FocusProps = {
   readonly stats: NoonStats;
   readonly onRetryPlan: () => void;
   readonly onRetryNoon: () => void;
+  /** 「看診斷」的目的地（T-039）：當天有可看的首答時是診斷頁，否則是 `/evening`；沒傳就是 `/evening`。 */
+  readonly diagnosisTo?: string;
 };
 
 function eyebrowOf(slot: Slot, start: SlotStart | null): string {
@@ -261,16 +263,20 @@ function NoonCard({ p, list }: { readonly p: FocusProps; readonly list: NoonList
   );
 }
 
-const EVENING_ACTIONS: readonly { readonly label: string; readonly note: string }[] = [
-  { label: '開始錄音', note: NOT_OPEN.record },
-  { label: '看診斷', note: NOT_OPEN.diagnosis },
-  { label: '開始跟讀', note: NOT_OPEN.retell },
+/** 晚上三步的入口（`home.md` §4）：`to` 為 null＝目的頁還沒上線（停用並顯示說明句）。 */
+type EveningAction = { readonly label: string; readonly to: string | null; readonly note: string | null };
+
+const eveningActions = (diagnosisTo: string): readonly EveningAction[] => [
+  { label: '開始錄音', to: '/evening', note: null },
+  { label: '看診斷', to: diagnosisTo, note: null },
+  { label: '開始跟讀', to: null, note: NOT_OPEN.retell },
 ];
 
 function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: ReadyPlan }) {
   const eyebrow = eyebrowOf('evening', p.start);
   const states = stepStates('evening', p.events);
   const names = STEP_NAMES.evening;
+  const eveningAll = eveningActions(p.diagnosisTo ?? '/evening');
   const eveningDone = states.every((s) => s === 'done');
   const morningStates = stepStates('morning', p.events);
   const allDone = eveningDone && morningStates.every((s) => s === 'done') && stepStates('noon', p.events)[0] === 'done';
@@ -305,7 +311,7 @@ function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
     );
   }
   if (isUnfinished(states)) {
-    const actions = EVENING_ACTIONS.filter((_, i) => states[i] === 'skipped').map((a): SkipAction => ({ label: a.label, to: null, note: a.note }));
+    const actions = eveningAll.filter((_, i) => states[i] === 'skipped');
     return (
       <Shell eyebrow={eyebrow} title="晚上還沒完成">
         <p className={styles['question']}>{plan.tonightQuestion.text}</p>
@@ -320,7 +326,7 @@ function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
     );
   }
   const index = Math.max(0, states.findIndex((s) => s === 'next'));
-  const action = EVENING_ACTIONS[index];
+  const action = eveningAll[index];
   return (
     <Shell eyebrow={eyebrow} aside={minutes('evening')} title={index === 0 ? '第 1 步：錄音回答' : `第 ${String(index + 1)} 步：${names[index] ?? ''}`}>
       <p className={styles['question']}>{plan.tonightQuestion.text}</p>
@@ -328,7 +334,11 @@ function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
         <p className={styles['body']}>{`題目引用你的履歷：${plan.tonightQuestion.citedExperience}`}</p>
       )}
       <Segments states={states} />
-      {action === undefined ? null : <DisabledAction label={action.label} note={action.note} />}
+      {action === undefined ? null : action.to === null ? (
+        <DisabledAction label={action.label} note={action.note ?? ''} />
+      ) : (
+        <PrimaryLink to={action.to} label={action.label} />
+      )}
     </Shell>
   );
 }

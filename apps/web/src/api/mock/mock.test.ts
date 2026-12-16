@@ -1,10 +1,10 @@
-import { ArticleIdSchema, DailyPlanSchema, NtdSchema, PlanDateSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
+import { AnswerIdSchema, ArticleIdSchema, DailyPlanSchema, DiagnoseResponseSchema, NtdSchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
 import { selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
 import { makeTestApiClient } from '../test/fakes';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
-import { MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
+import { MOCK_EVENING_ANSWER_ID, MOCK_EVENING_TRANSCRIPT, MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
 
 const fixtureModules = import.meta.glob('./fixtures/*.ts');
 const DEMO_PLAN_DATE = PlanDateSchema.parse('2026-11-29');
@@ -436,5 +436,72 @@ describe('mock api: add-card (T-034)', () => {
     const controller = new AbortController();
     controller.abort();
     expect(await run('', 5000, controller.signal)).toEqual([]);
+  });
+});
+
+describe('mock api: evening (T-039)', () => {
+  const REQ = { uploadId: '00000000-0000-4000-8000-0000000000aa', questionId: QuestionIdSchema.parse('00000000-0000-4000-a000-000000000001'), kind: 'first' } as const;
+
+  it('(AC-T39-4) (TC-3) diagnose returns a response that passes DiagnoseResponseSchema, with a hole before the first source and a sentence with no source', async () => {
+    const { client } = createMockApi('');
+    const r = await client.diagnoseEveningAnswer(MOCK_EVENING_ANSWER_ID);
+    expect(r.ok && DiagnoseResponseSchema.safeParse(r.value).success).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.transcript).toBe(MOCK_EVENING_TRANSCRIPT);
+    expect(r.value.words.join(' ')).toBe(MOCK_EVENING_TRANSCRIPT);
+    expect(r.value.diagnosis.marks.map((m) => m.type).sort()).toEqual(['filler', 'grammar', 'plain']);
+    expect(r.value.diagnosis.senior.some((s) => s.source === null)).toBe(true);
+    const unknown = await client.diagnoseEveningAnswer(AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e02'));
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+  });
+
+  it('(AC-T39-1) (TC-1) ?evhints=N gives that many hint cards (default 3, at most 4)', async () => {
+    const count = async (search: string): Promise<number> => {
+      const r = await createMockApi(search).client.listEveningHintSources(DEMO_PLAN_DATE);
+      return r.ok ? r.value.reviewedToday.length : -1;
+    };
+    expect(await count('')).toBe(3);
+    expect(await count('?evhints=4')).toBe(4);
+    expect(await count('?evhints=1')).toBe(1);
+    expect(await count('?evhints=0')).toBe(0);
+    expect(await count('?evhints=99')).toBe(4);
+    const r = await createMockApi('').client.listEveningHintSources(DEMO_PLAN_DATE);
+    expect(r.ok && r.value.reviewedToday.every((c) => r.value.states.has(c.cardId))).toBe(true);
+  });
+
+  it('(AC-T39-4) (TC-3) ?evsubmit= picks the failure of the upload or of the submit; the default succeeds', async () => {
+    const run = async (search: string) => {
+      const { client } = createMockApi(search);
+      const up = await client.uploadEveningAudio(REQ.uploadId, new ArrayBuffer(1));
+      return { up, sent: await client.submitEveningAnswer(REQ) };
+    };
+    const ok1 = await run('');
+    expect(ok1.up.ok && ok1.sent.ok && ok1.sent.value.answerId).toBe(MOCK_EVENING_ANSWER_ID);
+    expect((await run('?evsubmit=upload-fail')).up.ok).toBe(false);
+    const failed = await run('?evsubmit=failed');
+    expect(!failed.sent.ok && failed.sent.error.kind).toBe('quota_exhausted');
+    const retry = await run('?evsubmit=needs-retry');
+    expect(!retry.sent.ok && retry.sent.error.kind === 'conflict' && retry.sent.error.answerId).toBe(MOCK_EVENING_ANSWER_ID);
+    const rejected = await run('?evsubmit=rejected');
+    expect(!rejected.sent.ok && rejected.sent.error.kind === 'validation' && rejected.sent.error.issues.some((i) => i.path === 'audio')).toBe(true);
+  });
+
+  it('(AC-T39-6) (TC-5) the first answer: none by default, one after a submit, or preset by ?evfirst=', async () => {
+    const { client } = createMockApi('');
+    expect(await client.findEveningFirstAnswer(DEMO_PLAN_DATE)).toEqual({ ok: true, value: null });
+    await client.submitEveningAnswer(REQ);
+    const after = await client.findEveningFirstAnswer(DEMO_PLAN_DATE);
+    expect(after.ok && after.value?.id).toBe(MOCK_EVENING_ANSWER_ID);
+    const diagnosed = await createMockApi('?evfirst=diagnosed').client.findEveningFirstAnswer(DEMO_PLAN_DATE);
+    expect(diagnosed.ok && diagnosed.value?.status).toBe('diagnosed');
+    const failed = await createMockApi('?evfirst=failed').client.findEveningFirstAnswer(DEMO_PLAN_DATE);
+    expect(failed.ok && failed.value?.status).toBe('failed');
+  });
+
+  it('(AC-T39-5) (TC-4) last week averages exist by default and are all null with ?evweek=none', async () => {
+    const some = await createMockApi('').client.lastWeekEveningAverages(DEMO_PLAN_DATE);
+    expect(some.ok && some.value.pauseCount !== null && some.value.fillerCount !== null && some.value.wpm !== null).toBe(true);
+    const none = await createMockApi('?evweek=none').client.lastWeekEveningAverages(DEMO_PLAN_DATE);
+    expect(none).toEqual({ ok: true, value: { pauseCount: null, fillerCount: null, wpm: null } });
   });
 });
