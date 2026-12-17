@@ -201,11 +201,11 @@ describe('EveningDiagnosisPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: '診斷' })).toBeTruthy();
   });
 
-  it('(AC-T39-5) (TC-4) shows neither the upgrade-chunk checklist (T-040) nor the model and provider (T-042)', async () => {
+  it('(AC-T40-7) (TC-12) shows the upgrade-chunk checklist but not the model and provider (T-042)', async () => {
     await renderDiagnosis();
     await screen.findByRole('heading', { level: 1, name: '診斷' });
-    expect(screen.queryByText('spend my evenings')).toBeNull();
-    expect(screen.queryByText(/勾選要加入的語塊/u)).toBeNull();
+    expect(screen.getByText('spend my evenings')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: '勾選要加入的語塊（最多 5 個）' })).toBeTruthy();
     expect(document.body.textContent).not.toContain(LLM_MODEL_IDS[0]);
     expect(document.body.textContent).not.toMatch(/Gemini|Groq/u);
   });

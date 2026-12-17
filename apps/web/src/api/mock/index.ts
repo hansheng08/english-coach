@@ -6,6 +6,7 @@ import {
   CreateCardRequestSchema,
   DEFAULT_TTS_VOICE,
   err,
+  EveningUpgradeRequestSchema,
   NtdSchema,
   ok,
   PlanDateSchema,
@@ -16,6 +17,7 @@ import {
   SlotStartSchema,
   SrsSettingsSchema,
   StoragePathSchema,
+  UpgradeChunkSchema,
 } from '@english-coach/contracts';
 import type {
   AppError,
@@ -30,8 +32,9 @@ import type {
   SettingsPatch,
   SettingsResponse,
   ShadowResult,
+  UpgradeChunk,
 } from '@english-coach/contracts';
-import { applyReview, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
+import { applyReview, buildNoonItem, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
@@ -151,7 +154,76 @@ function saveReviewed(key: string, ids: ReadonlySet<string>): void {
   }
 }
 
-type EveningSubmitScenario = 'upload-fail' | 'failed' | 'needs-retry' | 'rejected';
+/** 晚上勾選升級的語塊（T-040b）存在這個分頁的 sessionStorage，重新載入（例如假時鐘換到隔天）後仍在；讀寫失敗就只留在記憶體。 */
+const UPGRADED_KEY = 'ec-mock-upgraded';
+
+function loadUpgraded(): UpgradeChunk[] {
+  try {
+    const raw = window.sessionStorage.getItem(UPGRADED_KEY);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as readonly unknown[]).flatMap((v) => {
+      const chunk = UpgradeChunkSchema.safeParse(v);
+      return chunk.success ? [chunk.data] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function saveUpgraded(chunks: readonly UpgradeChunk[]): void {
+  try {
+    window.sessionStorage.setItem(UPGRADED_KEY, JSON.stringify(chunks));
+  } catch {
+    // 寫不進去就算了：mock 資料本來就只是示範。
+  }
+}
+
+const upgradedCardId = (n: number) => CardIdSchema.parse(`00000000-0000-4000-8000-${String(0x2000 + n).padStart(12, '0')}`);
+
+function upgradedCardOf(chunk: UpgradeChunk, n: number): Card {
+  return {
+    id: upgradedCardId(n),
+    chunk: chunk.chunk,
+    meaningZh: chunk.meaning_zh,
+    exampleEn: chunk.example_en,
+    synonyms: [],
+    sourceSentence: null,
+    sourceType: 'evening',
+    schedule: { state: 'collected', correctCount: 0, intervalStep: 0, dueDate: null },
+    priorityNew: true,
+    ttsPath: null,
+    generatedBy: null,
+    createdAt: new Date().toISOString(),
+    masteredAt: null,
+  };
+}
+
+/** 把先前勾選的語塊排在新卡的最前面（`priority_new` 優先）；沒有勾選或計畫還沒好就原樣回傳。 */
+function withUpgradedCards(
+  f: { readonly plan: DailyPlan; readonly cards: readonly Card[] },
+  saved: readonly UpgradeChunk[],
+  today: PlanDate,
+): { readonly plan: DailyPlan; readonly cards: readonly Card[] } {
+  const { plan } = f;
+  if (saved.length === 0 || plan.status !== 'ready') return f;
+  const added = saved.map(upgradedCardOf);
+  const items = added.map((card) =>
+    buildNoonItem({ cardId: card.id, chunk: card.chunk, state: 'collected', exampleEn: card.exampleEn, meaningZh: card.meaningZh }, undefined, today),
+  );
+  const found = f.cards.findIndex((card) => card.schedule.state === 'collected');
+  const at = found < 0 ? f.cards.length : found;
+  return {
+    plan: {
+      ...plan,
+      cardIds: [...plan.cardIds.slice(0, at), ...added.map((card) => card.id), ...plan.cardIds.slice(at)],
+      noonItems: [...plan.noonItems.slice(0, at), ...items, ...plan.noonItems.slice(at)],
+    },
+    cards: [...f.cards.slice(0, at), ...added, ...f.cards.slice(at)],
+  };
+}
+
+type EveningSubmitScenario ='upload-fail' | 'failed' | 'needs-retry' | 'rejected';
 const EVENING_SUBMIT_SCENARIOS: readonly EveningSubmitScenario[] = ['upload-fail', 'failed', 'needs-retry', 'rejected'];
 const eveningSubmitOf = (raw: string | null): EveningSubmitScenario | null => EVENING_SUBMIT_SCENARIOS.find((s) => s === raw) ?? null;
 const eveningFirstOf = (raw: string | null): 'diagnosed' | 'failed' | null => (raw === 'diagnosed' || raw === 'failed' ? raw : null);
@@ -195,10 +267,15 @@ export function createMockApi(search: string): ApiRuntime {
   const size = noonSizeOf(scenario, variant);
   const simplified = variant === 'simplified' || variant === 'simplified-short';
   const base = noonFixture(size, today, simplified ? 'llm_batch_failed' : null);
-  const fixture = {
-    ...base,
-    plan: base.plan.status === 'ready' ? withMorningContent(base.plan, scenario === 'fallback-article') : base.plan,
-  };
+  const upgraded = loadUpgraded();
+  const fixture = withUpgradedCards(
+    {
+      ...base,
+      plan: base.plan.status === 'ready' ? withMorningContent(base.plan, scenario === 'fallback-article') : base.plan,
+    },
+    upgraded,
+    today,
+  );
   /** 本次執行的打卡：`?checkins=` 給的初始列，加上這次送出的（只在記憶體，重新整理就沒了）。 */
   const checkins: CheckinRecord[] = [...parseCheckinsParam(search, today, new Date().toISOString())];
   const statsFailed = new URLSearchParams(search).get('stats') === 'failed';
@@ -220,6 +297,8 @@ export function createMockApi(search: string): ApiRuntime {
   const hintCount = Math.min(4, Math.max(0, Number.parseInt(params.get('evhints') ?? '3', 10) || 0));
   const weekEmpty = params.get('evweek') === 'none';
   let eveningAnswered = false;
+  // `?evupgrade=fail`：第一次「加入明天的新卡」失敗（db_failed），之後成功。
+  let upgradeFailsOnce = params.get('evupgrade') === 'fail';
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -417,6 +496,33 @@ export function createMockApi(search: string): ApiRuntime {
           ? ok(mockDiagnosis(settings.llm.model))
           : err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }),
       ),
+    // 升級語塊（T-040b）：索引對應假診斷的 `upgrade_chunks`；已收藏的回 `alreadyCollected: true`；新建的存進 sessionStorage，隔天的中午名單會排在新卡最前面。
+    upgradeEvening: (req) => {
+      const body = EveningUpgradeRequestSchema.safeParse(req);
+      if (!body.success) return Promise.resolve(err(issuesOf(body.error)));
+      if (body.data.answerId !== MOCK_EVENING_ANSWER_ID) return Promise.resolve(err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }));
+      if (upgradeFailsOnce) {
+        upgradeFailsOnce = false;
+        return Promise.resolve(err({ kind: 'db_failed', message: 'mock: upgrade failed' }));
+      }
+      const chunks = mockDiagnosis(settings.llm.model).diagnosis.upgrade_chunks;
+      const picked = [...new Set(body.data.chunkIndexes)].sort((a, b) => a - b);
+      if (picked.some((i) => i < 0 || i >= chunks.length)) {
+        return Promise.resolve(err({ kind: 'validation', message: 'invalid request', issues: [{ path: 'chunkIndexes', message: 'index out of range' }] }));
+      }
+      const items = picked.flatMap((index) => {
+        const chunk = chunks[index];
+        if (chunk === undefined) return [];
+        const existing = [...cards.values()].find((c) => chunkKey(c.chunk) === chunkKey(chunk.chunk));
+        if (existing !== undefined) return [{ index, card: existing, alreadyCollected: true }];
+        const card = upgradedCardOf(chunk, upgraded.length);
+        upgraded.push(chunk);
+        cards.set(card.id, card);
+        return [{ index, card, alreadyCollected: false }];
+      });
+      saveUpgraded(upgraded);
+      return Promise.resolve(ok({ answerId: body.data.answerId, items }));
+    },
     // 提示 chunk 的來源：取假卡片的前 N 張當「今天評過的」（`?evhints=0～4`，預設 3）。
     listEveningHintSources: () => {
       const picks = [...cards.values()].slice(0, hintCount);
