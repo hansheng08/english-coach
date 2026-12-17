@@ -12,10 +12,12 @@ import {
   CardSchema,
   CardStateSchema,
   CheckinRecordSchema,
+  ChunkHitsSchema,
   CreateCardRequestSchema,
   CreateCardResponseSchema,
   DailyPlanSchema,
   DiagnoseResponseSchema,
+  DiagnosisSchema,
   err,
   EveningAnswerRequestSchema,
   EveningAnswerResponseSchema,
@@ -24,6 +26,7 @@ import {
   NoonTodaySchema,
   ok,
   PlanDateSchema,
+  QuestionIdSchema,
   ResumeDeleteResponseSchema,
   ResumeUploadResponseSchema,
   ResumeUploadSchema,
@@ -52,6 +55,7 @@ import type {
   CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
+  ChunkHits,
   CreateCardRequest,
   CreateCardResponse,
   DailyPlan,
@@ -79,6 +83,7 @@ import type {
   AuthSession,
   EveningFirstAnswer,
   EveningHintSources,
+  EveningRetellSource,
   EveningWeekAverages,
   ShadowAttemptRequest,
 } from '../client';
@@ -507,6 +512,41 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       const failureObject = typeof failure === 'object' && failure !== null && !Array.isArray(failure) ? { ...failure } : null;
       if (!id.success || status === undefined || (failure !== null && failureObject === null)) return err(internal('evening_answer row has an unexpected shape'));
       return ok<EveningFirstAnswer | null>({ id: id.data, status, failure: failureObject });
+    },
+    async readEveningRetellSource(answerId: AnswerId) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/evening_answer?select=question_id,kind,status,diagnosis,upgrade_chunks&id=eq.${answerId}&user_id=eq.${userId.value}&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined || row['kind'] !== 'first' || row['status'] !== 'diagnosed') return ok<EveningRetellSource | null>(null);
+      const questionId = QuestionIdSchema.safeParse(row['question_id']);
+      const diagnosis: unknown = row['diagnosis'];
+      if (!questionId.success || typeof diagnosis !== 'object' || diagnosis === null || Array.isArray(diagnosis)) {
+        return err(internal('evening_answer row has an unexpected shape'));
+      }
+      const senior = DiagnosisSchema.shape.senior.safeParse('senior' in diagnosis ? diagnosis.senior : undefined);
+      const chunks = DiagnosisSchema.shape.upgrade_chunks.safeParse(row['upgrade_chunks']);
+      const picked: unknown = 'selected_upgrade_indexes' in diagnosis ? diagnosis.selected_upgrade_indexes : [];
+      const indexes: readonly unknown[] | null = Array.isArray(picked) ? picked : null;
+      if (!senior.success || !chunks.success || indexes === null || !indexes.every((i): i is number => Number.isInteger(i))) {
+        return err(internal('evening_answer row has an unexpected shape'));
+      }
+      const selected = [...new Set(indexes.filter((i) => i >= 0 && i < chunks.data.length))].sort((a, b) => a - b);
+      return ok<EveningRetellSource | null>({
+        questionId: questionId.data,
+        senior: senior.data.map((s) => s.text),
+        upgradeChunks: chunks.data,
+        selectedUpgradeIndexes: selected,
+      });
+    },
+    async chunksEveningAnswer(answerId: AnswerId) {
+      const json = await send(`${functionsUrl}/evening/answers/${answerId}/chunks`, { method: 'POST' }, '/evening/answers/:id/chunks');
+      if (!json.ok) return json;
+      const parsed = ChunkHitsSchema.safeParse(json.value);
+      return parsed.success ? ok<ChunkHits>(parsed.data) : err(internal('chunks response has an unexpected shape'));
     },
     async lastWeekEveningAverages(planDate: PlanDate) {
       const userId = await signedInUserId();

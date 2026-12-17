@@ -21,18 +21,6 @@ export const CATEGORY_NAMES: Readonly<Record<NewsCategory, string>> = {
   semiconductor: '半導體產業',
 };
 
-/** 過渡期入口的說明句（`home.md` §4）：還沒上線的目的頁。 */
-export const NOT_OPEN = {
-  retell: '跟讀改寫還沒開放。',
-} as const;
-
-/** 各時段每一步的「還沒開放」說明；`null`＝已經有頁面。 */
-export const STEP_NOT_OPEN: Readonly<Record<Slot, readonly (string | null)[]>> = {
-  morning: [null, null],
-  noon: [null],
-  evening: [null, null, NOT_OPEN.retell],
-};
-
 /** 已跳過列的說明句（`home.md` 第 7 行）：前半是既有的 meta，後半說明 streak。 */
 export const SKIPPED_META = '已跳過，不算完成';
 export const SKIPPED_STREAK_NOTE = '；三段都在時段內進入過第一步，streak 就不中斷';

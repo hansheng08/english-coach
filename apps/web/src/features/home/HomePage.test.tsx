@@ -253,7 +253,7 @@ describe('HomePage entries and the evening page', () => {
     expect(r.checkin).not.toHaveBeenCalled();
   });
 
-  it('(AC-T39-6) (TC-5) 看診斷 goes to /evening when there is no first answer; 開始跟讀 stays disabled with its sentence', async () => {
+  it('(AC-T39-6) (AC-T42-4) (TC-5) (TC-4) 看診斷 goes to /evening when there is no first answer; 開始跟讀 is a link to /evening without the not-open sentence', async () => {
     at('21:30');
     await renderHome({ events: [opened('evening'), completed('evening', 'first_answer')] });
     const diagnose = await screen.findAllByRole('link', { name: /看診斷/u });
@@ -263,11 +263,29 @@ describe('HomePage entries and the evening page', () => {
     cleanup();
 
     await renderHome({ events: [opened('evening'), completed('evening', 'first_answer'), completed('evening', 'rewrite_shadow')] });
-    expect((await screen.findAllByText('跟讀改寫還沒開放。')).length).toBeGreaterThanOrEqual(2);
-    const retell = screen.getAllByRole('button', { name: '開始跟讀' })[0];
-    expect(retell?.getAttribute('aria-disabled')).toBe('true');
-    expect(retell?.closest('a')).toBeNull();
-    expect(screen.queryByRole('link', { name: '開始跟讀' })).toBeNull();
+    const retell = await screen.findAllByRole('link', { name: /開始跟讀|跟讀改寫版/u }); // 焦點卡與時段列
+    expect(retell.length).toBeGreaterThanOrEqual(2);
+    for (const link of retell) expect(link.getAttribute('href')).toBe('/evening');
+    expect(screen.queryByText('跟讀改寫還沒開放。')).toBeNull();
+    expect(screen.queryByRole('button', { name: '開始跟讀' })).toBeNull();
+  });
+
+  it('(AC-T42-4) (TC-4) 開始跟讀 goes to the retell page only when the first answer is diagnosed; transcribed or failed stays on /evening', async () => {
+    at('21:30');
+    const events = [opened('evening'), completed('evening', 'first_answer')];
+    await renderHomeWithAnswer({ events }, ok({ id: ANSWER_ID, status: 'diagnosed', failure: null }));
+    await waitFor(() => {
+      for (const link of screen.getAllByRole('link', { name: /開始跟讀|跟讀改寫版/u })) expect(link.getAttribute('href')).toBe(`/evening/retell/${ANSWER_ID}`);
+    });
+    cleanup();
+
+    for (const status of ['transcribed', 'failed'] as const) {
+      await renderHomeWithAnswer({ events }, ok({ id: ANSWER_ID, status, failure: status === 'failed' ? { step: 'stt' } : null }));
+      await waitFor(() => {
+        for (const link of screen.getAllByRole('link', { name: /開始跟讀|跟讀改寫版/u })) expect(link.getAttribute('href')).toBe('/evening');
+      });
+      cleanup();
+    }
   });
 
   it('(AC-T39-6) (TC-5) with a first answer that is not failed, 看診斷 goes to its diagnosis page', async () => {
@@ -481,7 +499,7 @@ describe('HomePage rows while the plan is not ready', () => {
     expect(within(morning).getAllByRole('link')[0]?.getAttribute('href')).toBe('/morning');
     expect(waits(morning)).toBe(0);
     expect(waits(panel('晚上 21:00 開始'))).toBe(0);
-    expect(links(panel('晚上 21:00 開始'))).toBe(2); // 開始錄音、看診斷；開始跟讀還沒開放
+    expect(links(panel('晚上 21:00 開始'))).toBe(3); // 開始錄音、看診斷、開始跟讀（T-042a 起三步都是連結）
   });
 
   it('(AC-T26-16) (TC-29) (b) failed twice, 重試 succeeds: the first step is a link again', async () => {
@@ -494,7 +512,7 @@ describe('HomePage rows while the plan is not ready', () => {
     });
     expect(waits(panel('早上 07:30 開始'))).toBe(0);
     expect(waits(panel('晚上 21:00 開始'))).toBe(0);
-    expect(links(panel('晚上 21:00 開始'))).toBe(2);
+    expect(links(panel('晚上 21:00 開始'))).toBe(3);
   });
 
   it.each([

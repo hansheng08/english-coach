@@ -12,6 +12,7 @@ import { alignRows } from './EveningAlign';
 import type { AlignedRow, MarkType, Piece } from './EveningAlign';
 import { eveningErrorView } from './EveningMessages';
 import { EveningUpgrade } from './EveningUpgrade';
+import retellStyles from './EveningRetell.module.css';
 import styles from './EveningDiagnosis.module.css';
 
 const MARK_LABELS: Readonly<Record<MarkType, string>> = { grammar: '文法', filler: '贅詞', plain: '太口語' };
@@ -245,6 +246,9 @@ function Diagnosis({ data, averages }: { readonly data: DiagnoseResponse; readon
         </div>
         <aside className={styles['rail']} aria-label="升級語塊">
           <EveningUpgrade answerId={data.answerId} chunks={data.diagnosis.upgrade_chunks} />
+          <Link to={`/evening/retell/${data.answerId}`} className={`${retellStyles['primary'] ?? ''} ${retellStyles['afterUpgrade'] ?? ''}`}>
+            開始跟讀
+          </Link>
         </aside>
       </div>
       <Link to="/" className={styles['home']}>

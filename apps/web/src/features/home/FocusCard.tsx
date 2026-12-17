@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { CheckinRecord, NewsCategory, PlanFailure, Slot, SlotStart } from '@english-coach/contracts';
@@ -6,7 +5,7 @@ import { NoonListCard, SimplifiedNote, slotEyebrow } from '../../ui/noon-list';
 import type { NoonList, NoonListCardState } from '../../ui/noon-list';
 import { planFailureMessage } from '../../ui/error-messages';
 import styles from './FocusCard.module.css';
-import { CATEGORY_NAMES, NOT_OPEN, SLOT_MINUTES, SLOT_TITLES, STEP_NAMES } from './labels';
+import { CATEGORY_NAMES, SLOT_MINUTES, SLOT_TITLES, STEP_NAMES } from './labels';
 import type { ReadyPlan } from './planFlow';
 import { slotOpened, stepStates } from './today';
 import type { StepState } from './today';
@@ -33,6 +32,8 @@ export type FocusProps = {
   readonly onRetryNoon: () => void;
   /** 「看診斷」的目的地（T-039）：當天有可看的首答時是診斷頁，否則是 `/evening`；沒傳就是 `/evening`。 */
   readonly diagnosisTo?: string;
+  /** 「開始跟讀」的目的地（T-042a）：當天首答已診斷時是跟讀頁，否則是 `/evening`；沒傳就是 `/evening`。 */
+  readonly retellTo?: string;
 };
 
 function eyebrowOf(slot: Slot, start: SlotStart | null): string {
@@ -76,43 +77,24 @@ function Segments({ states }: { readonly states: readonly StepState[] }) {
   );
 }
 
-/** 還沒上線的入口（`home.md` §4）：`aria-disabled`、不是連結、說明句用 `aria-describedby` 連上，點擊不做任何事。 */
-function DisabledAction({ label, note }: { readonly label: string; readonly note: string }) {
-  const id = useId();
-  return (
-    <div className={styles['actions']}>
-      <button type="button" className={styles['btnOff']} aria-disabled="true" aria-describedby={id}>
-        {label}
-      </button>
-      <p id={id} className={styles['note']}>
-        {note}
-      </p>
-    </div>
-  );
-}
-
 const SKIPPED_NOTE = '跳過的步驟不算完成，還可以再做。';
 
 /** 未完成態（`home.md` §2.1、§2.2）：每一步不是 done 就是 skipped、至少一步 skipped，沒有下一步。 */
 const isUnfinished = (states: readonly StepState[]): boolean => states.every((s) => s === 'done' || s === 'skipped') && states.some((s) => s === 'skipped');
 
-/** 未完成卡的次按鈕：目的頁上線（`to`）就是連結，否則停用並沿用原說明句（`home.md` §4）。 */
-type SkipAction = { readonly label: string; readonly to: string | null; readonly note: string | null };
+/** 未完成卡的次按鈕（`home.md` §4）：目的頁都已上線，一律是連結。 */
+type SkipAction = { readonly label: string; readonly to: string };
 
 function SkipActions({ actions }: { readonly actions: readonly SkipAction[] }) {
   return (
     <div className={styles['actionList']}>
-      {actions.map((a) =>
-        a.to !== null ? (
-          <div key={a.label} className={styles['actions']}>
-            <Link to={a.to} className={styles['btn2']}>
-              {a.label}
-            </Link>
-          </div>
-        ) : (
-          <DisabledAction key={a.label} label={a.label} note={a.note ?? ''} />
-        ),
-      )}
+      {actions.map((a) => (
+        <div key={a.label} className={styles['actions']}>
+          <Link to={a.to} className={styles['btn2']}>
+            {a.label}
+          </Link>
+        </div>
+      ))}
     </div>
   );
 }
@@ -197,8 +179,8 @@ function MorningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
   if (isUnfinished(states)) {
     const opened = slotOpened('morning', p.events);
     const actions: readonly SkipAction[] = [
-      { label: opened ? '繼續閱讀' : '開始閱讀', to: '/morning', note: null },
-      { label: '繼續跟讀', to: '/shadow', note: null },
+      { label: opened ? '繼續閱讀' : '開始閱讀', to: '/morning' },
+      { label: '繼續跟讀', to: '/shadow' },
     ];
     return (
       <Shell eyebrow={eyebrow} title="早上還沒完成">
@@ -263,20 +245,18 @@ function NoonCard({ p, list }: { readonly p: FocusProps; readonly list: NoonList
   );
 }
 
-/** 晚上三步的入口（`home.md` §4）：`to` 為 null＝目的頁還沒上線（停用並顯示說明句）。 */
-type EveningAction = { readonly label: string; readonly to: string | null; readonly note: string | null };
-
-const eveningActions = (diagnosisTo: string): readonly EveningAction[] => [
-  { label: '開始錄音', to: '/evening', note: null },
-  { label: '看診斷', to: diagnosisTo, note: null },
-  { label: '開始跟讀', to: null, note: NOT_OPEN.retell },
+/** 晚上三步的入口（`home.md` §4）。 */
+const eveningActions = (diagnosisTo: string, retellTo: string): readonly SkipAction[] => [
+  { label: '開始錄音', to: '/evening' },
+  { label: '看診斷', to: diagnosisTo },
+  { label: '開始跟讀', to: retellTo },
 ];
 
 function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: ReadyPlan }) {
   const eyebrow = eyebrowOf('evening', p.start);
   const states = stepStates('evening', p.events);
   const names = STEP_NAMES.evening;
-  const eveningAll = eveningActions(p.diagnosisTo ?? '/evening');
+  const eveningAll = eveningActions(p.diagnosisTo ?? '/evening', p.retellTo ?? '/evening');
   const eveningDone = states.every((s) => s === 'done');
   const morningStates = stepStates('morning', p.events);
   const allDone = eveningDone && morningStates.every((s) => s === 'done') && stepStates('noon', p.events)[0] === 'done';
@@ -334,11 +314,7 @@ function EveningCard({ p, plan }: { readonly p: FocusProps; readonly plan: Ready
         <p className={styles['body']}>{`題目引用你的履歷：${plan.tonightQuestion.citedExperience}`}</p>
       )}
       <Segments states={states} />
-      {action === undefined ? null : action.to === null ? (
-        <DisabledAction label={action.label} note={action.note ?? ''} />
-      ) : (
-        <PrimaryLink to={action.to} label={action.label} />
-      )}
+      {action === undefined ? null : <PrimaryLink to={action.to} label={action.label} />}
     </Shell>
   );
 }

@@ -117,22 +117,31 @@ function useCheckins(planDate: PlanDate | null): {
   return { events, skip: planDate === null ? null : skip };
 }
 
-/** 「看診斷」的目的地（T-039）：當天有可看的首答（不是 `failed`）→ 診斷頁；沒有或讀不到 → `/evening`。 */
-function useDiagnosisTarget(planDate: PlanDate | null): string {
+type EveningTargets = { readonly diagnosisTo: string; readonly retellTo: string };
+
+/**
+ * 晚上第 2、3 步的目的地：
+ * 「看診斷」（T-039）當天有可看的首答（不是 `failed`）→ 診斷頁；「開始跟讀」（T-042a）只有首答 `diagnosed` → 跟讀頁；沒有或讀不到 → `/evening`。
+ */
+function useEveningTargets(planDate: PlanDate | null): EveningTargets {
   const { client } = useApi();
-  const [target, setTarget] = useState('/evening');
+  const [targets, setTargets] = useState<EveningTargets>({ diagnosisTo: '/evening', retellTo: '/evening' });
   useEffect(() => {
     if (planDate === null) return undefined;
     let cancelled = false;
     void client.findEveningFirstAnswer(planDate).then((r) => {
       const answer = r.ok ? r.value : null;
-      if (!cancelled) setTarget(answer === null || answer.status === 'failed' ? '/evening' : `/evening/diagnosis/${answer.id}`);
+      if (cancelled) return;
+      setTargets({
+        diagnosisTo: answer === null || answer.status === 'failed' ? '/evening' : `/evening/diagnosis/${answer.id}`,
+        retellTo: answer?.status === 'diagnosed' ? `/evening/retell/${answer.id}` : '/evening',
+      });
     });
     return () => {
       cancelled = true;
     };
   }, [client, planDate]);
-  return target;
+  return targets;
 }
 
 /** 中午名單已凍結時：舊卡／新卡的張數（`collected`＝新卡）與今天已答的張數。 */
@@ -226,7 +235,7 @@ function View({
     return noon.state.kind === 'frozen' ? noon.state.list : null;
   }, [plan, noon.state]);
   const stats = useNoonStats(frozen);
-  const diagnosisTo = useDiagnosisTarget(planDate);
+  const { diagnosisTo, retellTo } = useEveningTargets(planDate);
 
   const noonState = noon.state;
   const noonCard: NoonListCardState | null =
@@ -264,6 +273,7 @@ function View({
           onRetryPlan={onRetryPlan}
           onRetryNoon={noon.retry}
           diagnosisTo={diagnosisTo}
+          retellTo={retellTo}
         />
       </div>
       <div className={styles['stats']}>
@@ -280,6 +290,7 @@ function View({
           noonCount={frozen === null ? null : frozen.cardIds.length}
           onSkip={skip}
           diagnosisTo={diagnosisTo}
+          retellTo={retellTo}
         />
       </div>
     </main>
