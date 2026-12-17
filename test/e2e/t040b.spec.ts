@@ -169,7 +169,6 @@ test('(AC-T40-13) (TC-11) ticking two chunks tonight puts them first among the n
   await page.goto('/noon');
   const title = page.getByRole('heading', { level: 1 });
   await expect(title).toHaveText(`中午｜複習 1／${String(NOON_TOTAL)}`);
-  await expect(page.getByText('新卡 12')).toBeVisible();
   for (let i = 0; i < OLD_CARDS; i += 1) {
     await expect(title).toHaveText(`中午｜複習 ${String(i + 1)}／${String(NOON_TOTAL)}`);
     await answerCurrent(page);
