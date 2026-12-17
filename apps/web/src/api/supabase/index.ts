@@ -19,6 +19,8 @@ import {
   err,
   EveningAnswerRequestSchema,
   EveningAnswerResponseSchema,
+  EveningUpgradeRequestSchema,
+  EveningUpgradeResponseSchema,
   NoonTodaySchema,
   ok,
   PlanDateSchema,
@@ -56,6 +58,8 @@ import type {
   DiagnoseResponse,
   EveningAnswerRequest,
   EveningAnswerResponse,
+  EveningUpgradeRequest,
+  EveningUpgradeResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -421,6 +425,14 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = DiagnoseResponseSchema.safeParse(json.value);
       return parsed.success ? ok<DiagnoseResponse>(parsed.data) : err(internal('diagnose response has an unexpected shape'));
+    },
+    async upgradeEvening(req: EveningUpgradeRequest) {
+      const body = EveningUpgradeRequestSchema.safeParse(req);
+      if (!body.success) return err(internal('evening upgrade request has an unexpected shape'));
+      const json = await postApi('/evening/upgrade', body.data);
+      if (!json.ok) return json;
+      const parsed = EveningUpgradeResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<EveningUpgradeResponse>(parsed.data) : err(internal('evening upgrade response has an unexpected shape'));
     },
     async listEveningHintSources(planDate: PlanDate) {
       const userId = await signedInUserId();

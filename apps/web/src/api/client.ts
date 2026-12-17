@@ -16,6 +16,8 @@ import type {
   DiagnoseResponse,
   EveningAnswerRequest,
   EveningAnswerResponse,
+  EveningUpgradeRequest,
+  EveningUpgradeResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -109,6 +111,8 @@ export interface ApiClient {
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
   /** POST /evening/answers/:id/diagnose（§4.16.1）：已診斷過的列回已存結果；沒有 GET，重新整理也用這個。 */
   diagnoseEveningAnswer(answerId: AnswerId): Promise<Result<DiagnoseResponse, AppError>>;
+  /** POST /evening/upgrade（§4.16.6 第 1 點）：`chunkIndexes` 是首答 `upgrade_chunks` 的 0 起算索引，可為空；再送一次換值。 */
+  upgradeEvening(req: EveningUpgradeRequest): Promise<Result<EveningUpgradeResponse, AppError>>;
   /** 晚上提示 chunk 的輸入（§4.5）：當天 `card_review` 與補位用的 Reviewing 卡；讀表用使用者身分。 */
   listEveningHintSources(planDate: PlanDate): Promise<Result<EveningHintSources, AppError>>;
   /** 本人當天（台北日期）`kind = 'first'` 的作答列；沒有回 `null`。 */

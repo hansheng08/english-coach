@@ -1,0 +1,160 @@
+/* 升級語塊清單（T-040b）：圓形勾選、每一列與按鈕 ≥48px。顏色、間距、圓角、字級只用 tokens。 */
+.box {
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.h {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+}
+
+.help {
+  margin: 0 0 var(--space-3);
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: var(--space-tap-min);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-sunken);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.pick[data-checked='true'] {
+  background: var(--color-gold-soft);
+  border-color: var(--color-gold-text);
+}
+
+/* 原生核取方塊蓋滿整列（可點範圍＝整列），圖形由 .circle 畫。 */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pick:has(.input:focus-visible) {
+  outline: 2px solid var(--color-gold-text);
+  outline-offset: 2px;
+}
+
+.circle {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--space-6);
+  height: var(--space-6);
+  background: var(--color-surface);
+  border: 2px solid var(--color-ink-2);
+  border-radius: var(--radius-pill);
+}
+
+.pick[data-checked='true'] .circle {
+  background: var(--color-btn);
+  border-color: var(--color-btn);
+  box-shadow: inset 0 0 0 var(--space-1) var(--color-surface);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chunk {
+  font-size: var(--font-size-read);
+  font-weight: var(--font-weight-semibold);
+}
+
+.meaning {
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+/* 數字鍵提示只有電腦（有滑鼠）才顯示。 */
+.key {
+  display: none;
+  flex: none;
+  color: var(--color-ink-3);
+  font: inherit;
+  font-size: var(--font-size-caption);
+}
+
+.error {
+  margin: 0 0 var(--space-3);
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--space-tap-min);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-btn);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--color-on-btn);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.confirm:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.confirm:focus-visible {
+  outline: 2px solid var(--color-gold-text);
+  outline-offset: 2px;
+}
+
+.saved {
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .key {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pick,
+  .circle {
+    transition:
+      background var(--motion-duration-fast) var(--motion-ease-standard),
+      border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  }
+}

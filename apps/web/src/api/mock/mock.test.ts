@@ -504,4 +504,33 @@ describe('mock api: evening (T-039)', () => {
     const none = await createMockApi('?evweek=none').client.lastWeekEveningAverages(DEMO_PLAN_DATE);
     expect(none).toEqual({ ok: true, value: { pauseCount: null, fillerCount: null, wpm: null } });
   });
+
+  it('(AC-T40-8) (AC-T40-9) (TC-8) upgradeEvening: new chunks become priority new cards in index order, a repeat is alreadyCollected, 0 is fine', async () => {
+    const { client } = createMockApi('');
+    const first = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [2, 0] });
+    expect(first.ok && first.value.items.map((i) => [i.index, i.alreadyCollected, i.card.priorityNew, i.card.schedule.state])).toEqual([
+      [0, false, true, 'collected'],
+      [2, false, true, 'collected'],
+    ]);
+    const again = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [0] });
+    expect(again.ok && again.value.items.map((i) => i.alreadyCollected)).toEqual([true]);
+    const none = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(none.ok && none.value.items).toEqual([]);
+  });
+
+  it('(AC-T40-8) (TC-8) upgradeEvening rejects an out-of-range index and an unknown answer', async () => {
+    const { client } = createMockApi('');
+    const range = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [3] });
+    expect(!range.ok && range.error.kind).toBe('validation');
+    const unknown = await client.upgradeEvening({ answerId: AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e02'), chunkIndexes: [] });
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+  });
+
+  it('(AC-T40-10) (TC-9) ?evupgrade=fail fails the first upgrade with db_failed, then succeeds', async () => {
+    const { client } = createMockApi('?evupgrade=fail');
+    const first = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(!first.ok && first.error.kind).toBe('db_failed');
+    const second = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(second.ok).toBe(true);
+  });
 });

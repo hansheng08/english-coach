@@ -38,6 +38,24 @@
   padding-top: var(--space-2);
 }
 
+/* 手機：診斷、對照、升級語塊上下排；電腦（≥1280）升級語塊在右欄。 */
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.primary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.rail {
+  min-width: 0;
+}
+
 .hero,
 .loading {
   padding: var(--space-5) var(--space-4);
@@ -335,8 +353,20 @@
   }
 }
 
-/* ≥1280：左右雙欄＋欄標題，逐句對齊；不用切換。 */
+/* ≥1280：左右雙欄＋欄標題，逐句對齊；不用切換。升級語塊在右欄。 */
 @media (min-width: 1280px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .rail {
+    position: sticky;
+    top: var(--space-4);
+  }
+
   .switch {
     display: none;
   }

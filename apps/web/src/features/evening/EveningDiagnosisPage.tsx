@@ -11,6 +11,7 @@ import { CloseIcon } from '../../ui/icons';
 import { alignRows } from './EveningAlign';
 import type { AlignedRow, MarkType, Piece } from './EveningAlign';
 import { eveningErrorView } from './EveningMessages';
+import { EveningUpgrade } from './EveningUpgrade';
 import styles from './EveningDiagnosis.module.css';
 
 const MARK_LABELS: Readonly<Record<MarkType, string>> = { grammar: '文法', filler: '贅詞', plain: '太口語' };
@@ -228,17 +229,24 @@ function Diagnosis({ data, averages }: { readonly data: DiagnoseResponse; readon
   const rows = alignRows(data.words, marks, senior);
   return (
     <>
-      <section className={styles['hero']} aria-labelledby="diag-stats">
-        <h1 id="diag-stats" className={styles['title']}>
-          診斷
-        </h1>
-        <dl className={styles['stats']}>
-          <Stat label="停頓 >2 秒" value={String(stats.pause_count)} average={averageText(averages.pauseCount, 1)} />
-          <Stat label="贅詞" value={String(stats.filler_count)} average={averageText(averages.fillerCount, 1)} />
-          <Stat label="每分鐘字數" value={String(Math.round(stats.wpm))} average={averageText(averages.wpm, 0)} />
-        </dl>
-      </section>
-      <Compare rows={rows} />
+      <div className={styles['layout']}>
+        <div className={styles['primary']}>
+          <section className={styles['hero']} aria-labelledby="diag-stats">
+            <h1 id="diag-stats" className={styles['title']}>
+              診斷
+            </h1>
+            <dl className={styles['stats']}>
+              <Stat label="停頓 >2 秒" value={String(stats.pause_count)} average={averageText(averages.pauseCount, 1)} />
+              <Stat label="贅詞" value={String(stats.filler_count)} average={averageText(averages.fillerCount, 1)} />
+              <Stat label="每分鐘字數" value={String(Math.round(stats.wpm))} average={averageText(averages.wpm, 0)} />
+            </dl>
+          </section>
+          <Compare rows={rows} />
+        </div>
+        <aside className={styles['rail']} aria-label="升級語塊">
+          <EveningUpgrade answerId={data.answerId} chunks={data.diagnosis.upgrade_chunks} />
+        </aside>
+      </div>
       <Link to="/" className={styles['home']}>
         回今天
       </Link>
