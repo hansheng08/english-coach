@@ -1,5 +1,5 @@
-import { AnswerIdSchema, ArticleIdSchema, ChunkHitsSchema, DailyPlanSchema, DiagnoseResponseSchema, NtdSchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
-import { selectNoonMode } from '@english-coach/domain';
+import { AnswerIdSchema, ArticleIdSchema, ChunkHitsSchema, DailyPlanSchema, DiagnoseResponseSchema, NtdSchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema, UserIdSchema, WeeklyMetricSchema } from '@english-coach/contracts';
+import { addDays, selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
 import { makeTestApiClient } from '../test/fakes';
@@ -275,6 +275,87 @@ describe('mock api: records methods (T-044a)', () => {
       expect(!r.ok && r.error.kind).toBe('internal');
       expect(!r.ok && r.error.message).toBe(`not stubbed: ${name}`);
     }
+  });
+});
+
+describe('mock api: growth and practice log (T-045)', () => {
+  const today = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+  const back = (n: number) => {
+    const r = addDays(today, -n);
+    if (!r.ok) throw new Error('date out of range');
+    return r.value;
+  };
+
+  it('(AC-T45-1) (TC-1) listWeeklyMetrics gives 12 valid rows by weekStart ascending, Mastered 48 at the end, with weeks that have no answer', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const r = await createMockApi('').client.listWeeklyMetrics();
+    expect(r.ok && r.value).toHaveLength(12);
+    const rows = r.ok ? r.value : [];
+    expect(rows.every((w) => WeeklyMetricSchema.safeParse(w).success)).toBe(true);
+    expect(rows.map((w) => w.weekStart)).toEqual([...rows.map((w) => w.weekStart)].sort());
+    expect(rows.every((w) => new Date(`${w.weekStart}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
+    expect(rows[11]?.masteredCumulative).toBe(48);
+    expect(rows[11]?.noScriptChunkSpokenRate).toBeCloseTo(0.625, 5);
+    expect(rows.some((w) => w.pauseFillerCountAvg === null)).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    const failed = await createMockApi('?stats=failed').client.listWeeklyMetrics();
+    expect(!failed.ok && failed.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T45-5) (TC-5) listPracticeLog returns yesterday as growth.md 11/26: 停頓＋贅詞 9, 講出 2／3, a skipped step and the five steps in order', async () => {
+    const { client } = createMockApi('');
+    const r = await client.listPracticeLog(back(29), back(1));
+    const days = r.ok ? r.value : [];
+    expect(days).toHaveLength(29);
+    expect(days.map((d) => d.planDate)).toEqual([...days.map((d) => d.planDate)].sort().reverse());
+    expect(days[0]?.planDate).toBe(back(1));
+    expect(days[0]?.rows.map((row) => row.step)).toEqual(['reading', 'shadowing', 'cards', 'first_answer', 'no_script']);
+    expect(days[0]?.rows[3]?.summary).toMatchObject({ pauseFillerCount: 9, textOnly: false });
+    expect(days[0]?.rows[4]?.summary).toMatchObject({ spoken: 2, targets: 3 });
+    expect(days[1]?.rows[1]).toMatchObject({ step: 'shadowing', status: 'skipped' });
+  });
+
+  it('(AC-T45-6) (TC-6) only requested days come back, and the recordings of days beyond 90 are text only', async () => {
+    const { client } = createMockApi('');
+    const old = await client.listPracticeLog(back(100), back(91));
+    expect(old.ok && old.value).toHaveLength(10);
+    expect(old.ok && old.value.every((d) => d.rows.every((row) => (row.step === 'first_answer' || row.step === 'no_script' ? row.summary.textOnly : true)))).toBe(true);
+    const none = await client.listPracticeLog(back(130), back(101));
+    expect(none).toEqual({ ok: true, value: [] });
+  });
+
+  it('(AC-T45-8) (TC-8) getEveningAnswer gives the 11/26 first answer with 3 pauses, 6 fillers, wpm 128, and the retell with 2 of 3 chunks', async () => {
+    const { client } = createMockApi('');
+    const day = await client.listPracticeLog(back(1), back(1));
+    const [first, retell] = day.ok ? (day.value[0]?.rows.slice(3) ?? []) : [];
+    const firstId = first !== undefined && first.step === 'first_answer' ? first.summary.answerId : null;
+    const retellId = retell !== undefined && retell.step === 'no_script' ? retell.summary.answerId : null;
+    expect(firstId !== null && retellId !== null).toBe(true);
+    const a = firstId === null ? null : await client.getEveningAnswer(firstId);
+    const detail = a !== null && a.ok ? a.value : null;
+    expect(detail).toMatchObject({ kind: 'first', pauseCount: 3, fillerCount: 6, wpm: 128, question: 'Describe a disagreement with a process engineer and how you resolved it.' });
+    expect(detail?.marks.filter((m) => m.type === 'filler')).toHaveLength(6);
+    expect(detail?.pauseAfter).toHaveLength(3);
+    expect(detail?.audioPath).not.toBeNull();
+    const b = retellId === null ? null : await client.getEveningAnswer(retellId);
+    expect(b !== null && b.ok && b.value.hits?.filter((h) => h.level === 'full').length).toBe(2);
+  });
+
+  it('(AC-T45-8) (TC-8) an old answer has no audio path; an unknown id is not_found; audioSignedUrl needs no network', async () => {
+    const { client } = createMockApi('');
+    const old = await client.listPracticeLog(back(95), back(95));
+    const row = old.ok ? old.value[0]?.rows[3] : undefined;
+    const id = row !== undefined && row.step === 'first_answer' ? row.summary.answerId : null;
+    const detail = id === null ? null : await client.getEveningAnswer(id);
+    expect(detail !== null && detail.ok && detail.value.audioPath).toBeNull();
+    const unknown = await client.getEveningAnswer(AnswerIdSchema.parse('00000000-0000-4000-8000-000000000001'));
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const url = await client.audioSignedUrl(StoragePathSchema.parse(`${DEMO_USER_ID}/evening/${'0'.repeat(8)}-0000-4000-8000-000000000000.webm`));
+    expect(url.ok).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });
 

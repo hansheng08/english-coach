@@ -5,12 +5,11 @@ import type { CardState, Slot } from '@english-coach/contracts';
 export const PAGE_TITLE = '學習紀錄';
 export const NAV_LABEL = '紀錄';
 
-/** T-045 之前的子頁切換（`dashboard.md` §5）。 */
+/** 子頁切換（`dashboard.md` §5）。 */
 export const SUBNAV = {
   dashboard: '儀表板',
   growth: '成長曲線',
   log: '練習紀錄',
-  notOpen: '成長曲線和練習紀錄還沒開放。',
 } as const;
 
 export const SLOT_NAMES: Readonly<Record<Slot, string>> = { morning: '早上', noon: '中午', evening: '晚上' };

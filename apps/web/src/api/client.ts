@@ -16,10 +16,12 @@ import type {
   CreateCardResponse,
   DailyPlan,
   DiagnoseResponse,
+  DiagnosisMark,
   EveningAnswerRequest,
   EveningAnswerResponse,
   EveningUpgradeRequest,
   EveningUpgradeResponse,
+  LlmModelId,
   NoonToday,
   PlanDate,
   ProviderId,
@@ -29,14 +31,17 @@ import type {
   ResumeUploadResponse,
   ResumeView,
   ReviewRequest,
+  SeniorSentence,
   SettingsPatch,
   SettingsResponse,
   ShadowResult,
+  Slot,
   SrsSettings,
   StoragePath,
   TtsResponse,
   UpgradeChunk,
   UserId,
+  WeeklyMetric,
 } from '@english-coach/contracts';
 import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
 
@@ -78,6 +83,73 @@ export type EveningWeekAverages = {
   readonly pauseCount: number | null;
   readonly fillerCount: number | null;
   readonly wpm: number | null;
+};
+
+/** 練習紀錄的一列（T-045）：`status` 取當天該步驟的 `slot_checkin`（`completed`／`skipped`／沒有）；缺資料的欄位是 `null`，畫面不顯示、不猜。 */
+export type PracticeLogStatus = 'completed' | 'skipped' | null;
+
+type PracticeLogRowOf<Slot_ extends Slot, Step extends string, Summary> = {
+  readonly slot: Slot_;
+  readonly step: Step;
+  readonly status: PracticeLogStatus;
+  readonly summary: Summary;
+};
+
+export type PracticeLogRow =
+  | PracticeLogRowOf<
+      'evening',
+      'first_answer',
+      {
+        /** 沒有作答列時是 `null`（不能點開）。 */
+        readonly answerId: AnswerId | null;
+        readonly question: string | null;
+        /** `pause_count + filler_count`。 */
+        readonly pauseFillerCount: number | null;
+        /** 錄音已刪（`audio_path` 是 `null`）：只剩文字。 */
+        readonly textOnly: boolean;
+      }
+    >
+  | PracticeLogRowOf<
+      'evening',
+      'no_script',
+      {
+        readonly answerId: AnswerId | null;
+        readonly spoken: number | null;
+        readonly targets: number | null;
+        readonly textOnly: boolean;
+      }
+    >
+  | PracticeLogRowOf<'morning', 'shadowing', { readonly accuracy: number | null; readonly speedRatio: number | null }>
+  | PracticeLogRowOf<'morning', 'reading', { readonly category: 'ai' | 'software' | 'semiconductor' | null }>
+  | PracticeLogRowOf<'noon', 'cards', { readonly cardCount: number | null; readonly minutes: number | null }>;
+
+export type PracticeLogDay = { readonly planDate: PlanDate; readonly rows: readonly PracticeLogRow[] };
+
+/** 一次晚上作答的完整內容（T-045 單次頁）。 */
+export type EveningAnswerDetail = {
+  readonly id: AnswerId;
+  readonly kind: 'first' | 'no_script';
+  readonly planDate: PlanDate;
+  readonly createdAt: string;
+  readonly question: string;
+  readonly transcript: string | null;
+  /** 逐字稿的字（`word_timings` 的 `word`），標記的字序號就是陣列索引。 */
+  readonly words: readonly string[];
+  /** 這些字序號的後面有超過 2 秒的停頓。 */
+  readonly pauseAfter: readonly number[];
+  readonly marks: readonly DiagnosisMark[];
+  readonly senior: readonly SeniorSentence[];
+  readonly upgradeChunks: readonly UpgradeChunk[];
+  readonly pauseCount: number | null;
+  readonly fillerCount: number | null;
+  readonly wpm: number | null;
+  /** 無稿重答的命中；沒算過或不是無稿重答是 `null`。 */
+  readonly hits: readonly ChunkHitEntry[] | null;
+  readonly sttProvider: ProviderId | null;
+  readonly llmModel: LlmModelId | null;
+  /** `null`＝錄音已刪。 */
+  readonly audioPath: StoragePath | null;
+  readonly audioExpiresAt: string;
 };
 
 /** `wav` 是 T-029 `ShadowWav.wav` 的位元組（16 kHz mono）。 */
@@ -155,6 +227,14 @@ export interface ApiClient {
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
   /** 讀本人 `from`～`to`（含頭含尾，台北日期）的 `slot_checkin`，依 `plan_date` 排序（§4.8.3）。 */
   listCheckinsBetween(from: PlanDate, to: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** `weekly_metric` view 最後 12 列，依 `weekStart` 遞增（§4.8.4）；不到 12 列照實際列數；有不合格的列回 `internal`。 */
+  listWeeklyMetrics(): Promise<Result<readonly WeeklyMetric[], AppError>>;
+  /** `from`～`to`（含頭含尾，台北日期）每天早中晚的練習紀錄，新到舊；沒有任何紀錄的日子不在結果裡。 */
+  listPracticeLog(from: PlanDate, to: PlanDate): Promise<Result<readonly PracticeLogDay[], AppError>>;
+  /** 讀本人一次晚上作答（單次頁）；不是本人或沒有這一列回 `not_found`。 */
+  getEveningAnswer(id: AnswerId): Promise<Result<EveningAnswerDetail, AppError>>;
+  /** `audio` bucket 物件的 signed URL（3600 秒）；失敗一律是 `storage_failed`（`op: 'sign'`）。 */
+  audioSignedUrl(path: StoragePath): Promise<Result<string, AppError>>;
   /** 本人各狀態的卡數；四個鍵都在，沒有就是 0。 */
   countCardsByState(): Promise<Result<Readonly<Record<CardState, number>>, AppError>>;
   /** 本人最早的 `slot_checkin.plan_date`；沒有紀錄回 `null`。 */

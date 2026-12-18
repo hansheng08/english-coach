@@ -1,4 +1,5 @@
-import { ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema, StoragePathSchema } from '@english-coach/contracts';
+import { AnswerIdSchema, ArticleIdSchema, CardIdSchema, PlanDateSchema, SettingsResponseSchema, StoragePathSchema } from '@english-coach/contracts';
+import { addDays } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import { makeTestApiClient } from '../test/fakes';
 import { createSupabaseApiClient } from './index';
@@ -694,5 +695,212 @@ describe('supabase api client: add-card methods (T-034)', () => {
     const { client } = noonClient(() => ndjson([L1, L2, L3, LD]));
     controller.abort();
     expect(await collect(client, controller.signal)).toEqual([]);
+  });
+});
+
+describe('supabase api client: growth and practice-log methods (T-045)', () => {
+  const DAY = PlanDateSchema.parse('2026-11-26');
+  const ANSWER_FIRST = AnswerIdSchema.parse('00000000-0000-4000-8000-0000000045a1');
+  const ANSWER_RETELL = AnswerIdSchema.parse('00000000-0000-4000-8000-0000000045a2');
+  const QUESTION = '00000000-0000-4000-a000-0000000045b1';
+  const AUDIO_PATH = `${USER_ID}/evening/00000000-0000-4000-8000-0000000045c1.webm`;
+
+  const weekRow = (monday: string, over: Record<string, unknown> = {}) => ({
+    week_start: monday,
+    mastered_new: 2,
+    mastered_cumulative: 10,
+    first_answer_count: 3,
+    pause_filler_per_minute: 4.5,
+    pause_filler_count_avg: 8.2,
+    wpm_avg: 120,
+    no_script_chunk_targets: 8,
+    no_script_chunk_spoken: 5,
+    no_script_chunk_spoken_rate: 0.625,
+    ...over,
+  });
+  /** 週一日期：2026-11-23 往前每週一個，共 `n` 個。 */
+  const mondays = (n: number): string[] =>
+    Array.from({ length: n }, (_, i) => {
+      const r = addDays(PlanDateSchema.parse('2026-11-23'), -7 * i);
+      return r.ok ? r.value : '';
+    });
+
+  it('(AC-T45-1) (TC-1) listWeeklyMetrics returns the last 12 rows by weekStart ascending and asks for the signed-in user', async () => {
+    const shuffled = [...mondays(15)].sort((a, b) => (a.slice(-2) < b.slice(-2) ? 1 : -1)).map((m) => weekRow(m));
+    const { client, fetchFake } = morningClient(() => json(200, shuffled));
+    const r = await client.listWeeklyMetrics();
+    expect(r.ok).toBe(true);
+    const weeks = r.ok ? r.value.map((w) => w.weekStart) : [];
+    expect(weeks).toHaveLength(12);
+    expect(weeks).toEqual([...mondays(12)].reverse());
+    expect(r.ok && r.value[11]?.pauseFillerCountAvg).toBe(8.2);
+    const url = urlOf(fetchFake.mock.calls[0]?.[0]);
+    expect(url).toContain('/weekly_metric?');
+    expect(url).toContain(`user_id=eq.${USER_ID}`);
+    expect(url).toContain('limit=12');
+  });
+
+  it('(AC-T45-1) (TC-1) a bad row (masteredNew -1) is an internal error, never silently skipped; fewer than 12 rows keep their count', async () => {
+    const rows = mondays(15).map((m, i) => weekRow(m, i === 4 ? { mastered_new: -1 } : {}));
+    const bad = await morningClient(() => json(200, rows)).client.listWeeklyMetrics();
+    expect(!bad.ok && bad.error.kind).toBe('internal');
+    const few = await morningClient(() => json(200, mondays(5).map((m) => weekRow(m)))).client.listWeeklyMetrics();
+    expect(few.ok && few.value).toHaveLength(5);
+    const nulls = await morningClient(() => json(200, [weekRow('2026-11-23', { pause_filler_count_avg: null, no_script_chunk_spoken_rate: null })])).client.listWeeklyMetrics();
+    expect(nulls.ok && nulls.value[0]?.noScriptChunkSpokenRate).toBeNull();
+  });
+
+  const respondLog = (url: string): Response => {
+    if (url.includes('/slot_checkin?')) {
+      return json(200, [
+        { plan_date: DAY, slot: 'morning', step: 'reading', status: 'completed', recorded_at: `${DAY}T00:00:00+00:00` },
+        { plan_date: DAY, slot: 'morning', step: 'shadowing', status: 'skipped', recorded_at: `${DAY}T00:10:00+00:00` },
+        { plan_date: DAY, slot: 'noon', step: 'slot', status: 'opened', recorded_at: `${DAY}T04:30:00+00:00` },
+        { plan_date: DAY, slot: 'noon', step: 'cards', status: 'completed', recorded_at: `${DAY}T04:42:00+00:00` },
+        { plan_date: DAY, slot: 'evening', step: 'first_answer', status: 'completed', recorded_at: `${DAY}T12:40:00+00:00` },
+      ]);
+    }
+    if (url.includes('/evening_answer?')) {
+      return json(200, [
+        { id: ANSWER_FIRST, question_id: QUESTION, kind: 'first', created_at: `${DAY}T12:30:00+00:00`, pause_count: 3, filler_count: 6, chunk_target_count: null, chunk_full_hit_count: null, audio_path: AUDIO_PATH },
+        { id: ANSWER_RETELL, question_id: QUESTION, kind: 'no_script', created_at: `${DAY}T12:50:00+00:00`, pause_count: null, filler_count: null, chunk_target_count: 3, chunk_full_hit_count: 2, audio_path: null },
+      ]);
+    }
+    if (url.includes('/shadow_attempt?')) {
+      return json(200, [
+        { plan_date: DAY, item_index: 0, accuracy: 0.6, speed_ratio: 1.2, created_at: `${DAY}T00:20:00+00:00` },
+        { plan_date: DAY, item_index: 0, accuracy: 0.8, speed_ratio: 1, created_at: `${DAY}T00:21:00+00:00` },
+        { plan_date: DAY, item_index: 1, accuracy: 0.9, speed_ratio: 0.8, created_at: `${DAY}T00:22:00+00:00` },
+      ]);
+    }
+    if (url.includes('/daily_plan?')) return json(200, [{ plan_date: DAY, actual_category: 'ai' }]);
+    if (url.includes('/card_review?')) return json(200, Array.from({ length: 25 }, () => ({ review_date: DAY })));
+    if (url.includes('/question?')) return json(200, [{ id: QUESTION, text: 'Describe a disagreement.' }]);
+    return json(404, {});
+  };
+
+  it('(AC-T45-5) (TC-5) listPracticeLog builds the five rows of a day from the five tables, using each step’s last data and its check-in status', async () => {
+    const { client, fetchFake } = morningClient(respondLog);
+    const r = await client.listPracticeLog(PlanDateSchema.parse('2026-11-20'), DAY);
+    expect(r.ok && r.value.map((d) => d.planDate)).toEqual([DAY]);
+    const rows = r.ok ? (r.value[0]?.rows ?? []) : [];
+    expect(rows.map((row) => [row.step, row.status])).toEqual([
+      ['reading', 'completed'],
+      ['shadowing', 'skipped'],
+      ['cards', 'completed'],
+      ['first_answer', 'completed'],
+      ['no_script', null],
+    ]);
+    expect(rows[0]?.summary).toEqual({ category: 'ai' });
+    const shadow = rows[1];
+    const shadowSummary = shadow?.step === 'shadowing' ? shadow.summary : null;
+    expect(shadowSummary?.accuracy).toBeCloseTo(0.85, 5);
+    expect(shadowSummary?.speedRatio).toBeCloseTo(0.9, 5);
+    expect(rows[2]?.summary).toEqual({ cardCount: 25, minutes: 12 });
+    expect(rows[3]?.summary).toEqual({ answerId: ANSWER_FIRST, question: 'Describe a disagreement.', pauseFillerCount: 9, textOnly: false });
+    expect(rows[4]?.summary).toEqual({ answerId: ANSWER_RETELL, spoken: 2, targets: 3, textOnly: true });
+    const urls = fetchFake.mock.calls.map((c) => urlOf(c[0]));
+    expect(urls.every((u) => !u.includes('user_id=eq.') || u.includes(`user_id=eq.${USER_ID}`))).toBe(true);
+    expect(urls.some((u) => u.includes('/slot_checkin?') && u.includes('plan_date=gte.2026-11-20') && u.includes(`plan_date=lte.${DAY}`))).toBe(true);
+    expect(urls.some((u) => u.includes('/evening_answer?') && u.includes('created_at=gte.2026-11-20T00:00:00%2B08:00') && u.includes('created_at=lt.2026-11-27T00:00:00%2B08:00'))).toBe(true);
+  });
+
+  it('(AC-T45-5) (TC-5) a skipped step shows with no data, and a day with nothing is not returned', async () => {
+    const skippedOnly = (url: string): Response =>
+      url.includes('/slot_checkin?')
+        ? json(200, [{ plan_date: DAY, slot: 'evening', step: 'no_script', status: 'skipped', recorded_at: `${DAY}T13:00:00+00:00` }])
+        : json(200, []);
+    const r = await morningClient(skippedOnly).client.listPracticeLog(DAY, DAY);
+    expect(r.ok && r.value[0]?.rows).toEqual([{ slot: 'evening', step: 'no_script', status: 'skipped', summary: { answerId: null, spoken: null, targets: null, textOnly: false } }]);
+    const empty = await morningClient(() => json(200, [])).client.listPracticeLog(DAY, DAY);
+    expect(empty).toEqual({ ok: true, value: [] });
+  });
+
+  it('(AC-T45-8) (TC-8) getEveningAnswer parses the diagnosis, marks and the pauses from word_timings (> 2 s)', async () => {
+    const row = {
+      id: ANSWER_FIRST,
+      question_id: QUESTION,
+      kind: 'first',
+      transcript: 'um I pushed back',
+      word_timings: [
+        { word: 'um', startMs: 0, endMs: 300, confidence: null },
+        { word: 'I', startMs: 3000, endMs: 3200, confidence: null },
+        { word: 'pushed', startMs: 3300, endMs: 3600, confidence: null },
+        { word: 'back', startMs: 3700, endMs: 4000, confidence: null },
+      ],
+      pause_count: 1,
+      filler_count: 1,
+      wpm: 128,
+      diagnosis: {
+        marks: [{ type: 'filler', span: { start: 0, end: 1 }, suggestion: null }],
+        senior: [{ text: 'I pushed back on it.', source: null }],
+        stats: { pause_count: 1, filler_count: 1, wpm: 128 },
+      },
+      upgrade_chunks: [{ chunk: 'pushed back on', meaning_zh: '反對', example_en: 'x', senior_index: 0 }, { chunk: 'a b', meaning_zh: 'x', example_en: 'x', senior_index: 0 }, { chunk: 'c d', meaning_zh: 'x', example_en: 'x', senior_index: 0 }],
+      chunk_hits: null,
+      llm_model: 'gemini-3.5-flash-lite',
+      stt_provider: 'groq',
+      audio_path: AUDIO_PATH,
+      audio_expires_at: '2027-02-24T12:30:00+00:00',
+      created_at: '2026-11-26T12:30:00+00:00',
+    };
+    const { client, fetchFake } = morningClient((url) => (url.includes('/question?') ? json(200, [{ text: 'Describe a disagreement.' }]) : json(200, [row])));
+    const r = await client.getEveningAnswer(ANSWER_FIRST);
+    expect(r.ok && r.value).toMatchObject({
+      id: ANSWER_FIRST,
+      kind: 'first',
+      planDate: '2026-11-26',
+      question: 'Describe a disagreement.',
+      words: ['um', 'I', 'pushed', 'back'],
+      pauseAfter: [0],
+      pauseCount: 1,
+      fillerCount: 1,
+      sttProvider: 'groq',
+      llmModel: 'gemini-3.5-flash-lite',
+      audioPath: AUDIO_PATH,
+      hits: null,
+    });
+    expect(urlOf(fetchFake.mock.calls[0]?.[0])).toContain(`id=eq.${ANSWER_FIRST}`);
+    expect(urlOf(fetchFake.mock.calls[0]?.[0])).toContain(`user_id=eq.${USER_ID}`);
+    const missing = await morningClient(() => json(200, [])).client.getEveningAnswer(ANSWER_FIRST);
+    expect(!missing.ok && missing.error.kind).toBe('not_found');
+    const malformed = await morningClient((url) => (url.includes('/question?') ? json(200, [{ text: 'q' }]) : json(200, [{ ...row, diagnosis: { marks: 'x' } }]))).client.getEveningAnswer(ANSWER_FIRST);
+    expect(!malformed.ok && malformed.error.kind).toBe('internal');
+  });
+
+  const SIGNED = '/object/sign/audio/path?token=abc';
+
+  it('(AC-T45-11) (TC-11) audioSignedUrl signs through the injected fetch with the injected token and never touches the global fetch', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch');
+    const { client, fetchFake } = morningClient(() => json(200, { signedURL: SIGNED }));
+    const r = await client.audioSignedUrl(StoragePathSchema.parse(AUDIO_PATH));
+    expect(r).toEqual({ ok: true, value: `http://127.0.0.1:54321/storage/v1${SIGNED}` });
+    const [input, init] = fetchFake.mock.calls[0] ?? [];
+    expect(urlOf(input)).toBe(`http://127.0.0.1:54321/storage/v1/object/sign/audio/${AUDIO_PATH}`);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(JSON.stringify({ expiresIn: 3600 }));
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer fake-token');
+    expect(globalFetch).not.toHaveBeenCalled();
+    globalFetch.mockRestore();
+  });
+
+  it('(AC-T45-11) (TC-11) every audioSignedUrl failure (HTTP error, bad body, no token, network) is storage_failed with op sign', async () => {
+    const path = StoragePathSchema.parse(AUDIO_PATH);
+    const failing = [
+      await morningClient(() => json(404, { error: 'Object not found' })).client.audioSignedUrl(path),
+      await morningClient(() => json(200, { nope: true })).client.audioSignedUrl(path),
+      await createSupabaseApiClient(fakeAuth(), { fetch: vi.fn(), getAccessToken: () => Promise.resolve(null) }).audioSignedUrl(path),
+      await createSupabaseApiClient(fakeAuth(), { fetch: () => Promise.reject(new Error('offline')), getAccessToken: () => Promise.resolve('t') }).audioSignedUrl(path),
+    ];
+    for (const r of failing) expect(!r.ok && r.error).toMatchObject({ kind: 'storage_failed', op: 'sign' });
+  });
+
+  it('(AC-T45-11) (TC-11) the test factory leaves the four new methods unstubbed: internal with not stubbed:', async () => {
+    const client = makeTestApiClient();
+    const results = [await client.listWeeklyMetrics(), await client.listPracticeLog(DAY, DAY), await client.getEveningAnswer(ANSWER_FIRST), await client.audioSignedUrl(StoragePathSchema.parse(AUDIO_PATH))];
+    for (const r of results) {
+      expect(!r.ok && r.error.kind).toBe('internal');
+      expect(!r.ok && r.error.message.startsWith('not stubbed:')).toBe(true);
+    }
   });
 });

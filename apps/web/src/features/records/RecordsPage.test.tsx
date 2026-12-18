@@ -2,7 +2,7 @@
 import { err, ok, NtdSchema, PlanDateSchema, SettingsSchema, SlotStartSchema, SLOT_OPEN_STEP, SLOT_STEPS, SLOTS } from '@english-coach/contracts';
 import type { AppError, CardState, CheckinRecord, CheckinStatus, PlanDate, Result, SettingsResponse, Slot } from '@english-coach/contracts';
 import { addDays } from '@english-coach/domain';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup'; // afterEach(cleanup) 與 matchMedia stub
@@ -99,12 +99,13 @@ afterEach(() => {
 });
 
 describe('route', () => {
-  it('(AC-T44-9) (TC-15) App.tsx registers /records inside RequireSession and no deeper records paths', () => {
+  it('(AC-T44-9) (TC-15) (AC-T45-5) App.tsx registers /records inside RequireSession, and T-045 adds exactly the three sub pages', () => {
     expect(appSource).toMatch(/path="\/records"\s+element=\{\s*<RequireSession>\s*<RecordsPage \/>\s*<\/RequireSession>\s*\}/);
-    expect(appSource).not.toMatch(/path="\/records\//);
+    const deeper = [...appSource.matchAll(/path="(\/records\/[^"]+)"/g)].map((m) => m[1]);
+    expect(deeper).toEqual(['/records/growth', '/records/log', '/records/log/:answerId']);
   });
 
-  it('(AC-T44-9) (TC-15) /records opens the dashboard and /records/growth goes back to /', async () => {
+  it('(AC-T44-9) (TC-15) /records opens the dashboard and /records/growth opens the growth page inside the same tab', async () => {
     const first = render(
       <ApiProvider runtime={createMockApi('')}>
         <MemoryRouter initialEntries={['/records']}>
@@ -121,8 +122,8 @@ describe('route', () => {
         </MemoryRouter>
       </ApiProvider>,
     );
-    expect(await screen.findByRole('button', { name: '帳號與外觀' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: '學習紀錄' })).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: '學習紀錄' })).toBeTruthy();
+    expect(await screen.findByRole('img', { name: /^近 12 週 Mastered 累積/ })).toBeTruthy();
   });
 });
 
@@ -323,32 +324,19 @@ describe('loading and failures', () => {
 });
 
 describe('sub navigation', () => {
-  it('(AC-T44-18) (TC-30) the dashboard stays selected, the other two are disabled buttons with a lock and one shared sentence', async () => {
+  it('(AC-T44-18) (TC-30) (AC-T45-5) the dashboard stays selected and the other two sub pages are open links; 看這天的練習紀錄 links to the log', async () => {
     show();
     await screen.findByRole('table');
     const nav = screen.getByRole('navigation', { name: '紀錄' });
     const current = within(nav).getByRole('link', { name: '儀表板' });
     expect(current.getAttribute('aria-current')).toBe('page');
-    const growth = within(nav).getByRole('button', { name: '成長曲線' });
-    const log = within(nav).getByRole('button', { name: '練習紀錄' });
-    expect(within(nav).getAllByRole('link')).toHaveLength(1);
-    for (const item of [growth, log]) {
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.querySelector('svg')).not.toBeNull();
-      fireEvent.click(item);
-    }
-    expect(screen.getByTestId('path').textContent).toBe('/records');
-    const id = growth.getAttribute('aria-describedby');
-    expect(id).not.toBeNull();
-    expect(log.getAttribute('aria-describedby')).toBe(id);
-    expect(document.getElementById(id ?? '')?.textContent).toBe('成長曲線和練習紀錄還沒開放。');
-    const view = await screen.findByRole('button', { name: '看這天的練習紀錄' });
-    expect(view.getAttribute('aria-disabled')).toBe('true');
-    expect(view.getAttribute('aria-describedby')).toBe(id);
+    expect(within(nav).getAllByRole('link')).toHaveLength(3);
+    expect(within(nav).queryAllByRole('button')).toHaveLength(0);
+    expect(within(nav).getByRole('link', { name: '成長曲線' }).getAttribute('href')).toBe('/records/growth');
+    expect(within(nav).getByRole('link', { name: '練習紀錄' }).getAttribute('href')).toBe('/records/log');
+    const view = await screen.findByRole('link', { name: '看這天的練習紀錄' });
+    expect(view.getAttribute('href')).toBe('/records/log');
     fireEvent.click(view);
-    expect(screen.getByTestId('path').textContent).toBe('/records');
-    await waitFor(() => {
-      expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('false');
-    });
+    expect(screen.getByTestId('path').textContent).toBe('/records/log');
   });
 });

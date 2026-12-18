@@ -8,11 +8,14 @@ import { EveningPage } from './features/evening/EveningPage';
 import { EveningResultPage } from './features/evening/EveningResultPage';
 import { EveningRetellCuePage } from './features/evening/EveningRetellCuePage';
 import { EveningRetellPage } from './features/evening/EveningRetellPage';
+import { GrowthPage } from './features/growth/GrowthPage';
 import { HomePage } from './features/home/HomePage';
 import { LoginPage } from './features/login/LoginPage';
 import { ChallengePage } from './features/morning/ChallengePage';
 import { MorningPage } from './features/morning/MorningPage';
 import { NoonPage } from './features/noon/NoonPage';
+import { AnswerDetailPage } from './features/practice-log/AnswerDetailPage';
+import { PracticeLogPage } from './features/practice-log/PracticeLogPage';
 import { RecordsPage } from './features/records/RecordsPage';
 import { ResumePage } from './features/resume/ResumePage';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -188,6 +191,30 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <RecordsPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/records/growth"
+          element={
+            <RequireSession>
+              <GrowthPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/records/log"
+          element={
+            <RequireSession>
+              <PracticeLogPage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/records/log/:answerId"
+          element={
+            <RequireSession>
+              <AnswerDetailPage />
             </RequireSession>
           }
         />

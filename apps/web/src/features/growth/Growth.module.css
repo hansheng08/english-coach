@@ -1,0 +1,229 @@
+.page {
+  width: 100%;
+  max-width: var(--space-content-max);
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-gutter-mobile) var(--space-8);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-title-1);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-leading-tight);
+}
+
+.subnavList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.subnavItem {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  padding: 0 var(--space-4);
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+}
+
+.subnavCurrent {
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border-color: var(--color-ink);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-body);
+}
+
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+}
+
+.now {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.nowLabel {
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.nowValue {
+  font-size: var(--font-size-title-2);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.definition {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--color-line);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.axis {
+  fill: var(--color-ink-3);
+  font-size: var(--font-size-caption);
+}
+
+/* 刻度線：全頁唯一用金色的地方（DESIGN §1） */
+.reference {
+  stroke: var(--color-gold-text);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.referenceLabel {
+  fill: var(--color-gold-text);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.line {
+  stroke: var(--color-ink);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  fill: var(--color-surface);
+  stroke: var(--color-ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.dotLast {
+  fill: var(--color-ink);
+  stroke: var(--color-ink);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.details {
+  min-width: 0;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-tap-min);
+  color: var(--color-ink);
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.tableWrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-callout);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2);
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.table thead th {
+  color: var(--color-ink-2);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (min-width: 900px) {
+  .page {
+    padding-right: var(--space-gutter-desktop);
+    padding-left: var(--space-gutter-desktop);
+  }
+
+  .charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+
+  .full {
+    grid-column: 1 / -1;
+  }
+}
