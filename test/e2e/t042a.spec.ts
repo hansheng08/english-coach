@@ -142,7 +142,7 @@ test('(AC-T42-4) (TC-4) home: with a diagnosed first answer 開始跟讀 links t
   await page.setViewportSize({ width: 412, height: 915 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.setFixedTime(EVENING);
-  const events = 'checkins=evening.opened,evening.first_answer.completed';
+  const events = 'checkins=evening.opened,evening.first_answer.completed,evening.rewrite_shadow.completed';
   await page.goto(`/?${events}&evfirst=diagnosed`);
   const link = page.getByRole('link', { name: '開始跟讀' }).first();
   await expect(link).toHaveAttribute('href', RETELL);
