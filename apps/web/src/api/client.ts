@@ -8,6 +8,7 @@ import type {
   CardLookupResponse,
   CardState,
   CardStreamEvent,
+  ChunkHits,
   CheckinEvent,
   CheckinRecord,
   CreateCardRequest,
@@ -20,6 +21,7 @@ import type {
   EveningUpgradeResponse,
   NoonToday,
   PlanDate,
+  QuestionId,
   Result,
   ResumeUpload,
   ResumeUploadResponse,
@@ -31,6 +33,7 @@ import type {
   SrsSettings,
   StoragePath,
   TtsResponse,
+  UpgradeChunk,
   UserId,
 } from '@english-coach/contracts';
 import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
@@ -47,6 +50,16 @@ export type EveningFirstAnswer = {
   readonly id: AnswerId;
   readonly status: 'uploaded' | 'transcribed' | 'diagnosed' | 'failed';
   readonly failure: Readonly<Record<string, unknown>> | null;
+};
+
+/** 跟讀改寫版要的首答資料（T-042a）：只有已診斷的首答才有。 */
+export type EveningRetellSource = {
+  readonly questionId: QuestionId;
+  /** `diagnosis.senior[].text`，依句序。 */
+  readonly senior: readonly string[];
+  readonly upgradeChunks: readonly UpgradeChunk[];
+  /** 勾選的升級語塊索引（遞增、不重複）；沒按過 upgrade 是 `[]`。 */
+  readonly selectedUpgradeIndexes: readonly number[];
 };
 
 /** 上一個台北週首答的三個統計平均；沒有可用的列時三個都是 `null`。 */
@@ -117,6 +130,10 @@ export interface ApiClient {
   listEveningHintSources(planDate: PlanDate): Promise<Result<EveningHintSources, AppError>>;
   /** 本人當天（台北日期）`kind = 'first'` 的作答列；沒有回 `null`。 */
   findEveningFirstAnswer(planDate: PlanDate): Promise<Result<EveningFirstAnswer | null, AppError>>;
+  /** 讀本人這一列已診斷首答的 Senior 句、升級語塊與勾選索引（T-042a；以使用者身分讀表）；沒有這一列、不是本人、不是首答或還沒診斷回 `null`。 */
+  readEveningRetellSource(answerId: AnswerId): Promise<Result<EveningRetellSource | null, AppError>>;
+  /** POST /evening/answers/:id/chunks（§4.16.6 第 4 點）：無稿重答的 chunk 命中。 */
+  chunksEveningAnswer(answerId: AnswerId): Promise<Result<ChunkHits, AppError>>;
   /** 上一個台北週（週一到週日）首答的 `pause_count`、`filler_count`、`wpm` 平均。 */
   lastWeekEveningAverages(planDate: PlanDate): Promise<Result<EveningWeekAverages, AppError>>;
   /** POST /shadow/attempts（§4.18.1）：multipart 送 WAV 與 `{ planDate, itemIndex }`；不重試、不改用其他供應商。 */

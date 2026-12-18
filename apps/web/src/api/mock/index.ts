@@ -10,6 +10,7 @@ import {
   NtdSchema,
   ok,
   PlanDateSchema,
+  QuestionIdSchema,
   ResumeUploadSchema,
   SettingsPatchSchema,
   SettingsSchema,
@@ -49,6 +50,10 @@ export const MOCK_MARKER = '__EC_MOCK__';
 export const MOCK_TTS_URL = '/mock/tts.wav';
 const MOCK_TTS_DURATION_MS = 100;
 export const MOCK_EVENING_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e01');
+/** 同 `fixtures/morning/data.ts` 的 `tonightQuestion.id`：首答與今晚題目是同一題。 */
+const MOCK_EVENING_QUESTION_ID = QuestionIdSchema.parse('00000000-0000-4000-a000-000000000001');
+/** 無稿重答（`kind: 'no_script'`）送出後的 answerId（T-042a）。 */
+export const MOCK_EVENING_NO_SCRIPT_ANSWER_ID = AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e02');
 export const MOCK_EVENING_TRANSCRIPT = 'mock: I usually work on my English every evening.';
 export const MOCK_SCENARIOS = ['default', 'empty', 'error', 'fallback-article', 'prep-pending', 'offline'] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
@@ -299,6 +304,13 @@ export function createMockApi(search: string): ApiRuntime {
   let eveningAnswered = false;
   // `?evupgrade=fail`：第一次「加入明天的新卡」失敗（db_failed），之後成功。
   let upgradeFailsOnce = params.get('evupgrade') === 'fail';
+  // 勾選的升級語塊索引：`?evpicked=0,2`（或 `none`）給初始值；之後以最近一次 `upgradeEvening` 為準（T-042a）。沒按過 upgrade 是 `[]`。
+  let pickedIndexes: readonly number[] = (params.get('evpicked') ?? '')
+    .split(',')
+    .map((s) => Number.parseInt(s, 10))
+    .filter((n) => Number.isInteger(n) && n >= 0);
+  // `?evchunks=fail`：第一次 `/chunks` 失敗（db_failed），之後成功。
+  let chunksFailsOnce = params.get('evchunks') === 'fail';
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
@@ -470,7 +482,7 @@ export function createMockApi(search: string): ApiRuntime {
     // 晚上錄音（T-037b、T-039）：不發網路請求；`?evsubmit=upload-fail|failed|needs-retry|rejected` 讓送出走對應的失敗，預設回固定的 answerId 與逐字稿。
     uploadEveningAudio: () =>
       Promise.resolve(eveningSubmit === 'upload-fail' ? err({ kind: 'storage_failed', op: 'upload', message: 'mock: upload failed' }) : ok(null)),
-    submitEveningAnswer: () => {
+    submitEveningAnswer: (req) => {
       switch (eveningSubmit) {
         case 'failed':
           return Promise.resolve(
@@ -482,6 +494,9 @@ export function createMockApi(search: string): ApiRuntime {
           return Promise.resolve(err({ kind: 'validation', message: 'mock: audio rejected', issues: [{ path: 'audio', message: 'too short' }] }));
         case 'upload-fail':
         case null:
+          if (req.kind === 'no_script') {
+            return Promise.resolve(ok({ answerId: MOCK_EVENING_NO_SCRIPT_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT }));
+          }
           eveningAnswered = true;
           return Promise.resolve(ok({ answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT }));
         default: {
@@ -510,6 +525,7 @@ export function createMockApi(search: string): ApiRuntime {
       if (picked.some((i) => i < 0 || i >= chunks.length)) {
         return Promise.resolve(err({ kind: 'validation', message: 'invalid request', issues: [{ path: 'chunkIndexes', message: 'index out of range' }] }));
       }
+      pickedIndexes = picked;
       const items = picked.flatMap((index) => {
         const chunk = chunks[index];
         if (chunk === undefined) return [];
@@ -549,6 +565,35 @@ export function createMockApi(search: string): ApiRuntime {
             ? null
             : { id: MOCK_EVENING_ANSWER_ID, status, failure: status === 'failed' ? { step: 'stt' } : null },
         ),
+      );
+    },
+    // 跟讀改寫版的來源（T-042a）：只有假首答讀得到；`?evfirst=failed` 時不是已診斷，回 `null`。
+    readEveningRetellSource: (answerId) => {
+      if (answerId !== MOCK_EVENING_ANSWER_ID || eveningFirst === 'failed') return Promise.resolve(ok(null));
+      const { diagnosis } = mockDiagnosis(settings.llm.model);
+      return Promise.resolve(
+        ok({
+          questionId: MOCK_EVENING_QUESTION_ID,
+          senior: diagnosis.senior.map((s) => s.text),
+          upgradeChunks: diagnosis.upgrade_chunks,
+          selectedUpgradeIndexes: pickedIndexes.filter((i) => i < diagnosis.upgrade_chunks.length),
+        }),
+      );
+    },
+    // chunk 命中（T-042a）：只認無稿重答的 answerId；勾選的語塊全部算 full。
+    chunksEveningAnswer: (answerId) => {
+      if (answerId !== MOCK_EVENING_NO_SCRIPT_ANSWER_ID) return Promise.resolve(err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }));
+      if (chunksFailsOnce) {
+        chunksFailsOnce = false;
+        return Promise.resolve(err({ kind: 'db_failed', message: 'mock: chunks failed' }));
+      }
+      const chunks = mockDiagnosis(settings.llm.model).diagnosis.upgrade_chunks;
+      const hits = pickedIndexes.flatMap((i) => {
+        const chunk = chunks[i];
+        return chunk === undefined ? [] : [{ target: chunk.chunk, level: 'full' as const, matchedText: chunk.chunk }];
+      });
+      return Promise.resolve(
+        ok({ answerId, kind: 'no_script' as const, hits, score: hits.length, targetCount: hits.length, fullHitCount: hits.length }),
       );
     },
     // 上週平均：`?evweek=none` 沒有資料。

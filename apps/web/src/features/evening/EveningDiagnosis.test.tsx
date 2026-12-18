@@ -210,6 +210,18 @@ describe('EveningDiagnosisPage', () => {
     expect(document.body.textContent).not.toMatch(/Gemini|Groq/u);
   });
 
+  it('(AC-T42-4) (TC-4) after the upgrade-chunk list there is an entry to the retell page of this answer', async () => {
+    await renderDiagnosis();
+    await screen.findByRole('heading', { level: 1, name: '診斷' });
+    const entry = screen.getByRole('link', { name: '開始跟讀' });
+    expect(entry.getAttribute('href')).toBe(`/evening/retell/${ANSWER_ID}`);
+    const rail = screen.getByRole('complementary', { name: '升級語塊' });
+    expect(rail.contains(entry)).toBe(true);
+    const heading = within(rail).getByRole('heading', { level: 2, name: '勾選要加入的語塊（最多 5 個）' });
+    // 入口在升級語塊清單之後。
+    expect(heading.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('(AC-T39-5) (TC-4) while waiting it shows the progress; an error shows the error card with the diagnose title', async () => {
     let release: (r: Result<DiagnoseResponse, AppError>) => void = () => undefined;
     await renderDiagnosis(

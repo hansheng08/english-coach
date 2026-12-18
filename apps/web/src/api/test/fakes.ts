@@ -35,6 +35,8 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     upgradeEvening: () => notStubbed('upgradeEvening'),
     listEveningHintSources: () => notStubbed('listEveningHintSources'),
     findEveningFirstAnswer: () => notStubbed('findEveningFirstAnswer'),
+    readEveningRetellSource: () => notStubbed('readEveningRetellSource'),
+    chunksEveningAnswer: () => notStubbed('chunksEveningAnswer'),
     lastWeekEveningAverages: () => notStubbed('lastWeekEveningAverages'),
     submitShadowAttempt: () => notStubbed('submitShadowAttempt'),
     listCheckins: () => notStubbed('listCheckins'),

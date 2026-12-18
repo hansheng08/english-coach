@@ -134,26 +134,16 @@ test('(AC-T26-13) (TC-22) reduced motion: nothing animates; prep card is a statu
 });
 
 for (const scheme of SCHEMES) {
-  test(`(AC-T26-13) (AC-T26-8) (TC-22) ${scheme}: the not-open sentence in the focus card uses on-hero-2`, async ({ page }) => {
+  test(`(AC-T26-13) (AC-T26-8) (AC-T42-4) (TC-22) ${scheme}: the third evening step in the focus card is a link now and no not-open sentence is left`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.clock.setFixedTime(EVENING);
-    // T-039：開始錄音、看診斷已上線，還沒開放的只剩第 3 步（跟讀改寫）。
+    // T-042a：跟讀改寫上線，三步都是連結；「跟讀改寫還沒開放。」消失（沒有首答時連到 /evening）。
     await page.goto('/?checkins=evening.opened,evening.first_answer.completed,evening.rewrite_shadow.completed');
     const hero = page.getByRole('heading', { level: 2, name: '第 3 步：跟讀改寫版，再無稿重答' }).locator('xpath=..');
-    const note = hero.getByText('跟讀改寫還沒開放。');
-    await expect(note).toBeVisible();
-    const [actual, expected] = await Promise.all([
-      note.evaluate((el) => getComputedStyle(el).color),
-      page.evaluate(() => {
-        const probe = document.createElement('div');
-        probe.style.color = 'var(--color-on-hero-2)';
-        document.body.append(probe);
-        const color = getComputedStyle(probe).color;
-        probe.remove();
-        return color;
-      }),
-    ]);
-    expect(actual).toBe(expected);
+    const link = hero.getByRole('link', { name: '開始跟讀' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/evening');
+    await expect(page.getByText('跟讀改寫還沒開放。')).toHaveCount(0);
   });
 }
 
