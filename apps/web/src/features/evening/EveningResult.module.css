@@ -1,0 +1,447 @@
+/* 晚上結果頁（T-042b）。顏色、間距、圓角、字級、時間長度只用 tokens。 */
+.page {
+  width: 100%;
+  max-width: var(--space-content-max);
+  margin: 0 auto;
+  padding: 0 var(--space-gutter-mobile) var(--space-8);
+  box-sizing: border-box;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.step {
+  flex: 1;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+/* 手機：單欄，兩個容器攤平，用 order 排成 streak、里程碑、語塊、Mastered、模型、回今天。 */
+.cols {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.mainCol,
+.rail {
+  display: contents;
+}
+
+.hero {
+  order: 1;
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-hero);
+  border-radius: var(--radius-xl);
+  color: var(--color-on-hero);
+  overflow-wrap: anywhere;
+}
+
+.milestone {
+  order: 2;
+}
+
+.chunksCard {
+  order: 3;
+}
+
+.masteredCard {
+  order: 4;
+}
+
+.meta {
+  order: 5;
+}
+
+.home {
+  order: 6;
+}
+
+.eyebrow {
+  margin: 0 0 var(--space-2);
+  color: var(--color-on-hero-2);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-title-2);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-leading-tight);
+}
+
+.streak {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.streakLabel {
+  color: var(--color-on-hero-2);
+  font-size: var(--font-size-callout);
+}
+
+.streakNum {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-leading-tight);
+}
+
+.note {
+  margin: var(--space-3) 0 0;
+  color: var(--color-on-hero-2);
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+/* 三段標示：完成＝實心條＋勾；有進入沒全完成＝斜紋條＋跳過圖示＋字；未進入＝空軌。 */
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.slotBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-6);
+  border: 2px solid var(--color-on-hero-2);
+  border-radius: var(--radius-sm);
+}
+
+.slot[data-look='done'] .slotBar {
+  background: var(--color-on-hero);
+  border-color: var(--color-on-hero);
+  color: var(--color-hero);
+}
+
+.slot[data-look='skipped'] .slotBar {
+  background: repeating-linear-gradient(135deg, var(--color-on-hero) 0 2px, transparent 2px 6px);
+  color: var(--color-on-hero);
+}
+
+.slot[data-look='skipped'] .slotBar svg {
+  padding: var(--space-1);
+  background: var(--color-hero);
+  border-radius: var(--radius-pill);
+}
+
+.slotName {
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+}
+
+.slotText {
+  color: var(--color-on-hero-2);
+  font-size: var(--font-size-caption);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.card {
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+.card[data-milestone='true'] {
+  border-color: var(--color-gold);
+}
+
+.h {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+}
+
+.plain {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+/* 目標語塊：圖示＋文字，不只靠顏色。 */
+.hits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.hitIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+}
+
+.hit[data-level='full'] .hitIcon {
+  background: var(--color-good);
+  color: var(--color-surface);
+}
+
+.hit[data-level='missed'] .hitIcon {
+  border: 2px solid var(--color-ink-2);
+  color: var(--color-ink-2);
+}
+
+.hitText {
+  font-size: var(--font-size-read);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.hitState {
+  grid-column: 2;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.num {
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-leading-tight);
+}
+
+.unit {
+  color: var(--color-ink-2);
+  font-size: var(--font-size-callout);
+}
+
+.gain {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  background: var(--color-good-soft);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+}
+
+.m2 {
+  position: relative;
+  height: var(--space-3);
+  margin-top: var(--space-3);
+  background: var(--color-track);
+  border-radius: var(--radius-pill);
+}
+
+.m2Fill {
+  display: block;
+  height: 100%;
+  background: var(--color-ink);
+  border-radius: var(--radius-pill);
+}
+
+.tick {
+  position: absolute;
+  top: calc(-1 * var(--space-1));
+  bottom: calc(-1 * var(--space-1));
+  width: 2px;
+  margin-left: -2px;
+  background: var(--color-ink-3);
+}
+
+.tick[data-hit='true'] {
+  background: var(--color-gold);
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  margin: var(--space-2) 0 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.week {
+  display: none;
+}
+
+.promoted {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+/* 里程碑：金色細框，頂部是刻線圖示；不放彩帶或星星。 */
+.milestone {
+  padding: var(--space-4);
+  background: var(--color-gold-soft);
+  border: 1px solid var(--color-gold);
+  border-radius: var(--radius-lg);
+}
+
+.ruler {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--color-gold-text);
+}
+
+.milestoneLabel {
+  margin: 0;
+  color: var(--color-gold-text);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.milestoneTitle {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: var(--font-size-title-2);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-leading-tight);
+}
+
+.milestoneBody {
+  margin: 0;
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+.meta {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: var(--font-size-caption);
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--space-tap-min);
+  min-height: var(--space-tap-min);
+  padding: var(--space-2) var(--space-5);
+  background: var(--color-btn);
+  border-radius: var(--radius-md);
+  color: var(--color-on-btn);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.loading {
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-hero);
+  border-radius: var(--radius-xl);
+  color: var(--color-on-hero);
+}
+
+.loading p {
+  margin: 0;
+  color: var(--color-on-hero-2);
+}
+
+@media (min-width: 900px) {
+  .page {
+    padding: 0 var(--space-gutter-desktop) var(--space-8);
+  }
+
+  /* 電腦：主欄＋右欄，里程碑在右欄最上面。 */
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--space-rail);
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .mainCol,
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .home {
+    align-self: flex-start;
+  }
+
+  .week {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 剛跨過的刻線由下往上長出（只動 transform 與 opacity）。 */
+  .tick[data-fresh='true'] {
+    transform-origin: bottom;
+    animation: ec-result-tick var(--motion-duration-slow) var(--motion-ease-out) var(--motion-duration-slow) backwards;
+  }
+
+  .rulerTick {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: ec-result-tick var(--motion-duration-slow) var(--motion-ease-out) backwards;
+  }
+
+  @keyframes ec-result-tick {
+    from {
+      opacity: 0;
+      transform: scaleY(0);
+    }
+
+    to {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+  }
+}

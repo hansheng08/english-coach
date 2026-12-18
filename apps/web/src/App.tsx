@@ -5,6 +5,7 @@ import { useApi } from './api';
 import { AddCardPage } from './features/add-card/AddCardPage';
 import { EveningDiagnosisPage } from './features/evening/EveningDiagnosisPage';
 import { EveningPage } from './features/evening/EveningPage';
+import { EveningResultPage } from './features/evening/EveningResultPage';
 import { EveningRetellCuePage } from './features/evening/EveningRetellCuePage';
 import { EveningRetellPage } from './features/evening/EveningRetellPage';
 import { HomePage } from './features/home/HomePage';
@@ -163,6 +164,14 @@ export function App({ register }: { readonly register?: RegisterSW }) {
           element={
             <RequireSession>
               <EveningRetellCuePage />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/evening/result/:answerId"
+          element={
+            <RequireSession>
+              <EveningResultPage />
             </RequireSession>
           }
         />

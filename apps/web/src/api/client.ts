@@ -8,6 +8,7 @@ import type {
   CardLookupResponse,
   CardState,
   CardStreamEvent,
+  ChunkHitEntry,
   ChunkHits,
   CheckinEvent,
   CheckinRecord,
@@ -21,6 +22,7 @@ import type {
   EveningUpgradeResponse,
   NoonToday,
   PlanDate,
+  ProviderId,
   QuestionId,
   Result,
   ResumeUpload,
@@ -60,6 +62,15 @@ export type EveningRetellSource = {
   readonly upgradeChunks: readonly UpgradeChunk[];
   /** 勾選的升級語塊索引（遞增、不重複）；沒按過 upgrade 是 `[]`。 */
   readonly selectedUpgradeIndexes: readonly number[];
+};
+
+/** 無稿重答那一列已存的 chunk 命中（T-042b）。`hits` 為 `null`＝還沒算過（要呼叫 `chunksEveningAnswer`）；分數＝`fullHitCount`（ADR-011：每個 full 1 分）。 */
+export type EveningChunkRead = {
+  readonly hits: readonly ChunkHitEntry[] | null;
+  readonly targetCount: number | null;
+  readonly fullHitCount: number | null;
+  /** 這次逐字稿的語音辨識供應商；列上沒有或不認得時是 `null`。 */
+  readonly sttProvider: ProviderId | null;
 };
 
 /** 上一個台北週首答的三個統計平均；沒有可用的列時三個都是 `null`。 */
@@ -134,6 +145,8 @@ export interface ApiClient {
   readEveningRetellSource(answerId: AnswerId): Promise<Result<EveningRetellSource | null, AppError>>;
   /** POST /evening/answers/:id/chunks（§4.16.6 第 4 點）：無稿重答的 chunk 命中。 */
   chunksEveningAnswer(answerId: AnswerId): Promise<Result<ChunkHits, AppError>>;
+  /** 讀本人這一列無稿重答已存的命中（T-042b；以使用者身分讀 `evening_answer`）；沒有這一列、不是本人或不是無稿重答回 `null`。 */
+  readEveningChunkResult(answerId: AnswerId): Promise<Result<EveningChunkRead | null, AppError>>;
   /** 上一個台北週（週一到週日）首答的 `pause_count`、`filler_count`、`wpm` 平均。 */
   lastWeekEveningAverages(planDate: PlanDate): Promise<Result<EveningWeekAverages, AppError>>;
   /** POST /shadow/attempts（§4.18.1）：multipart 送 WAV 與 `{ planDate, itemIndex }`；不重試、不改用其他供應商。 */

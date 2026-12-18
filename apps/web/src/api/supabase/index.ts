@@ -26,6 +26,7 @@ import {
   NoonTodaySchema,
   ok,
   PlanDateSchema,
+  ProviderIdSchema,
   QuestionIdSchema,
   ResumeDeleteResponseSchema,
   ResumeUploadResponseSchema,
@@ -81,6 +82,7 @@ import type {
   ApiClientDeps,
   ApiRuntime,
   AuthSession,
+  EveningChunkRead,
   EveningFirstAnswer,
   EveningHintSources,
   EveningRetellSource,
@@ -547,6 +549,30 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = ChunkHitsSchema.safeParse(json.value);
       return parsed.success ? ok<ChunkHits>(parsed.data) : err(internal('chunks response has an unexpected shape'));
+    },
+    async readEveningChunkResult(answerId: AnswerId) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/evening_answer?select=kind,chunk_hits,chunk_target_count,chunk_full_hit_count,stt_provider&id=eq.${answerId}&user_id=eq.${userId.value}&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined || row['kind'] !== 'no_script') return ok<EveningChunkRead | null>(null);
+      const hits = row['chunk_hits'] === null ? null : ChunkHitsSchema.shape.hits.safeParse(row['chunk_hits']);
+      const target: unknown = row['chunk_target_count'];
+      const full: unknown = row['chunk_full_hit_count'];
+      const provider = ProviderIdSchema.safeParse(row['stt_provider']);
+      const countOf = (n: unknown): number | null | undefined => (n === null ? null : typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined);
+      const targetCount = countOf(target);
+      const fullHitCount = countOf(full);
+      if ((hits !== null && !hits.success) || targetCount === undefined || fullHitCount === undefined) return err(internal('evening_answer row has an unexpected shape'));
+      return ok<EveningChunkRead | null>({
+        hits: hits === null ? null : hits.data,
+        targetCount,
+        fullHitCount,
+        sttProvider: provider.success ? provider.data : null,
+      });
     },
     async lastWeekEveningAverages(planDate: PlanDate) {
       const userId = await signedInUserId();
