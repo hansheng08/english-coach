@@ -27,7 +27,6 @@ const M2_TICKS = [
   { value: 15, week: '第 4 週' },
   { value: 60, week: '第 12 週' },
 ] as const;
-const NOT_OPEN_ID = 'records-not-open';
 
 type Loaded<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: AppError };
 type Source<T> = { readonly kind: 'loading' } | { readonly kind: 'ok'; readonly value: T } | { readonly kind: 'error'; readonly error: AppError };
@@ -187,33 +186,28 @@ function Card({ labelledBy, children }: { readonly labelledBy: string; readonly 
   );
 }
 
+/** 三個子頁（T-045 起成長曲線與練習紀錄都開放）。 */
 function SubNav() {
   return (
-    <>
-      <nav aria-label={NAV_LABEL} className={styles['subnav']}>
-        <ul className={styles['subnavList']}>
-          <li>
-            <Link to="/records" className={[styles['subnavItem'], styles['subnavCurrent']].join(' ')} aria-current="page">
-              {SUBNAV.dashboard}
-            </Link>
-          </li>
-          {[SUBNAV.growth, SUBNAV.log].map((name) => (
-            <li key={name}>
-              <button type="button" className={[styles['subnavItem'], styles['subnavDisabled']].join(' ')} aria-disabled="true" aria-describedby={NOT_OPEN_ID}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                  <rect x="5" y="11" width="14" height="9" rx="2" />
-                  <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-                </svg>
-                {name}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <p id={NOT_OPEN_ID} className={styles['notOpen']}>
-        {SUBNAV.notOpen}
-      </p>
-    </>
+    <nav aria-label={NAV_LABEL} className={styles['subnav']}>
+      <ul className={styles['subnavList']}>
+        <li>
+          <Link to="/records" className={[styles['subnavItem'], styles['subnavCurrent']].join(' ')} aria-current="page">
+            {SUBNAV.dashboard}
+          </Link>
+        </li>
+        <li>
+          <Link to="/records/growth" className={styles['subnavItem']}>
+            {SUBNAV.growth}
+          </Link>
+        </li>
+        <li>
+          <Link to="/records/log" className={styles['subnavItem']}>
+            {SUBNAV.log}
+          </Link>
+        </li>
+      </ul>
+    </nav>
   );
 }
 
@@ -355,7 +349,7 @@ function Dashboard({ today }: { readonly today: PlanDate }) {
         </div>
         <div className={styles['right']}>
           {base.state.kind === 'ok' ? (
-            <DayDetail entries={base.state.value.entries} eveningStart={base.state.value.eveningStart} notOpenId={NOT_OPEN_ID} />
+            <DayDetail entries={base.state.value.entries} eveningStart={base.state.value.eveningStart} />
           ) : (
             <Card labelledBy="records-detail-title">
               <h2 id="records-detail-title" className={styles['cardTitle']}>

@@ -36,11 +36,12 @@ import type {
   ShadowResult,
   UpgradeChunk,
 } from '@english-coach/contracts';
-import { applyReview, buildNoonItem, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
+import { addDays, applyReview, buildNoonItem, chunkKey, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, ApiRuntime } from '../client';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
 import { MOCK_FALLBACK_PUBLISHED_AT, parseCheckinsParam, recordOf, withMorningContent } from './fixtures/morning/data';
 import { generateVariantOf, mockGenerateEvents } from './fixtures/generate/data';
+import { MOCK_LOG_DAYS, mockEveningAnswer, mockPracticeLog, mockWeeklyMetrics } from './fixtures/growth/data';
 import { noonFixture } from './fixtures/noon';
 import { MOCK_CARD_COUNTS, mockFirstCheckinDate, mockHistoryBetween, mockNoonCounts } from './fixtures/records/data';
 import { mockResumeQuestions, mockResumeView, resumeVariantOf } from './fixtures/resume/data';
@@ -395,7 +396,20 @@ export function createMockApi(search: string): ApiRuntime {
         ? Promise.resolve(err(STATS_FAILED))
         : Promise.resolve(ok([...mockHistoryBetween(today, from, to), ...checkins.filter((r) => r.planDate >= from && r.planDate <= to)])),
     countCardsByState: () => Promise.resolve(statsFailed ? err(STATS_FAILED) : ok(Number.isInteger(masteredCount) && masteredCount >= 0 ? { ...MOCK_CARD_COUNTS, mastered: masteredCount } : MOCK_CARD_COUNTS)),
-    firstCheckinDate: () => Promise.resolve(ok(mockFirstCheckinDate(today))),
+    // 成長曲線與練習紀錄（T-045）：固定的假資料，不發網路請求；`?stats=failed` 同樣讓讀取失敗。
+    listWeeklyMetrics: () => Promise.resolve(statsFailed ? err(STATS_FAILED) : ok(mockWeeklyMetrics(today))),
+    listPracticeLog: (from, to) => Promise.resolve(statsFailed ? err(STATS_FAILED) : ok(mockPracticeLog(today, from, to))),
+    getEveningAnswer: (id) => {
+      const detail = mockEveningAnswer(today, id);
+      return Promise.resolve(detail === null ? err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }) : ok(detail));
+    },
+    audioSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),
+    // 練習紀錄的假資料往回 `MOCK_LOG_DAYS` 天，最早的打卡日取兩者較早的那一天。
+    firstCheckinDate: () => {
+      const logStart = addDays(today, -MOCK_LOG_DAYS);
+      const earliest = [mockFirstCheckinDate(today), logStart.ok ? logStart.value : null].flatMap((d) => d ?? []).sort()[0];
+      return Promise.resolve(ok<PlanDate | null>(earliest ?? null));
+    },
     noonCardCounts: (from, to) => Promise.resolve(ok(mockNoonCounts(today, from, to))),
     // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
     createCard: (req) => {

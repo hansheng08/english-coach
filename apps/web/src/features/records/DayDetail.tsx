@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { SLOTS, SLOT_STEPS } from '@english-coach/contracts';
 import type { CheckinRecord, PlanDate, Slot } from '@english-coach/contracts';
 import type { SlotDayStatus } from '@english-coach/domain';
@@ -54,15 +55,6 @@ function StatusShape({ status }: { readonly status: SlotDayStatus }) {
   );
 }
 
-function Lock() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
-
 const WEEKDAY_NAMES = CALENDAR.weekdays;
 
 function heading(entry: DetailEntry): string {
@@ -70,7 +62,7 @@ function heading(entry: DetailEntry): string {
   return `${entry.isToday ? `${DETAIL.today} ` : ''}${mdLabel(entry.date)}（週${weekday}）`;
 }
 
-function DetailCard({ entry, eveningStart, notOpenId, showLog }: { readonly entry: DetailEntry; readonly eveningStart: string; readonly notOpenId: string; readonly showLog: boolean }) {
+function DetailCard({ entry, eveningStart, showLog }: { readonly entry: DetailEntry; readonly eveningStart: string; readonly showLog: boolean }) {
   const slots = daySlots(entry.date, entry.events);
   return (
     <article className={styles['detailCard']} aria-label={heading(entry)}>
@@ -95,24 +87,23 @@ function DetailCard({ entry, eveningStart, notOpenId, showLog }: { readonly entr
         })}
       </ul>
       {showLog ? (
-        <button type="button" className={styles['disabledButton']} aria-disabled="true" aria-describedby={notOpenId}>
-          <Lock />
+        <Link to="/records/log" className={styles['subnavItem']}>
           {DETAIL.viewLog}
-        </button>
+        </Link>
       ) : null}
     </article>
   );
 }
 
 /** 當天明細：今天一張，加上最近一次沒全部完成的那天一張（`dashboard.md` §3）。 */
-export function DayDetail({ entries, eveningStart, notOpenId }: { readonly entries: readonly DetailEntry[]; readonly eveningStart: string; readonly notOpenId: string }) {
+export function DayDetail({ entries, eveningStart }: { readonly entries: readonly DetailEntry[]; readonly eveningStart: string }) {
   return (
     <section className={styles['card']} aria-labelledby="records-detail-title">
       <h2 id="records-detail-title" className={styles['cardTitle']}>
         {DETAIL.title}
       </h2>
       {entries.map((entry) => (
-        <DetailCard key={entry.date} entry={entry} eveningStart={eveningStart} notOpenId={notOpenId} showLog={!entry.isToday} />
+        <DetailCard key={entry.date} entry={entry} eveningStart={eveningStart} showLog={!entry.isToday} />
       ))}
     </section>
   );
