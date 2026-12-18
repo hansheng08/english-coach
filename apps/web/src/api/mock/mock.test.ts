@@ -581,3 +581,33 @@ describe('mock api: retell and no-script (T-042a)', () => {
     expect(second.ok).toBe(true);
   });
 });
+
+describe('mock api: evening result (T-042b)', () => {
+  it('(AC-T42-10) (TC-11) readEveningChunkResult is null for another answer; hits are null until /chunks ran, then match it (?evhits sets the levels)', async () => {
+    const { client } = createMockApi('?evpicked=0,1,2&evhits=full,partial,none');
+    expect(await client.readEveningChunkResult(MOCK_EVENING_ANSWER_ID)).toEqual({ ok: true, value: null });
+    const before = await client.readEveningChunkResult(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(before.ok && before.value?.hits).toBeNull();
+    const computed = await client.chunksEveningAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    const after = await client.readEveningChunkResult(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(computed.ok && computed.value.hits.map((h) => h.level)).toEqual(['full', 'partial', 'none']);
+    expect(computed.ok && computed.value.score).toBe(1);
+    expect(after.ok && after.value?.hits?.map((h) => h.level)).toEqual(['full', 'partial', 'none']);
+    expect(after.ok && after.value?.fullHitCount).toBe(1);
+    expect(after.ok && after.value?.targetCount).toBe(3);
+  });
+
+  it('(AC-T42-11) (TC-12) ?evmastered sets the Mastered count', async () => {
+    const r = await createMockApi('?evmastered=49').client.countCardsByState();
+    expect(r.ok && r.value.mastered).toBe(49);
+  });
+
+  it('(AC-T42-12) (TC-13) ?m2seen seeds ui.m2_seen, saves union it, and ?m2save=fail rejects the ui patch', async () => {
+    const seeded = await createMockApi('?m2seen=15').client.getSettings();
+    expect(seeded.ok && seeded.value.settings.ui.m2_seen).toEqual([15]);
+    const saved = await createMockApi('').client.saveSettings({ ui: { m2_seen: [15] } });
+    expect(saved.ok && saved.value.settings.ui.m2_seen).toEqual([15]);
+    const failing = await createMockApi('?m2save=fail').client.saveSettings({ ui: { m2_seen: [15] } });
+    expect(!failing.ok && failing.error.kind).toBe('db_failed');
+  });
+});

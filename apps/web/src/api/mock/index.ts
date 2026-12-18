@@ -24,6 +24,7 @@ import type {
   AppError,
   Card,
   CheckinRecord,
+  ChunkHitEntry,
   DailyPlan,
   DiagnoseResponse,
   NoonToday,
@@ -311,12 +312,36 @@ export function createMockApi(search: string): ApiRuntime {
     .filter((n) => Number.isInteger(n) && n >= 0);
   // `?evchunks=fail`：第一次 `/chunks` 失敗（db_failed），之後成功。
   let chunksFailsOnce = params.get('evchunks') === 'fail';
+  // 結果頁（T-042b）：`?evhits=full,partial,none` 指定每個目標的命中程度（照勾選順序，不足補 full）；
+  // `?evmastered=N` Mastered 張數；`?evpromote=N` 這次 N 張 Reviewing 卡 full 並升到 Mastered；
+  // `?m2seen=15,60` 已出現過的里程碑；`?m2save=fail` 存 `m2_seen` 失敗。
+  const hitLevels = (params.get('evhits') ?? '')
+    .split(',')
+    .flatMap((s): ChunkHitEntry['level'][] => (s === 'full' || s === 'partial' || s === 'none' ? [s] : []));
+  const masteredCount = Number.parseInt(params.get('evmastered') ?? '', 10);
+  const promoteCount = Math.min(hintCount, Math.max(0, Number.parseInt(params.get('evpromote') ?? '0', 10) || 0));
+  const m2SaveFails = params.get('m2save') === 'fail';
+  const seenM2 = (params.get('m2seen') ?? '').split(',').flatMap((s) => (s === '15' ? [15 as const] : s === '60' ? [60 as const] : []));
+  if (seenM2.length > 0) settings = { ...settings, ui: { m2_seen: seenM2 } };
+  let chunksComputed = false;
+  const noScriptHits = (): readonly ChunkHitEntry[] => {
+    const chunks = mockDiagnosis(settings.llm.model).diagnosis.upgrade_chunks;
+    const targets = [
+      ...pickedIndexes.flatMap((i) => chunks[i]?.chunk ?? []),
+      ...[...cards.values()].slice(0, promoteCount).map((c) => c.chunk),
+    ];
+    return targets.map((target, i) => {
+      const level = hitLevels[i] ?? 'full';
+      return { target, level, matchedText: level === 'none' ? null : target };
+    });
+  };
   const client: ApiClient = {
     getSettings: () => Promise.resolve(ok(snapshot())),
     saveSettings: (raw) => {
       if (scenario === 'error') return Promise.resolve(err({ kind: 'internal', message: 'mock scenario "error": save failed' }));
       const patch = SettingsPatchSchema.safeParse(raw);
       if (!patch.success) return Promise.resolve(err(issuesOf(patch.error)));
+      if (m2SaveFails && patch.data.ui !== undefined) return Promise.resolve(err({ kind: 'db_failed', message: 'mock: m2_seen save failed' }));
       let next = mergeMockPatch(settings, patch.data);
       if (patch.data.paid !== undefined) {
         next = patch.data.paid.consent
@@ -369,7 +394,7 @@ export function createMockApi(search: string): ApiRuntime {
       statsFailed
         ? Promise.resolve(err(STATS_FAILED))
         : Promise.resolve(ok([...mockHistoryBetween(today, from, to), ...checkins.filter((r) => r.planDate >= from && r.planDate <= to)])),
-    countCardsByState: () => Promise.resolve(statsFailed ? err(STATS_FAILED) : ok(MOCK_CARD_COUNTS)),
+    countCardsByState: () => Promise.resolve(statsFailed ? err(STATS_FAILED) : ok(Number.isInteger(masteredCount) && masteredCount >= 0 ? { ...MOCK_CARD_COUNTS, mastered: masteredCount } : MOCK_CARD_COUNTS)),
     firstCheckinDate: () => Promise.resolve(ok(mockFirstCheckinDate(today))),
     noonCardCounts: (from, to) => Promise.resolve(ok(mockNoonCounts(today, from, to))),
     // 建卡、反白查詢、補齊（T-027a）：只在記憶體、不發網路；重複用 domain 的 `chunkKey` 判斷（只給 mock 與測試用）。
@@ -542,17 +567,19 @@ export function createMockApi(search: string): ApiRuntime {
     // 提示 chunk 的來源：取假卡片的前 N 張當「今天評過的」（`?evhints=0～4`，預設 3）。
     listEveningHintSources: () => {
       const picks = [...cards.values()].slice(0, hintCount);
+      // `?evpromote=N`：算過命中之後，前 N 張是「評的時候 Reviewing、現在 Mastered」（T-042b）。
+      const promoted = (i: number): boolean => chunksComputed && i < promoteCount;
       return Promise.resolve(
         ok({
           reviewedToday: picks.map((card, i) => ({
             cardId: card.id,
             chunk: card.chunk,
-            state: card.schedule.state,
+            state: i < promoteCount ? ('reviewing' as const) : card.schedule.state,
             intervalStep: card.schedule.intervalStep,
             reviewedAtMs: i,
           })),
           reviewingFallback: [],
-          states: new Map(picks.map((card) => [card.id, card.schedule.state])),
+          states: new Map(picks.map((card, i) => [card.id, promoted(i) ? ('mastered' as const) : card.schedule.state])),
         }),
       );
     },
@@ -587,13 +614,22 @@ export function createMockApi(search: string): ApiRuntime {
         chunksFailsOnce = false;
         return Promise.resolve(err({ kind: 'db_failed', message: 'mock: chunks failed' }));
       }
-      const chunks = mockDiagnosis(settings.llm.model).diagnosis.upgrade_chunks;
-      const hits = pickedIndexes.flatMap((i) => {
-        const chunk = chunks[i];
-        return chunk === undefined ? [] : [{ target: chunk.chunk, level: 'full' as const, matchedText: chunk.chunk }];
-      });
+      chunksComputed = true;
+      const hits = noScriptHits();
+      const full = hits.filter((h) => h.level === 'full').length;
+      return Promise.resolve(ok({ answerId, kind: 'no_script' as const, hits: [...hits], score: full, targetCount: hits.length, fullHitCount: full }));
+    },
+    // 無稿重答那一列已存的命中（T-042b）：還沒呼叫過 `chunksEveningAnswer` 時 `hits` 是 `null`。
+    readEveningChunkResult: (answerId) => {
+      if (answerId !== MOCK_EVENING_NO_SCRIPT_ANSWER_ID) return Promise.resolve(ok(null));
+      const hits = chunksComputed ? noScriptHits() : null;
       return Promise.resolve(
-        ok({ answerId, kind: 'no_script' as const, hits, score: hits.length, targetCount: hits.length, fullHitCount: hits.length }),
+        ok({
+          hits: hits === null ? null : [...hits],
+          targetCount: hits === null ? null : hits.length,
+          fullHitCount: hits === null ? null : hits.filter((h) => h.level === 'full').length,
+          sttProvider: settings.stt.provider,
+        }),
       );
     },
     // 上週平均：`?evweek=none` 沒有資料。
