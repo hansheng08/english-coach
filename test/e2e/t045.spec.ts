@@ -64,6 +64,24 @@ test('(AC-T45-2) (AC-T45-3) (TC-2) (TC-3) three charts with 12 points, a bigger 
   await expect(page.getByText('每次首答的停頓（超過 2 秒）加贅詞次數，取當週平均；越低越好。')).toBeVisible();
 });
 
+test('(AC-T45-2) (AC-T45-9) (TC-2) (TC-9) 1280: half charts label six weeks without overlap, Mastered still all twelve', async ({ page }) => {
+  await open(page, '/records/growth', 1280, 800);
+  await expect(page.locator('svg[data-chart="growth-mastered"] text[data-week]')).toHaveCount(12);
+  for (const id of ['growth-pause', 'growth-rate']) {
+    const labels = page.locator(`svg[data-chart="${id}"] text[data-week]`);
+    await expect(labels).toHaveCount(6);
+    const boxes = await labels.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right };
+      }),
+    );
+    for (let i = 1; i < boxes.length; i += 1) {
+      expect(boxes[i - 1]?.right ?? 0).toBeLessThanOrEqual(boxes[i]?.left ?? 0);
+    }
+  }
+});
+
 test('(AC-T45-4) (TC-4) each chart is an image with a label of the first and this week, and 看每週數字 opens a table with headers', async ({ page }) => {
   await open(page, '/records/growth', 1280, 800);
   const labels = await charts(page).evaluateAll((els) => els.map((el) => `${el.getAttribute('role') ?? ''}:${el.getAttribute('aria-label') ?? ''}`));

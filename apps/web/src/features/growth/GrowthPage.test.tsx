@@ -161,6 +161,18 @@ describe('growth page: charts', () => {
     expect(mastered?.querySelectorAll('text[data-week]')).toHaveLength(12);
   });
 
+  it('(AC-T45-2) (TC-2) on a wide screen the half charts label every second week counted back from the last, six labels', async () => {
+    stubDesktop();
+    show(withRows());
+    const [, pause, rate] = await charts();
+    for (const svg of [pause, rate]) {
+      const weeks = [...(svg?.querySelectorAll('text[data-week]') ?? [])].map((t) => t.getAttribute('data-week'));
+      expect(weeks).toEqual([1, 3, 5, 7, 9, 11].map((i) => ROWS[i]?.weekStart));
+      expect(weeks).toHaveLength(6);
+      expect(weeks.at(-1)).toBe(ROWS[11]?.weekStart);
+    }
+  });
+
   it('(AC-T45-9) (TC-9) on a phone every chart uses the same narrow viewBox, stacked in one column', async () => {
     show(withRows());
     const all = await charts();

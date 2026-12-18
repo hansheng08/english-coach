@@ -37,8 +37,12 @@ export type LineChartProps = {
 
 export const EMPTY_CELL = '—';
 
-/** x 軸標籤：手機每 3 週一個加最後一週，其餘都標。 */
-const showLabel = (index: number, count: number, wide: boolean): boolean => wide || index % 3 === 0 || index === count - 1;
+/** x 軸標籤：電腦滿寬全標；電腦半寬從最後一週往前隔週；手機每 3 週一個加最後一週。 */
+const showLabel = (index: number, count: number, wide: boolean, size: ChartSize): boolean => {
+  if (!wide) return index % 3 === 0 || index === count - 1;
+  if (size === 'half') return (count - 1 - index) % 2 === 0;
+  return true;
+};
 
 export function LineChart(props: LineChartProps) {
   const { id, rows, pick, wide } = props;
@@ -89,7 +93,7 @@ export function LineChart(props: LineChartProps) {
           );
         })}
         {rows.map((row, i) =>
-          showLabel(i, rows.length, wide) ? (
+          showLabel(i, rows.length, wide, props.size) ? (
             <text
               key={row.weekStart}
               className={styles['axis']}
