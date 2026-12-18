@@ -84,6 +84,7 @@ test('(AC-T45-2) (AC-T45-9) (TC-2) (TC-9) 1280: half charts label six weeks with
 
 test('(AC-T45-4) (TC-4) each chart is an image with a label of the first and this week, and 看每週數字 opens a table with headers', async ({ page }) => {
   await open(page, '/records/growth', 1280, 800);
+  await expect(charts(page)).toHaveCount(3);
   const labels = await charts(page).evaluateAll((els) => els.map((el) => `${el.getAttribute('role') ?? ''}:${el.getAttribute('aria-label') ?? ''}`));
   expect(labels).toHaveLength(3);
   expect(labels[0]).toBe('img:近 12 週 Mastered 累積：從 0 到 48；第 4 週目標 15、第 12 週目標 60');
@@ -99,7 +100,7 @@ test('(AC-T45-4) (TC-4) each chart is an image with a label of the first and thi
 
 test('(AC-T45-5) (AC-T45-6) (AC-T45-7) (TC-5) (TC-6) (TC-7) the log lists days newest first, loads 30 more days per press, and only the evening rows open', async ({ page }) => {
   await open(page, '/records/log', 1280, 800);
-  await expect(page.getByText('停頓＋贅詞 9')).toBeVisible();
+  await expect(page.getByText('停頓＋贅詞 9').first()).toBeVisible();
   await expect(page.getByText('講出 2／3 個目標語塊').first()).toBeVisible();
   await expect(page.getByText('+20').first()).toBeVisible();
   await expect(page.getByText('已跳過，不算完成').first()).toBeVisible();

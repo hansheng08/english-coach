@@ -95,12 +95,11 @@ for (const scheme of SCHEMES) {
   }
 }
 
-test('(AC-T44-9) (TC-27) opening /records/log goes back to / without an error page', async ({ page }) => {
+test('(AC-T44-9) (TC-27) opening /records/log stays on the log page since T-045 opened it, without an error page', async ({ page }) => {
   await page.clock.setFixedTime(MORNING);
   await page.goto('/records/log');
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-  await expect(page.getByRole('heading', { level: 1, name: '學習紀錄' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '學習紀錄' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/records/log');
 });
 
 for (const scheme of SCHEMES) {
@@ -117,12 +116,13 @@ for (const scheme of SCHEMES) {
       await expect(retries).toHaveCount(2);
       for (let i = 0; i < 2; i += 1) expect((await box(retries.nth(i))).height).toBeGreaterThanOrEqual(47.5);
       const nav = page.getByRole('navigation', { name: '紀錄' });
-      for (const name of ['成長曲線', '練習紀錄']) {
-        const item = nav.getByRole('button', { name });
-        await expect(item).toHaveAttribute('aria-disabled', 'true');
+      for (const [name, href] of [['成長曲線', '/records/growth'], ['練習紀錄', '/records/log']] as const) {
+        const item = nav.getByRole('link', { name });
+        await expect(item).toHaveAttribute('href', href);
+        await expect(item).not.toHaveAttribute('aria-disabled', 'true');
         expect((await box(item)).height).toBeGreaterThanOrEqual(47.5);
       }
-      await expect(page.getByText('成長曲線和練習紀錄還沒開放。')).toBeVisible();
+      await expect(page.getByText('成長曲線和練習紀錄還沒開放。')).toHaveCount(0);
     });
   }
 }
