@@ -17,7 +17,7 @@ import type { AnswerRow, EveningStore } from '../../_shared/db/evening-store.ts'
 import { makeMemCardStore, makeTestCardDb, type MemCardStore } from '../../_shared/db/test/fakes.ts';
 import { createRouter, ROUTES } from '../router.ts';
 import { makeTestEveningStore, makeTestRouteDeps, makeTestRouterDeps } from '../test/route-deps.ts';
-import { toDiagnoseResponse } from './diagnose.ts';
+import { toDiagnoseResponse } from '../../_shared/evening/steps.ts';
 
 const SUB = '00000000-0000-4000-8000-0000000000aa';
 const GOOD: TokenClaims = { role: 'authenticated', sub: SUB, is_anonymous: false };

@@ -47,6 +47,9 @@ export function makeTestEveningStore(overrides?: Partial<EveningStore>): Evening
     writeChunkHits: () => notStubbed('writeChunkHits'),
     failChunks: () => notStubbed('failChunks'),
     markCardMastered: () => notStubbed('markCardMastered'),
+    readRetryAnswer: () => notStubbed('readRetryAnswer'),
+    completeRetry: () => notStubbed('completeRetry'),
+    failRetry: () => notStubbed('failRetry'),
     writeSelectedUpgradeIndexes: () => notStubbed('writeSelectedUpgradeIndexes'),
     ...overrides,
   };

@@ -133,3 +133,14 @@ export const DiagnoseResponseSchema = z.object({
   meta: z.object({ llmModel: LlmModelIdSchema }),
 });
 export type DiagnoseResponse = z.infer<typeof DiagnoseResponseSchema>;
+
+/**
+ * `POST /retry/:answerId` 的回應（§4.16.3 重做表、§5.1）：以 `step` 區分。
+ * `upload` 成功回 `stt` 的形狀（重做的是同一件事），所以沒有 `upload` 這個分支。
+ */
+export const RetryResponseSchema = z.discriminatedUnion('step', [
+  z.object({ step: z.literal('stt'), result: EveningAnswerResponseSchema }),
+  z.object({ step: z.literal('diagnose'), result: DiagnoseResponseSchema }),
+  z.object({ step: z.literal('chunks'), result: ChunkHitsSchema }),
+]);
+export type RetryResponse = z.infer<typeof RetryResponseSchema>;
