@@ -151,11 +151,11 @@ test('(AC-T48-5) (TC-5) records match on both devices after the rest was answere
 
 test('(AC-T48-6) (TC-6) the spec and config use only the publishable key, test credentials and URL', async () => {
   const { readFileSync } = (await import(FS_MODULE)) as FsModule;
-  const secretWords = new RegExp(['sec' + 'ret', 'serv' + 'ice[_-]?role', 'adm' + 'in\\.', 'auth/v1/adm' + 'in'].join('|'), 'iu');
+  const forbiddenPattern = new RegExp(['sec' + 'ret', 'serv' + 'ice[_-]?role', 'adm' + 'in\\.', 'auth/v1/adm' + 'in'].join('|'), 'iu');
   const allowed = ['VITE_DATA_MODE', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'];
   for (const path of ['playwright.config.ts', 'test/e2e/t048.spec.ts']) {
     const text = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-    expect(text, path).not.toMatch(secretWords);
+    expect(text, path).not.toMatch(forbiddenPattern);
     const names = text.match(/(?<![A-Za-z0-9_])VITE_[A-Z0-9_]*[A-Z0-9]/gu) ?? [];
     for (const name of names) expect(allowed, `${path}: ${name}`).toContain(name);
   }
