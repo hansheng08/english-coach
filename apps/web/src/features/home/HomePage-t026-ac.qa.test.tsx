@@ -40,7 +40,7 @@ describe('T-026 QA home probes', () => {
     expect(screen.getByText('還沒開始')).toBeTruthy();
   });
 
-  it('(QA-T26-4) waiting rows stay wait dots with progress words; only still-closed steps keep not-open sentences (TechLead decision 4)', async () => {
+  it('(QA-T26-4) waiting rows stay wait dots with progress words; no not-open sentences remain after T-042a (home.md §4)', async () => {
     at('08:00');
     await renderHome({ plans: [pendingPlan], noonToday: () => Promise.resolve(ok(noonFailed())) });
     await screen.findByText('今天的素材還在準備');
@@ -51,13 +51,14 @@ describe('T-026 QA home probes', () => {
     expect(within(morning).getByText('跟讀闖關 5 句')).toBeTruthy();
     expect(within(morning).queryAllByRole('link')).toHaveLength(0);
     expect(within(morning).getByText('0／2 完成')).toBeTruthy();
-    // T-039 上線後 /evening 與診斷頁已開放：NOT_OPEN.record、NOT_OPEN.diagnosis 句子刪除（home.md §4 拆除規則、AC-T39-6），準備中仍是等待列、不是連結；第 3 步（T-042）仍停用、說明句保留。
+    // T-039、T-042a 上線後晚上三步全開：NOT_OPEN 句子全部刪除（home.md §4 拆除規則、AC-T39-6、AC-T42-4），準備中仍是等待列、不是連結。
     expect(within(evening).queryByText('晚上作答還沒開放。')).toBeNull();
     expect(within(evening).queryByText('診斷頁還沒開放。')).toBeNull();
+    expect(within(evening).queryByText('跟讀改寫還沒開放。')).toBeNull();
     expect(within(evening).getByText('錄音回答今晚題目')).toBeTruthy();
     expect(within(evening).getByText('看診斷、勾選升級語塊')).toBeTruthy();
+    expect(within(evening).getByText('跟讀改寫版，再無稿重答')).toBeTruthy();
     expect(within(evening).queryAllByRole('link')).toHaveLength(0);
-    expect(within(evening).getByText('跟讀改寫還沒開放。')).toBeTruthy();
     expect(within(evening).getByText('還沒開始')).toBeTruthy();
   });
 

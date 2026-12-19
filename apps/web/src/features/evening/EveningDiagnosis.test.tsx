@@ -201,13 +201,25 @@ describe('EveningDiagnosisPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: '診斷' })).toBeTruthy();
   });
 
-  it('(AC-T39-5) (TC-4) shows neither the upgrade-chunk checklist (T-040) nor the model and provider (T-042)', async () => {
+  it('(AC-T40-7) (TC-12) shows the upgrade-chunk checklist but not the model and provider (T-042)', async () => {
     await renderDiagnosis();
     await screen.findByRole('heading', { level: 1, name: '診斷' });
-    expect(screen.queryByText('spend my evenings')).toBeNull();
-    expect(screen.queryByText(/勾選要加入的語塊/u)).toBeNull();
+    expect(screen.getByText('spend my evenings')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: '勾選要加入的語塊（最多 5 個）' })).toBeTruthy();
     expect(document.body.textContent).not.toContain(LLM_MODEL_IDS[0]);
     expect(document.body.textContent).not.toMatch(/Gemini|Groq/u);
+  });
+
+  it('(AC-T42-4) (TC-4) after the upgrade-chunk list there is an entry to the retell page of this answer', async () => {
+    await renderDiagnosis();
+    await screen.findByRole('heading', { level: 1, name: '診斷' });
+    const entry = screen.getByRole('link', { name: '開始跟讀' });
+    expect(entry.getAttribute('href')).toBe(`/evening/retell/${ANSWER_ID}`);
+    const rail = screen.getByRole('complementary', { name: '升級語塊' });
+    expect(rail.contains(entry)).toBe(true);
+    const heading = within(rail).getByRole('heading', { level: 2, name: '勾選要加入的語塊（最多 5 個）' });
+    // 入口在升級語塊清單之後。
+    expect(heading.compareDocumentPosition(entry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('(AC-T39-5) (TC-4) while waiting it shows the progress; an error shows the error card with the diagnose title', async () => {

@@ -151,6 +151,11 @@ export type EveningStore = {
   readonly completeRetry: (id: AnswerId, write: RetryWrite) => Res<boolean>;
   /** 重送再失敗：`where id = :id and status = 'failed'`，把 `failure` 整個換成新的；1 列 → true，0 列 → false。 */
   readonly failRetry: (id: AnswerId, failure: AnswerFailure) => Res<boolean>;
+  /**
+   * 把 `selected_upgrade_indexes` 合併進首答列的 `diagnosis`（§4.16.6 第 1 點）：讀出現有 `diagnosis`、伺服器端合併（保留其他鍵），
+   * 以 `where id = :id and kind = 'first' and status = 'diagnosed'` 寫回整份；寫到 1 列 → true，0 列（列不見或狀態已變）→ false。
+   */
+  readonly writeSelectedUpgradeIndexes: (id: AnswerId, indexes: readonly number[]) => Res<boolean>;
 };
 
 /** EveningStore 用到的 client：查詢鏈與 `audio` bucket 的下載。 */
@@ -204,6 +209,7 @@ const RetryRowSchema = AnswerRawSchema.extend({ failure: z.unknown(), audio_path
   (r): RetryRow => ({ ...toAnswerRow(r), failure: r.failure, audioPath: r.audio_path }),
 );
 const QuestionTextSchema = z.object({ text: z.string() });
+const DiagnosisColumnSchema = z.object({ diagnosis: z.record(z.string(), z.unknown()).nullable() });
 const ReviewingCardRowSchema = z.object({ id: CardIdSchema, chunk: z.string() });
 const AnswerPositionSchema = z.object({ question_id: QuestionIdSchema, created_at: z.string().min(1) });
 const PriorFirstRowSchema = z
@@ -441,6 +447,29 @@ export function eveningStoreFrom(client: EveningDbClient, userId: UserId): Eveni
     failRetry: async (id, failure) => {
       const res = await runDb('update evening_answer failure', () =>
         client.db.from('evening_answer').update({ failure }).eq('id', id).eq('user_id', userId).eq('status', 'failed').select('id'),
+      );
+      if (!res.ok) return err(res.error);
+      return ok(Array.isArray(res.value) && res.value.length > 0);
+    },
+    writeSelectedUpgradeIndexes: async (id, indexes) => {
+      const current = await runDb('select evening_answer diagnosis', () =>
+        client.db.from('evening_answer').select('diagnosis').eq('id', id).eq('user_id', userId).maybeSingle(),
+      );
+      if (!current.ok) return err(current.error);
+      if (current.value === null || current.value === undefined) return ok(false);
+      const row = DiagnosisColumnSchema.safeParse(current.value);
+      if (!row.success) return err({ kind: 'db_failed', message: 'evening_answer row is invalid' });
+      const base = row.data.diagnosis === null ? {} : row.data.diagnosis;
+      const merged = { ...base, selected_upgrade_indexes: [...indexes] };
+      const res = await runDb('update evening_answer upgrade selection', () =>
+        client.db
+          .from('evening_answer')
+          .update({ diagnosis: merged })
+          .eq('id', id)
+          .eq('user_id', userId)
+          .eq('kind', 'first')
+          .eq('status', 'diagnosed')
+          .select('id'),
       );
       if (!res.ok) return err(res.error);
       return ok(Array.isArray(res.value) && res.value.length > 0);

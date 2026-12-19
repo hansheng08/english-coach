@@ -19,6 +19,7 @@ import { postCheckins } from './checkins.ts';
 import { postEveningAnswer } from './evening/answers.ts';
 import { postEveningChunks } from './evening/chunks.ts';
 import { postEveningDiagnose } from './evening/diagnose.ts';
+import { postEveningUpgrade } from './evening/upgrade.ts';
 import { postNoonToday } from './noon.ts';
 import { postPlanToday } from './plan.ts';
 import { deleteResume, postResume } from './resume.ts';
@@ -66,6 +67,7 @@ export type RouteKey =
   | 'POST /evening/answers/:id/diagnose'
   | 'POST /evening/answers/:id/chunks'
   | 'POST /retry/:answerId'
+  | 'POST /evening/upgrade'
   | 'GET /settings'
   | 'POST /settings'
   | 'POST /resume'
@@ -103,6 +105,7 @@ export const ROUTES: Readonly<Record<RouteKey, Route>> = {
   'POST /evening/answers/:id/diagnose': postEveningDiagnose,
   'POST /evening/answers/:id/chunks': postEveningChunks,
   'POST /retry/:answerId': postRetry,
+  'POST /evening/upgrade': postEveningUpgrade,
   'GET /settings': getSettings,
   'POST /settings': postSettings,
   'POST /resume': postResume,

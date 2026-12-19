@@ -1,10 +1,10 @@
-import { AnswerIdSchema, ArticleIdSchema, DailyPlanSchema, DiagnoseResponseSchema, NtdSchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema, UserIdSchema } from '@english-coach/contracts';
-import { selectNoonMode } from '@english-coach/domain';
+import { AnswerIdSchema, ArticleIdSchema, ChunkHitsSchema, DailyPlanSchema, DiagnoseResponseSchema, NtdSchema, PlanDateSchema, QuestionIdSchema, StoragePathSchema, UserIdSchema, WeeklyMetricSchema } from '@english-coach/contracts';
+import { addDays, selectNoonMode } from '@english-coach/domain';
 import { describe, expect, it, vi } from 'vitest';
 import appSource from '../../App.tsx?raw';
 import { makeTestApiClient } from '../test/fakes';
 import { DEMO_USER_ID, demoSession } from './fixtures/demo-session';
-import { MOCK_EVENING_ANSWER_ID, MOCK_EVENING_TRANSCRIPT, MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
+import { MOCK_EVENING_ANSWER_ID, MOCK_EVENING_NO_SCRIPT_ANSWER_ID, MOCK_EVENING_TRANSCRIPT, MOCK_SCENARIOS, createMockApi, parseScenario } from './index';
 
 const fixtureModules = import.meta.glob('./fixtures/*.ts');
 const DEMO_PLAN_DATE = PlanDateSchema.parse('2026-11-29');
@@ -278,6 +278,87 @@ describe('mock api: records methods (T-044a)', () => {
   });
 });
 
+describe('mock api: growth and practice log (T-045)', () => {
+  const today = PlanDateSchema.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date()));
+  const back = (n: number) => {
+    const r = addDays(today, -n);
+    if (!r.ok) throw new Error('date out of range');
+    return r.value;
+  };
+
+  it('(AC-T45-1) (TC-1) listWeeklyMetrics gives 12 valid rows by weekStart ascending, Mastered 48 at the end, with weeks that have no answer', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const r = await createMockApi('').client.listWeeklyMetrics();
+    expect(r.ok && r.value).toHaveLength(12);
+    const rows = r.ok ? r.value : [];
+    expect(rows.every((w) => WeeklyMetricSchema.safeParse(w).success)).toBe(true);
+    expect(rows.map((w) => w.weekStart)).toEqual([...rows.map((w) => w.weekStart)].sort());
+    expect(rows.every((w) => new Date(`${w.weekStart}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
+    expect(rows[11]?.masteredCumulative).toBe(48);
+    expect(rows[11]?.noScriptChunkSpokenRate).toBeCloseTo(0.625, 5);
+    expect(rows.some((w) => w.pauseFillerCountAvg === null)).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    const failed = await createMockApi('?stats=failed').client.listWeeklyMetrics();
+    expect(!failed.ok && failed.error.kind).toBe('db_failed');
+  });
+
+  it('(AC-T45-5) (TC-5) listPracticeLog returns yesterday as growth.md 11/26: 停頓＋贅詞 9, 講出 2／3, a skipped step and the five steps in order', async () => {
+    const { client } = createMockApi('');
+    const r = await client.listPracticeLog(back(29), back(1));
+    const days = r.ok ? r.value : [];
+    expect(days).toHaveLength(29);
+    expect(days.map((d) => d.planDate)).toEqual([...days.map((d) => d.planDate)].sort().reverse());
+    expect(days[0]?.planDate).toBe(back(1));
+    expect(days[0]?.rows.map((row) => row.step)).toEqual(['reading', 'shadowing', 'cards', 'first_answer', 'no_script']);
+    expect(days[0]?.rows[3]?.summary).toMatchObject({ pauseFillerCount: 9, textOnly: false });
+    expect(days[0]?.rows[4]?.summary).toMatchObject({ spoken: 2, targets: 3 });
+    expect(days[1]?.rows[1]).toMatchObject({ step: 'shadowing', status: 'skipped' });
+  });
+
+  it('(AC-T45-6) (TC-6) only requested days come back, and the recordings of days beyond 90 are text only', async () => {
+    const { client } = createMockApi('');
+    const old = await client.listPracticeLog(back(100), back(91));
+    expect(old.ok && old.value).toHaveLength(10);
+    expect(old.ok && old.value.every((d) => d.rows.every((row) => (row.step === 'first_answer' || row.step === 'no_script' ? row.summary.textOnly : true)))).toBe(true);
+    const none = await client.listPracticeLog(back(130), back(101));
+    expect(none).toEqual({ ok: true, value: [] });
+  });
+
+  it('(AC-T45-8) (TC-8) getEveningAnswer gives the 11/26 first answer with 3 pauses, 6 fillers, wpm 128, and the retell with 2 of 3 chunks', async () => {
+    const { client } = createMockApi('');
+    const day = await client.listPracticeLog(back(1), back(1));
+    const [first, retell] = day.ok ? (day.value[0]?.rows.slice(3) ?? []) : [];
+    const firstId = first !== undefined && first.step === 'first_answer' ? first.summary.answerId : null;
+    const retellId = retell !== undefined && retell.step === 'no_script' ? retell.summary.answerId : null;
+    expect(firstId !== null && retellId !== null).toBe(true);
+    const a = firstId === null ? null : await client.getEveningAnswer(firstId);
+    const detail = a !== null && a.ok ? a.value : null;
+    expect(detail).toMatchObject({ kind: 'first', pauseCount: 3, fillerCount: 6, wpm: 128, question: 'Describe a disagreement with a process engineer and how you resolved it.' });
+    expect(detail?.marks.filter((m) => m.type === 'filler')).toHaveLength(6);
+    expect(detail?.pauseAfter).toHaveLength(3);
+    expect(detail?.audioPath).not.toBeNull();
+    const b = retellId === null ? null : await client.getEveningAnswer(retellId);
+    expect(b !== null && b.ok && b.value.hits?.filter((h) => h.level === 'full').length).toBe(2);
+  });
+
+  it('(AC-T45-8) (TC-8) an old answer has no audio path; an unknown id is not_found; audioSignedUrl needs no network', async () => {
+    const { client } = createMockApi('');
+    const old = await client.listPracticeLog(back(95), back(95));
+    const row = old.ok ? old.value[0]?.rows[3] : undefined;
+    const id = row !== undefined && row.step === 'first_answer' ? row.summary.answerId : null;
+    const detail = id === null ? null : await client.getEveningAnswer(id);
+    expect(detail !== null && detail.ok && detail.value.audioPath).toBeNull();
+    const unknown = await client.getEveningAnswer(AnswerIdSchema.parse('00000000-0000-4000-8000-000000000001'));
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const url = await client.audioSignedUrl(StoragePathSchema.parse(`${DEMO_USER_ID}/evening/${'0'.repeat(8)}-0000-4000-8000-000000000000.webm`));
+    expect(url.ok).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+});
+
 describe('merge union (T-020-fix3)', () => {
   it('(AC-T20-25) (TC-36) App registers both /settings and /noon behind RequireSession', () => {
     const route = (path: string) => new RegExp(`path="${path}"\\s+element=\\{\\s*<RequireSession>\\s*<\\w+Page />\\s*</RequireSession>`);
@@ -503,5 +584,111 @@ describe('mock api: evening (T-039)', () => {
     expect(some.ok && some.value.pauseCount !== null && some.value.fillerCount !== null && some.value.wpm !== null).toBe(true);
     const none = await createMockApi('?evweek=none').client.lastWeekEveningAverages(DEMO_PLAN_DATE);
     expect(none).toEqual({ ok: true, value: { pauseCount: null, fillerCount: null, wpm: null } });
+  });
+
+  it('(AC-T40-8) (AC-T40-9) (TC-8) upgradeEvening: new chunks become priority new cards in index order, a repeat is alreadyCollected, 0 is fine', async () => {
+    const { client } = createMockApi('');
+    const first = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [2, 0] });
+    expect(first.ok && first.value.items.map((i) => [i.index, i.alreadyCollected, i.card.priorityNew, i.card.schedule.state])).toEqual([
+      [0, false, true, 'collected'],
+      [2, false, true, 'collected'],
+    ]);
+    const again = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [0] });
+    expect(again.ok && again.value.items.map((i) => i.alreadyCollected)).toEqual([true]);
+    const none = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(none.ok && none.value.items).toEqual([]);
+  });
+
+  it('(AC-T40-8) (TC-8) upgradeEvening rejects an out-of-range index and an unknown answer', async () => {
+    const { client } = createMockApi('');
+    const range = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [3] });
+    expect(!range.ok && range.error.kind).toBe('validation');
+    const unknown = await client.upgradeEvening({ answerId: AnswerIdSchema.parse('00000000-0000-4000-8000-000000000e02'), chunkIndexes: [] });
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+  });
+
+  it('(AC-T40-10) (TC-9) ?evupgrade=fail fails the first upgrade with db_failed, then succeeds', async () => {
+    const { client } = createMockApi('?evupgrade=fail');
+    const first = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(!first.ok && first.error.kind).toBe('db_failed');
+    const second = await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [] });
+    expect(second.ok).toBe(true);
+  });
+});
+
+describe('mock api: retell and no-script (T-042a)', () => {
+  const REQ = { uploadId: '00000000-0000-4000-8000-0000000000aa', questionId: QuestionIdSchema.parse('00000000-0000-4000-a000-000000000001') } as const;
+
+  it('(AC-T42-3) (TC-3) readEveningRetellSource follows the last upgrade: [] before any, then the picked indexes in order; ?evpicked= presets them', async () => {
+    const { client } = createMockApi('');
+    const before = await client.readEveningRetellSource(MOCK_EVENING_ANSWER_ID);
+    expect(before.ok && before.value?.selectedUpgradeIndexes).toEqual([]);
+    expect(before.ok && before.value?.senior.length).toBeGreaterThan(0);
+    expect(before.ok && before.value?.upgradeChunks).toHaveLength(3);
+    await client.upgradeEvening({ answerId: MOCK_EVENING_ANSWER_ID, chunkIndexes: [2, 0] });
+    const after = await client.readEveningRetellSource(MOCK_EVENING_ANSWER_ID);
+    expect(after.ok && after.value?.selectedUpgradeIndexes).toEqual([0, 2]);
+    const preset = await createMockApi('?evpicked=0,2').client.readEveningRetellSource(MOCK_EVENING_ANSWER_ID);
+    expect(preset.ok && preset.value?.selectedUpgradeIndexes).toEqual([0, 2]);
+    const none = await createMockApi('?evpicked=none').client.readEveningRetellSource(MOCK_EVENING_ANSWER_ID);
+    expect(none.ok && none.value?.selectedUpgradeIndexes).toEqual([]);
+  });
+
+  it('(AC-T42-3) (TC-3) readEveningRetellSource is null for another answer and when the first answer failed (?evfirst=failed)', async () => {
+    const other = await createMockApi('').client.readEveningRetellSource(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(other).toEqual({ ok: true, value: null });
+    const failed = await createMockApi('?evfirst=failed').client.readEveningRetellSource(MOCK_EVENING_ANSWER_ID);
+    expect(failed).toEqual({ ok: true, value: null });
+  });
+
+  it('(AC-T42-3) (TC-10) a no_script submit returns its own answer id and does not count as a first answer; /chunks then returns ChunkHits for the picked chunks', async () => {
+    const { client } = createMockApi('?evpicked=0,2');
+    const sent = await client.submitEveningAnswer({ ...REQ, kind: 'no_script' });
+    expect(sent.ok && sent.value.answerId).toBe(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(await client.findEveningFirstAnswer(DEMO_PLAN_DATE)).toEqual({ ok: true, value: null });
+    const hits = await client.chunksEveningAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(hits.ok && ChunkHitsSchema.safeParse(hits.value).success).toBe(true);
+    expect(hits.ok && hits.value.kind).toBe('no_script');
+    expect(hits.ok && hits.value.hits.map((h) => h.target)).toEqual(['spend my evenings', 'practice every day']);
+    const unknown = await client.chunksEveningAnswer(MOCK_EVENING_ANSWER_ID);
+    expect(!unknown.ok && unknown.error.kind).toBe('not_found');
+  });
+
+  it('(AC-T42-6) (TC-6) ?evchunks=fail fails the first /chunks with db_failed, then succeeds', async () => {
+    const { client } = createMockApi('?evchunks=fail');
+    const first = await client.chunksEveningAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(!first.ok && first.error.kind).toBe('db_failed');
+    const second = await client.chunksEveningAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(second.ok).toBe(true);
+  });
+});
+
+describe('mock api: evening result (T-042b)', () => {
+  it('(AC-T42-10) (TC-11) readEveningChunkResult is null for another answer; hits are null until /chunks ran, then match it (?evhits sets the levels)', async () => {
+    const { client } = createMockApi('?evpicked=0,1,2&evhits=full,partial,none');
+    expect(await client.readEveningChunkResult(MOCK_EVENING_ANSWER_ID)).toEqual({ ok: true, value: null });
+    const before = await client.readEveningChunkResult(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(before.ok && before.value?.hits).toBeNull();
+    const computed = await client.chunksEveningAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    const after = await client.readEveningChunkResult(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(computed.ok && computed.value.hits.map((h) => h.level)).toEqual(['full', 'partial', 'none']);
+    expect(computed.ok && computed.value.score).toBe(1);
+    expect(after.ok && after.value?.hits?.map((h) => h.level)).toEqual(['full', 'partial', 'none']);
+    expect(after.ok && after.value?.fullHitCount).toBe(1);
+    expect(after.ok && after.value?.targetCount).toBe(3);
+  });
+
+  it('(AC-T42-11) (TC-12) ?evmastered sets the Mastered count', async () => {
+    const r = await createMockApi('?evmastered=49').client.countCardsByState();
+    expect(r.ok && r.value.mastered).toBe(49);
+  });
+
+  it('(AC-T42-12) (TC-13) ?m2seen seeds ui.m2_seen, saves union it, and ?m2save=fail rejects the ui patch', async () => {
+    const seeded = await createMockApi('?m2seen=15').client.getSettings();
+    expect(seeded.ok && seeded.value.settings.ui.m2_seen).toEqual([15]);
+    const saved = await createMockApi('').client.saveSettings({ ui: { m2_seen: [15] } });
+    expect(saved.ok && saved.value.settings.ui.m2_seen).toEqual([15]);
+    const failing = await createMockApi('?m2save=fail').client.saveSettings({ ui: { m2_seen: [15] } });
+    expect(!failing.ok && failing.error.kind).toBe('db_failed');
   });
 });

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { addDays } from '@english-coach/domain';
+import { addDays, PAUSE_THRESHOLD_MS, toTaipeiPlanDate } from '@english-coach/domain';
 import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
 import {
   AnswerIdSchema,
@@ -12,16 +12,23 @@ import {
   CardSchema,
   CardStateSchema,
   CheckinRecordSchema,
+  ChunkHitsSchema,
   CreateCardRequestSchema,
   CreateCardResponseSchema,
   DailyPlanSchema,
   DiagnoseResponseSchema,
+  DiagnosisSchema,
   err,
   EveningAnswerRequestSchema,
   EveningAnswerResponseSchema,
+  EveningUpgradeRequestSchema,
+  EveningUpgradeResponseSchema,
+  LlmModelIdSchema,
   NoonTodaySchema,
   ok,
   PlanDateSchema,
+  ProviderIdSchema,
+  QuestionIdSchema,
   ResumeDeleteResponseSchema,
   ResumeUploadResponseSchema,
   ResumeUploadSchema,
@@ -36,6 +43,8 @@ import {
   tryCatchAsync,
   TtsResponseSchema,
   UserIdSchema,
+  WeeklyMetricSchema,
+  WordTimingSchema,
 } from '@english-coach/contracts';
 import type {
   AnswerId,
@@ -50,12 +59,15 @@ import type {
   CardStreamEvent,
   CheckinEvent,
   CheckinRecord,
+  ChunkHits,
   CreateCardRequest,
   CreateCardResponse,
   DailyPlan,
   DiagnoseResponse,
   EveningAnswerRequest,
   EveningAnswerResponse,
+  EveningUpgradeRequest,
+  EveningUpgradeResponse,
   NoonToday,
   PlanDate,
   Result,
@@ -65,17 +77,25 @@ import type {
   ReviewRequest,
   SettingsResponse,
   ShadowResult,
+  Slot,
   SrsSettings,
   StoragePath,
+  WeeklyMetric,
 } from '@english-coach/contracts';
 import type {
   ApiClient,
   ApiClientDeps,
   ApiRuntime,
   AuthSession,
+  EveningAnswerDetail,
+  EveningChunkRead,
   EveningFirstAnswer,
   EveningHintSources,
+  EveningRetellSource,
   EveningWeekAverages,
+  PracticeLogDay,
+  PracticeLogRow,
+  PracticeLogStatus,
   ShadowAttemptRequest,
 } from '../client';
 
@@ -154,9 +174,17 @@ export type SupabaseApiConfig = {
   readonly resumeBucket?: ResumeBucketTarget;
   /** PostgREST 的網址（不含結尾 `/`），讀表用；`createApi` 一定傳入真正的網址。 */
   readonly restUrl?: string;
+  /** Storage 的網址（不含結尾 `/`），`audio` bucket 的 signed URL 用；`createApi` 一定傳入真正的網址。 */
+  readonly storageUrl?: string;
 };
 
 const TTS_SIGNED_URL_SECONDS = 3600;
+const AUDIO_SIGNED_URL_SECONDS = 3600;
+/** 成長曲線畫近 12 週（AC-22）。 */
+const WEEKLY_METRIC_WEEKS = 12;
+/** 練習紀錄一次最多讀 30 天（每天 ≤ 25 張卡），上限留在 PostgREST 預設的 1000 列之內。 */
+const PRACTICE_LOG_REVIEW_LIMIT = 1000;
+const LOCAL_STORAGE_URL = 'http://127.0.0.1:54321/storage/v1';
 const CARD_STATE_PAGE = 1000;
 /** 沒有設定 `functionsUrl` 時的預設：本機 `supabase start` 的位址（絕對網址）。`createApi` 一定傳入真正的網址。 */
 const LOCAL_FUNCTIONS_URL = 'http://127.0.0.1:54321/functions/v1/api';
@@ -232,6 +260,192 @@ function fromErrorBody(body: ApiErrorBody['error']): AppError {
   }
 }
 
+type Row = Readonly<Record<string, unknown>>;
+
+const numberOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** 一個台北日期的畫面日期（`created_at` 是帶時區的時間戳記）。 */
+function planDateOf(timestamp: unknown): PlanDate | null {
+  if (typeof timestamp !== 'string') return null;
+  const at = new Date(timestamp);
+  if (Number.isNaN(at.getTime())) return null;
+  const r = toTaipeiPlanDate(at);
+  return r.ok ? r.value : null;
+}
+
+type PracticeLogInput = {
+  readonly checkins: readonly CheckinRecord[];
+  readonly answers: readonly Row[];
+  readonly attempts: readonly Row[];
+  readonly plans: readonly Row[];
+  readonly reviews: readonly Row[];
+  readonly questions: ReadonlyMap<string, string>;
+};
+
+/** 一天的某一步：同時有 `completed` 與 `skipped` 時以完成為準。 */
+function stepStatus(events: readonly CheckinRecord[], slot: Slot, step: string): PracticeLogStatus {
+  const mine = events.filter((e) => e.slot === slot && e.step === step);
+  if (mine.some((e) => e.status === 'completed')) return 'completed';
+  return mine.some((e) => e.status === 'skipped') ? 'skipped' : null;
+}
+
+const mean = (xs: readonly number[]): number | null => (xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length);
+
+/** 中午：打開到完成之間的分鐘數（四捨五入、不小於 0）；沒有完成或缺打開事件是 `null`。 */
+function noonMinutes(events: readonly CheckinRecord[]): number | null {
+  const opened = events.find((e) => e.slot === 'noon' && e.status === 'opened');
+  const done = events.find((e) => e.slot === 'noon' && e.step === 'cards' && e.status === 'completed');
+  if (opened === undefined || done === undefined) return null;
+  const ms = new Date(done.recordedAt).getTime() - new Date(opened.recordedAt).getTime();
+  return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 60000)) : null;
+}
+
+/** 把五種來源（打卡、作答、跟讀、計畫、複習）組成每天的列（新到舊）；沒有任何一列的日子不回傳。 */
+function buildPracticeLog(from: PlanDate, to: PlanDate, input: PracticeLogInput): Result<readonly PracticeLogDay[], AppError> {
+  const answerOf = (date: PlanDate, kind: 'first' | 'no_script'): Row | undefined =>
+    input.answers.filter((a) => a['kind'] === kind && planDateOf(a['created_at']) === date).at(-1);
+  const days: PracticeLogDay[] = [];
+  for (let date: PlanDate = to; date >= from; ) {
+    const events = input.checkins.filter((e) => e.planDate === date);
+    const rows: PracticeLogRow[] = [];
+
+    const reading = stepStatus(events, 'morning', 'reading');
+    if (reading !== null) {
+      const category: unknown = input.plans.find((p) => p['plan_date'] === date)?.['actual_category'];
+      rows.push({
+        slot: 'morning',
+        step: 'reading',
+        status: reading,
+        summary: { category: category === 'ai' || category === 'software' || category === 'semiconductor' ? category : null },
+      });
+    }
+
+    const shadowing = stepStatus(events, 'morning', 'shadowing');
+    const lastPerItem = new Map<unknown, Row>();
+    for (const a of input.attempts) if (a['plan_date'] === date) lastPerItem.set(a['item_index'], a);
+    if (shadowing !== null || lastPerItem.size > 0) {
+      const last = [...lastPerItem.values()];
+      rows.push({
+        slot: 'morning',
+        step: 'shadowing',
+        status: shadowing,
+        summary: {
+          accuracy: mean(last.flatMap((a) => numberOrNull(a['accuracy']) ?? [])),
+          speedRatio: mean(last.flatMap((a) => numberOrNull(a['speed_ratio']) ?? [])),
+        },
+      });
+    }
+
+    const cards = stepStatus(events, 'noon', 'cards');
+    const reviewCount = input.reviews.filter((r) => r['review_date'] === date).length;
+    if (cards !== null || reviewCount > 0) {
+      rows.push({ slot: 'noon', step: 'cards', status: cards, summary: { cardCount: reviewCount > 0 ? reviewCount : null, minutes: noonMinutes(events) } });
+    }
+
+    const first = answerOf(date, 'first');
+    const firstStatus = stepStatus(events, 'evening', 'first_answer');
+    if (firstStatus !== null || first !== undefined) {
+      const id = AnswerIdSchema.safeParse(first?.['id']);
+      const pause = numberOrNull(first?.['pause_count']);
+      const filler = numberOrNull(first?.['filler_count']);
+      const questionId = first?.['question_id'];
+      rows.push({
+        slot: 'evening',
+        step: 'first_answer',
+        status: firstStatus,
+        summary: {
+          answerId: id.success ? id.data : null,
+          question: typeof questionId === 'string' ? (input.questions.get(questionId) ?? null) : null,
+          pauseFillerCount: pause === null || filler === null ? null : pause + filler,
+          textOnly: first !== undefined && first['audio_path'] === null,
+        },
+      });
+    }
+
+    const noScript = answerOf(date, 'no_script');
+    const noScriptStatus = stepStatus(events, 'evening', 'no_script');
+    if (noScriptStatus !== null || noScript !== undefined) {
+      const id = AnswerIdSchema.safeParse(noScript?.['id']);
+      rows.push({
+        slot: 'evening',
+        step: 'no_script',
+        status: noScriptStatus,
+        summary: {
+          answerId: id.success ? id.data : null,
+          spoken: numberOrNull(noScript?.['chunk_full_hit_count']),
+          targets: numberOrNull(noScript?.['chunk_target_count']),
+          textOnly: noScript !== undefined && noScript['audio_path'] === null,
+        },
+      });
+    }
+
+    if (rows.length > 0) days.push({ planDate: date, rows });
+    const prev = addDays(date, -1);
+    if (!prev.ok) return err(internal('plan date is out of range'));
+    date = prev.value;
+  }
+  return ok(days);
+}
+
+const jsonObject = (v: unknown): Row | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? { ...v } : null);
+
+/** `evening_answer` 一列（含 `diagnosis`、`word_timings`）→ 單次頁要的資料；形狀不對一律 `internal`。 */
+function parseAnswerDetail(row: Row, question: string | null): Result<EveningAnswerDetail, AppError> {
+  const bad = (): Result<EveningAnswerDetail, AppError> => err(internal('evening_answer row has an unexpected shape'));
+  const id = AnswerIdSchema.safeParse(row['id']);
+  const kind = row['kind'] === 'first' || row['kind'] === 'no_script' ? row['kind'] : null;
+  const planDate = planDateOf(row['created_at']);
+  const expires: unknown = row['audio_expires_at'];
+  if (!id.success || kind === null || planDate === null || typeof expires !== 'string' || typeof row['created_at'] !== 'string' || question === null) return bad();
+  const transcript = row['transcript'];
+  const timings = row['word_timings'] === null ? null : WordTimingSchema.array().safeParse(row['word_timings']);
+  const diagnosis = jsonObject(row['diagnosis']);
+  const marks = diagnosis === null ? null : DiagnosisSchema.shape.marks.safeParse(diagnosis['marks']);
+  const senior = diagnosis === null ? null : DiagnosisSchema.shape.senior.safeParse(diagnosis['senior']);
+  const chunks = row['upgrade_chunks'] === null ? null : DiagnosisSchema.shape.upgrade_chunks.safeParse(row['upgrade_chunks']);
+  const hits = row['chunk_hits'] === null ? null : ChunkHitsSchema.shape.hits.safeParse(row['chunk_hits']);
+  const audioPath = row['audio_path'] === null ? null : StoragePathSchema.safeParse(row['audio_path']);
+  const stt = ProviderIdSchema.safeParse(row['stt_provider']);
+  const llm = LlmModelIdSchema.safeParse(row['llm_model']);
+  if (
+    (transcript !== null && typeof transcript !== 'string') ||
+    (timings !== null && !timings.success) ||
+    (marks !== null && !marks.success) ||
+    (senior !== null && !senior.success) ||
+    (chunks !== null && !chunks.success) ||
+    (hits !== null && !hits.success) ||
+    (audioPath !== null && !audioPath.success)
+  ) {
+    return bad();
+  }
+  const words = timings?.success === true ? timings.data : [];
+  const pauseAfter = words.flatMap((w, i) => {
+    const following = words[i + 1];
+    return following !== undefined && following.startMs - w.endMs > PAUSE_THRESHOLD_MS ? [i] : [];
+  });
+  return ok({
+    id: id.data,
+    kind,
+    planDate,
+    createdAt: row['created_at'],
+    question,
+    transcript: typeof transcript === 'string' ? transcript : null,
+    words: words.map((w) => w.word),
+    pauseAfter,
+    marks: marks?.success === true ? marks.data : [],
+    senior: senior?.success === true ? senior.data : [],
+    upgradeChunks: chunks?.success === true ? chunks.data : [],
+    pauseCount: numberOrNull(row['pause_count']),
+    fillerCount: numberOrNull(row['filler_count']),
+    wpm: numberOrNull(row['wpm']),
+    hits: hits?.success === true ? hits.data : null,
+    sttProvider: stt.success ? stt.data : null,
+    llmModel: llm.success ? llm.data : null,
+    audioPath: audioPath?.success === true ? audioPath.data : null,
+    audioExpiresAt: expires,
+  });
+}
+
 const unauthenticated = (): AppError => ({ kind: 'unauthenticated', message: 'not signed in' });
 
 /** 沒傳 deps（只用登入的呼叫端與既有測試）時：全域 fetch、未登入（沒有 token）。正式接線一定在 `createApi` 傳入。 */
@@ -244,6 +458,7 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
   const functionsUrl = config.functionsUrl ?? LOCAL_FUNCTIONS_URL;
 
   const restUrl = config.restUrl ?? LOCAL_REST_URL;
+  const storageUrl = config.storageUrl ?? LOCAL_STORAGE_URL;
 
   /** 取 token（未登入回 `unauthenticated`），再用注入的 `fetch` 送出；回應只在 2xx 時當成功。 */
   async function send(
@@ -422,6 +637,14 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       const parsed = DiagnoseResponseSchema.safeParse(json.value);
       return parsed.success ? ok<DiagnoseResponse>(parsed.data) : err(internal('diagnose response has an unexpected shape'));
     },
+    async upgradeEvening(req: EveningUpgradeRequest) {
+      const body = EveningUpgradeRequestSchema.safeParse(req);
+      if (!body.success) return err(internal('evening upgrade request has an unexpected shape'));
+      const json = await postApi('/evening/upgrade', body.data);
+      if (!json.ok) return json;
+      const parsed = EveningUpgradeResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<EveningUpgradeResponse>(parsed.data) : err(internal('evening upgrade response has an unexpected shape'));
+    },
     async listEveningHintSources(planDate: PlanDate) {
       const userId = await signedInUserId();
       if (!userId.ok) return userId;
@@ -496,6 +719,65 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!id.success || status === undefined || (failure !== null && failureObject === null)) return err(internal('evening_answer row has an unexpected shape'));
       return ok<EveningFirstAnswer | null>({ id: id.data, status, failure: failureObject });
     },
+    async readEveningRetellSource(answerId: AnswerId) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/evening_answer?select=question_id,kind,status,diagnosis,upgrade_chunks&id=eq.${answerId}&user_id=eq.${userId.value}&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined || row['kind'] !== 'first' || row['status'] !== 'diagnosed') return ok<EveningRetellSource | null>(null);
+      const questionId = QuestionIdSchema.safeParse(row['question_id']);
+      const diagnosis: unknown = row['diagnosis'];
+      if (!questionId.success || typeof diagnosis !== 'object' || diagnosis === null || Array.isArray(diagnosis)) {
+        return err(internal('evening_answer row has an unexpected shape'));
+      }
+      const senior = DiagnosisSchema.shape.senior.safeParse('senior' in diagnosis ? diagnosis.senior : undefined);
+      const chunks = DiagnosisSchema.shape.upgrade_chunks.safeParse(row['upgrade_chunks']);
+      const picked: unknown = 'selected_upgrade_indexes' in diagnosis ? diagnosis.selected_upgrade_indexes : [];
+      const indexes: readonly unknown[] | null = Array.isArray(picked) ? picked : null;
+      if (!senior.success || !chunks.success || indexes === null || !indexes.every((i): i is number => Number.isInteger(i))) {
+        return err(internal('evening_answer row has an unexpected shape'));
+      }
+      const selected = [...new Set(indexes.filter((i) => i >= 0 && i < chunks.data.length))].sort((a, b) => a - b);
+      return ok<EveningRetellSource | null>({
+        questionId: questionId.data,
+        senior: senior.data.map((s) => s.text),
+        upgradeChunks: chunks.data,
+        selectedUpgradeIndexes: selected,
+      });
+    },
+    async chunksEveningAnswer(answerId: AnswerId) {
+      const json = await send(`${functionsUrl}/evening/answers/${answerId}/chunks`, { method: 'POST' }, '/evening/answers/:id/chunks');
+      if (!json.ok) return json;
+      const parsed = ChunkHitsSchema.safeParse(json.value);
+      return parsed.success ? ok<ChunkHits>(parsed.data) : err(internal('chunks response has an unexpected shape'));
+    },
+    async readEveningChunkResult(answerId: AnswerId) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/evening_answer?select=kind,chunk_hits,chunk_target_count,chunk_full_hit_count,stt_provider&id=eq.${answerId}&user_id=eq.${userId.value}&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined || row['kind'] !== 'no_script') return ok<EveningChunkRead | null>(null);
+      const hits = row['chunk_hits'] === null ? null : ChunkHitsSchema.shape.hits.safeParse(row['chunk_hits']);
+      const target: unknown = row['chunk_target_count'];
+      const full: unknown = row['chunk_full_hit_count'];
+      const provider = ProviderIdSchema.safeParse(row['stt_provider']);
+      const countOf = (n: unknown): number | null | undefined => (n === null ? null : typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined);
+      const targetCount = countOf(target);
+      const fullHitCount = countOf(full);
+      if ((hits !== null && !hits.success) || targetCount === undefined || fullHitCount === undefined) return err(internal('evening_answer row has an unexpected shape'));
+      return ok<EveningChunkRead | null>({
+        hits: hits === null ? null : hits.data,
+        targetCount,
+        fullHitCount,
+        sttProvider: provider.success ? provider.data : null,
+      });
+    },
     async lastWeekEveningAverages(planDate: PlanDate) {
       const userId = await signedInUserId();
       if (!userId.ok) return userId;
@@ -547,6 +829,90 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       return checkinRows(
         `/slot_checkin?select=plan_date,slot,step,status,recorded_at&user_id=eq.${userId.value}&plan_date=gte.${from}&plan_date=lte.${to}&order=plan_date.asc,recorded_at.asc`,
       );
+    },
+    async listWeeklyMetrics() {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/weekly_metric?select=week_start,mastered_new,mastered_cumulative,first_answer_count,pause_filler_per_minute,pause_filler_count_avg,wpm_avg,no_script_chunk_targets,no_script_chunk_spoken,no_script_chunk_spoken_rate&user_id=eq.${userId.value}&order=week_start.desc&limit=${String(WEEKLY_METRIC_WEEKS)}`,
+      );
+      if (!rows.ok) return rows;
+      const metrics: WeeklyMetric[] = [];
+      for (const row of rows.value) {
+        const parsed = WeeklyMetricSchema.safeParse({
+          weekStart: row['week_start'],
+          masteredNew: row['mastered_new'],
+          masteredCumulative: row['mastered_cumulative'],
+          firstAnswerCount: row['first_answer_count'],
+          pauseFillerPerMinute: row['pause_filler_per_minute'],
+          pauseFillerCountAvg: row['pause_filler_count_avg'],
+          wpmAvg: row['wpm_avg'],
+          noScriptChunkTargets: row['no_script_chunk_targets'],
+          noScriptChunkSpoken: row['no_script_chunk_spoken'],
+          noScriptChunkSpokenRate: row['no_script_chunk_spoken_rate'],
+        });
+        if (!parsed.success) return err(internal('weekly_metric row has an unexpected shape'));
+        metrics.push(parsed.data);
+      }
+      metrics.sort((a, b) => (a.weekStart < b.weekStart ? -1 : a.weekStart > b.weekStart ? 1 : 0));
+      return ok<readonly WeeklyMetric[]>(metrics.slice(-WEEKLY_METRIC_WEEKS));
+    },
+    async listPracticeLog(from: PlanDate, to: PlanDate) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const next = addDays(to, 1);
+      if (!next.ok) return err(internal('plan date is out of range'));
+      const who = `user_id=eq.${userId.value}`;
+      const checkins = await checkinRows(
+        `/slot_checkin?select=plan_date,slot,step,status,recorded_at&${who}&plan_date=gte.${from}&plan_date=lte.${to}&order=recorded_at.asc`,
+      );
+      if (!checkins.ok) return checkins;
+      const answers = await getRows(
+        `/evening_answer?select=id,question_id,kind,created_at,pause_count,filler_count,chunk_target_count,chunk_full_hit_count,audio_path&${who}&created_at=gte.${taipeiMidnight(from)}&created_at=lt.${taipeiMidnight(next.value)}&order=created_at.asc`,
+      );
+      if (!answers.ok) return answers;
+      const attempts = await getRows(
+        `/shadow_attempt?select=plan_date,item_index,accuracy,speed_ratio,created_at&${who}&plan_date=gte.${from}&plan_date=lte.${to}&order=created_at.asc`,
+      );
+      if (!attempts.ok) return attempts;
+      const plans = await getRows(`/daily_plan?select=plan_date,actual_category&${who}&plan_date=gte.${from}&plan_date=lte.${to}`);
+      if (!plans.ok) return plans;
+      const reviews = await getRows(`/card_review?select=review_date&${who}&review_date=gte.${from}&review_date=lte.${to}&limit=${String(PRACTICE_LOG_REVIEW_LIMIT)}`);
+      if (!reviews.ok) return reviews;
+      const questionIds = [...new Set(answers.value.flatMap((a) => (typeof a['question_id'] === 'string' ? [a['question_id']] : [])))];
+      const questions = new Map<string, string>();
+      if (questionIds.length > 0) {
+        const qrows = await getRows(`/question?select=id,text&id=in.(${questionIds.join(',')})`);
+        if (!qrows.ok) return qrows;
+        for (const q of qrows.value) {
+          if (typeof q['id'] === 'string' && typeof q['text'] === 'string') questions.set(q['id'], q['text']);
+        }
+      }
+      return buildPracticeLog(from, to, { checkins: checkins.value, answers: answers.value, attempts: attempts.value, plans: plans.value, reviews: reviews.value, questions });
+    },
+    async getEveningAnswer(id: AnswerId) {
+      const userId = await signedInUserId();
+      if (!userId.ok) return userId;
+      const rows = await getRows(
+        `/evening_answer?select=id,question_id,kind,transcript,word_timings,pause_count,filler_count,wpm,diagnosis,upgrade_chunks,chunk_hits,llm_model,stt_provider,audio_path,audio_expires_at,created_at&id=eq.${id}&user_id=eq.${userId.value}&limit=1`,
+      );
+      if (!rows.ok) return rows;
+      const row = rows.value[0];
+      if (row === undefined) return err({ kind: 'not_found', entity: 'answer', message: 'evening answer not found' });
+      const questionId: unknown = row['question_id'];
+      const question = typeof questionId === 'string' ? await getRows(`/question?select=text&id=eq.${questionId}&limit=1`) : null;
+      if (question !== null && !question.ok) return question;
+      const questionText: unknown = question?.value[0]?.['text'];
+      return parseAnswerDetail(row, typeof questionText === 'string' ? questionText : null);
+    },
+    async audioSignedUrl(path: StoragePath) {
+      const failed = (): AppError => ({ kind: 'storage_failed', op: 'sign', message: 'createSignedUrl failed' });
+      const encoded = path.split('/').map(encodeURIComponent).join('/');
+      const r = await send(`${storageUrl}/object/sign/audio/${encoded}`, { method: 'POST', body: { expiresIn: AUDIO_SIGNED_URL_SECONDS } }, 'audio sign');
+      if (!r.ok) return err(failed());
+      const body: unknown = r.value;
+      const signed = typeof body === 'object' && body !== null && 'signedURL' in body ? body.signedURL : undefined;
+      return typeof signed === 'string' && signed.startsWith('/') ? ok(`${storageUrl}${signed}`) : err(failed());
     },
     async countCardsByState() {
       const userId = await signedInUserId();
@@ -832,6 +1198,7 @@ export function createApi(): ApiRuntime {
   const client = createSupabaseApiClient(supabase.auth, deps, {
     functionsUrl: `${url}/functions/v1/api`,
     restUrl: `${url}/rest/v1`,
+    storageUrl: `${url}/storage/v1`,
     publishableKey: key,
     ttsBucket: supabase.storage.from('tts'),
     audioBucket: supabase.storage.from('audio'),

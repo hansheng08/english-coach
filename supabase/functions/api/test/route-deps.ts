@@ -50,6 +50,7 @@ export function makeTestEveningStore(overrides?: Partial<EveningStore>): Evening
     readRetryAnswer: () => notStubbed('readRetryAnswer'),
     completeRetry: () => notStubbed('completeRetry'),
     failRetry: () => notStubbed('failRetry'),
+    writeSelectedUpgradeIndexes: () => notStubbed('writeSelectedUpgradeIndexes'),
     ...overrides,
   };
 }

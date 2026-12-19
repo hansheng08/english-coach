@@ -11,7 +11,6 @@ import {
   SKIPPED_STREAK_NOTE,
   SLOT_TITLES,
   STEP_NAMES,
-  STEP_NOT_OPEN,
   settingsErrorLine,
   skipFailureLine,
 } from './labels';
@@ -37,6 +36,8 @@ export type SlotPanelsProps = {
   readonly onSkip?: ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
   /** 晚上第 2 步「看診斷」的目的地（T-039）；沒傳就是 `/evening`。 */
   readonly diagnosisTo?: string;
+  /** 晚上第 3 步「開始跟讀」的目的地（T-042a）；沒傳就是 `/evening`。 */
+  readonly retellTo?: string;
 };
 
 const STATE_LABELS: Readonly<Record<StepState, string>> = { done: '完成', next: '下一步', todo: '未做', skipped: '已跳過' };
@@ -178,7 +179,6 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
   const names = STEP_NAMES[slot];
   const steps: readonly SlotStep[] = SLOT_STEPS[slot];
   return states.map((state, i): RowProps => {
-    const notOpen = STEP_NOT_OPEN[slot][i] ?? null;
     const step = steps[i];
     const skip = step === undefined ? null : { slot, step };
     if (slot === 'noon') {
@@ -187,9 +187,10 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
       const name = p.noonCount === null ? (names[i] ?? '') : `複習 ${String(p.noonCount)} 張字卡`;
       return { state, name, to: '/noon', meta, waiting, skip };
     }
-    if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: notOpen, waiting: true, muted: true, skip };
-    const target = slot === 'evening' ? (i === 1 ? (p.diagnosisTo ?? '/evening') : '/evening') : i === 1 ? '/shadow' : '/morning';
-    return { state, name: names[i] ?? '', to: notOpen === null ? target : null, meta: notOpen, waiting: false, skip };
+    if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: null, waiting: true, muted: true, skip };
+    const evening = ['/evening', p.diagnosisTo ?? '/evening', p.retellTo ?? '/evening'];
+    const target = slot === 'evening' ? (evening[i] ?? '/evening') : i === 1 ? '/shadow' : '/morning';
+    return { state, name: names[i] ?? '', to: target, meta: null, waiting: false, skip };
   });
 }
 

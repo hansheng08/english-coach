@@ -8,28 +8,40 @@ import type {
   CardLookupResponse,
   CardState,
   CardStreamEvent,
+  ChunkHitEntry,
+  ChunkHits,
   CheckinEvent,
   CheckinRecord,
   CreateCardRequest,
   CreateCardResponse,
   DailyPlan,
   DiagnoseResponse,
+  DiagnosisMark,
   EveningAnswerRequest,
   EveningAnswerResponse,
+  EveningUpgradeRequest,
+  EveningUpgradeResponse,
+  LlmModelId,
   NoonToday,
   PlanDate,
+  ProviderId,
+  QuestionId,
   Result,
   ResumeUpload,
   ResumeUploadResponse,
   ResumeView,
   ReviewRequest,
+  SeniorSentence,
   SettingsPatch,
   SettingsResponse,
   ShadowResult,
+  Slot,
   SrsSettings,
   StoragePath,
   TtsResponse,
+  UpgradeChunk,
   UserId,
+  WeeklyMetric,
 } from '@english-coach/contracts';
 import type { ReviewedTodayCard, ReviewingFallbackCard } from '@english-coach/domain';
 
@@ -47,11 +59,97 @@ export type EveningFirstAnswer = {
   readonly failure: Readonly<Record<string, unknown>> | null;
 };
 
+/** 跟讀改寫版要的首答資料（T-042a）：只有已診斷的首答才有。 */
+export type EveningRetellSource = {
+  readonly questionId: QuestionId;
+  /** `diagnosis.senior[].text`，依句序。 */
+  readonly senior: readonly string[];
+  readonly upgradeChunks: readonly UpgradeChunk[];
+  /** 勾選的升級語塊索引（遞增、不重複）；沒按過 upgrade 是 `[]`。 */
+  readonly selectedUpgradeIndexes: readonly number[];
+};
+
+/** 無稿重答那一列已存的 chunk 命中（T-042b）。`hits` 為 `null`＝還沒算過（要呼叫 `chunksEveningAnswer`）；分數＝`fullHitCount`（ADR-011：每個 full 1 分）。 */
+export type EveningChunkRead = {
+  readonly hits: readonly ChunkHitEntry[] | null;
+  readonly targetCount: number | null;
+  readonly fullHitCount: number | null;
+  /** 這次逐字稿的語音辨識供應商；列上沒有或不認得時是 `null`。 */
+  readonly sttProvider: ProviderId | null;
+};
+
 /** 上一個台北週首答的三個統計平均；沒有可用的列時三個都是 `null`。 */
 export type EveningWeekAverages = {
   readonly pauseCount: number | null;
   readonly fillerCount: number | null;
   readonly wpm: number | null;
+};
+
+/** 練習紀錄的一列（T-045）：`status` 取當天該步驟的 `slot_checkin`（`completed`／`skipped`／沒有）；缺資料的欄位是 `null`，畫面不顯示、不猜。 */
+export type PracticeLogStatus = 'completed' | 'skipped' | null;
+
+type PracticeLogRowOf<Slot_ extends Slot, Step extends string, Summary> = {
+  readonly slot: Slot_;
+  readonly step: Step;
+  readonly status: PracticeLogStatus;
+  readonly summary: Summary;
+};
+
+export type PracticeLogRow =
+  | PracticeLogRowOf<
+      'evening',
+      'first_answer',
+      {
+        /** 沒有作答列時是 `null`（不能點開）。 */
+        readonly answerId: AnswerId | null;
+        readonly question: string | null;
+        /** `pause_count + filler_count`。 */
+        readonly pauseFillerCount: number | null;
+        /** 錄音已刪（`audio_path` 是 `null`）：只剩文字。 */
+        readonly textOnly: boolean;
+      }
+    >
+  | PracticeLogRowOf<
+      'evening',
+      'no_script',
+      {
+        readonly answerId: AnswerId | null;
+        readonly spoken: number | null;
+        readonly targets: number | null;
+        readonly textOnly: boolean;
+      }
+    >
+  | PracticeLogRowOf<'morning', 'shadowing', { readonly accuracy: number | null; readonly speedRatio: number | null }>
+  | PracticeLogRowOf<'morning', 'reading', { readonly category: 'ai' | 'software' | 'semiconductor' | null }>
+  | PracticeLogRowOf<'noon', 'cards', { readonly cardCount: number | null; readonly minutes: number | null }>;
+
+export type PracticeLogDay = { readonly planDate: PlanDate; readonly rows: readonly PracticeLogRow[] };
+
+/** 一次晚上作答的完整內容（T-045 單次頁）。 */
+export type EveningAnswerDetail = {
+  readonly id: AnswerId;
+  readonly kind: 'first' | 'no_script';
+  readonly planDate: PlanDate;
+  readonly createdAt: string;
+  readonly question: string;
+  readonly transcript: string | null;
+  /** 逐字稿的字（`word_timings` 的 `word`），標記的字序號就是陣列索引。 */
+  readonly words: readonly string[];
+  /** 這些字序號的後面有超過 2 秒的停頓。 */
+  readonly pauseAfter: readonly number[];
+  readonly marks: readonly DiagnosisMark[];
+  readonly senior: readonly SeniorSentence[];
+  readonly upgradeChunks: readonly UpgradeChunk[];
+  readonly pauseCount: number | null;
+  readonly fillerCount: number | null;
+  readonly wpm: number | null;
+  /** 無稿重答的命中；沒算過或不是無稿重答是 `null`。 */
+  readonly hits: readonly ChunkHitEntry[] | null;
+  readonly sttProvider: ProviderId | null;
+  readonly llmModel: LlmModelId | null;
+  /** `null`＝錄音已刪。 */
+  readonly audioPath: StoragePath | null;
+  readonly audioExpiresAt: string;
 };
 
 /** `wav` 是 T-029 `ShadowWav.wav` 的位元組（16 kHz mono）。 */
@@ -109,10 +207,18 @@ export interface ApiClient {
   submitEveningAnswer(req: EveningAnswerRequest): Promise<Result<EveningAnswerResponse, AppError>>;
   /** POST /evening/answers/:id/diagnose（§4.16.1）：已診斷過的列回已存結果；沒有 GET，重新整理也用這個。 */
   diagnoseEveningAnswer(answerId: AnswerId): Promise<Result<DiagnoseResponse, AppError>>;
+  /** POST /evening/upgrade（§4.16.6 第 1 點）：`chunkIndexes` 是首答 `upgrade_chunks` 的 0 起算索引，可為空；再送一次換值。 */
+  upgradeEvening(req: EveningUpgradeRequest): Promise<Result<EveningUpgradeResponse, AppError>>;
   /** 晚上提示 chunk 的輸入（§4.5）：當天 `card_review` 與補位用的 Reviewing 卡；讀表用使用者身分。 */
   listEveningHintSources(planDate: PlanDate): Promise<Result<EveningHintSources, AppError>>;
   /** 本人當天（台北日期）`kind = 'first'` 的作答列；沒有回 `null`。 */
   findEveningFirstAnswer(planDate: PlanDate): Promise<Result<EveningFirstAnswer | null, AppError>>;
+  /** 讀本人這一列已診斷首答的 Senior 句、升級語塊與勾選索引（T-042a；以使用者身分讀表）；沒有這一列、不是本人、不是首答或還沒診斷回 `null`。 */
+  readEveningRetellSource(answerId: AnswerId): Promise<Result<EveningRetellSource | null, AppError>>;
+  /** POST /evening/answers/:id/chunks（§4.16.6 第 4 點）：無稿重答的 chunk 命中。 */
+  chunksEveningAnswer(answerId: AnswerId): Promise<Result<ChunkHits, AppError>>;
+  /** 讀本人這一列無稿重答已存的命中（T-042b；以使用者身分讀 `evening_answer`）；沒有這一列、不是本人或不是無稿重答回 `null`。 */
+  readEveningChunkResult(answerId: AnswerId): Promise<Result<EveningChunkRead | null, AppError>>;
   /** 上一個台北週（週一到週日）首答的 `pause_count`、`filler_count`、`wpm` 平均。 */
   lastWeekEveningAverages(planDate: PlanDate): Promise<Result<EveningWeekAverages, AppError>>;
   /** POST /shadow/attempts（§4.18.1）：multipart 送 WAV 與 `{ planDate, itemIndex }`；不重試、不改用其他供應商。 */
@@ -121,6 +227,14 @@ export interface ApiClient {
   listCheckins(planDate: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
   /** 讀本人 `from`～`to`（含頭含尾，台北日期）的 `slot_checkin`，依 `plan_date` 排序（§4.8.3）。 */
   listCheckinsBetween(from: PlanDate, to: PlanDate): Promise<Result<readonly CheckinRecord[], AppError>>;
+  /** `weekly_metric` view 最後 12 列，依 `weekStart` 遞增（§4.8.4）；不到 12 列照實際列數；有不合格的列回 `internal`。 */
+  listWeeklyMetrics(): Promise<Result<readonly WeeklyMetric[], AppError>>;
+  /** `from`～`to`（含頭含尾，台北日期）每天早中晚的練習紀錄，新到舊；沒有任何紀錄的日子不在結果裡。 */
+  listPracticeLog(from: PlanDate, to: PlanDate): Promise<Result<readonly PracticeLogDay[], AppError>>;
+  /** 讀本人一次晚上作答（單次頁）；不是本人或沒有這一列回 `not_found`。 */
+  getEveningAnswer(id: AnswerId): Promise<Result<EveningAnswerDetail, AppError>>;
+  /** `audio` bucket 物件的 signed URL（3600 秒）；失敗一律是 `storage_failed`（`op: 'sign'`）。 */
+  audioSignedUrl(path: StoragePath): Promise<Result<string, AppError>>;
   /** 本人各狀態的卡數；四個鍵都在，沒有就是 0。 */
   countCardsByState(): Promise<Result<Readonly<Record<CardState, number>>, AppError>>;
   /** 本人最早的 `slot_checkin.plan_date`；沒有紀錄回 `null`。 */

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ok } from '@english-coach/contracts';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { readFileSync } from 'node:fs';
@@ -64,20 +64,15 @@ describe('T-065 evening not finished', () => {
     expect(within(card).getByText('跳過的步驟不算完成，還可以再做。')).toBeTruthy();
     expect(within(card).getByText('要先開始錄音，今晚才算有進入。')).toBeTruthy();
     expect(within(card).queryByText('約 30 分鐘')).toBeNull();
-    // AC-T39-6：開始錄音、看診斷是連結（說明句消失）；開始跟讀還沒開放。
+    // AC-T39-6、AC-T42-4：三個入口都是連結（說明句消失）；沒有首答時開始跟讀連到 /evening。
     const links = within(card).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['開始錄音', '/evening'],
       ['看診斷', '/evening'],
+      ['開始跟讀', '/evening'],
     ]);
-    const buttons = within(card).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['開始跟讀']);
-    for (const b of buttons) {
-      expect(b.getAttribute('aria-disabled')).toBe('true');
-      const note = document.getElementById(b.getAttribute('aria-describedby') ?? '');
-      expect(note?.textContent).toBe('跟讀改寫還沒開放。');
-      fireEvent.click(b);
-    }
+    expect(within(card).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByText('跟讀改寫還沒開放。')).toBeNull();
     expect(screen.queryByText('晚上作答還沒開放。')).toBeNull();
     expect(screen.queryByText('診斷頁還沒開放。')).toBeNull();
     expect(r.checkin).not.toHaveBeenCalled();
@@ -85,13 +80,13 @@ describe('T-065 evening not finished', () => {
     expect(screen.queryByText('3／3 完成')).toBeNull();
   });
 
-  it('(AC-T65-2) (AC-T65-3) (TC-2) first step done, others skipped, opened: a link and a disabled button, no entry sentence, rows struck through', async () => {
+  it('(AC-T65-2) (AC-T65-3) (AC-T42-4) (TC-2) first step done, others skipped, opened: two links, no entry sentence, rows struck through', async () => {
     at('21:30');
     await renderHome({ plans: [makePlan(12)], events: [opened('evening'), completed('evening', 'first_answer'), skipped('evening', 'rewrite_shadow'), skipped('evening', 'no_script')] });
     await screen.findByRole('heading', { name: '晚上還沒完成' });
     const card = hero();
-    expect(within(card).getAllByRole('link').map((l) => l.textContent)).toEqual(['看診斷']);
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['開始跟讀']);
+    expect(within(card).getAllByRole('link').map((l) => l.textContent)).toEqual(['看診斷', '開始跟讀']);
+    expect(within(card).queryAllByRole('button')).toHaveLength(0);
     expect(within(card).queryByText('要先開始錄音，今晚才算有進入。')).toBeNull();
     const evening = panel('晚上 21:00 開始');
     expect(within(evening).getByText('1／3 完成')).toBeTruthy();
@@ -171,12 +166,13 @@ describe('T-065 morning not finished', () => {
 
     at('21:30');
     await renderHome({ plans: [makePlan(12)], events: [opened('evening'), completed('evening', 'first_answer'), completed('evening', 'rewrite_shadow')] });
-    const off = await screen.findAllByRole('button', { name: /^(開始錄音|看診斷|開始跟讀)$/u });
-    expect(off.length).toBeGreaterThanOrEqual(1);
-    for (const b of off) expect(b.getAttribute('aria-disabled')).toBe('true');
-    expect(off.map((b) => b.textContent)).toEqual(['開始跟讀']);
+    // AC-T42-4：開始跟讀也是連結，所有「還沒開放」說明句都消失。
+    const retell = await screen.findAllByRole('link', { name: /^開始跟讀$|跟讀改寫版/u });
+    expect(retell.length).toBeGreaterThanOrEqual(2);
+    for (const link of retell) expect(link.getAttribute('href')).toBe('/evening');
+    expect(screen.queryAllByRole('button', { name: /^(開始錄音|看診斷|開始跟讀)$/u })).toHaveLength(0);
     expect(document.body.textContent).not.toContain('診斷頁還沒開放。');
-    expect(document.body.textContent).toContain('跟讀改寫還沒開放。');
+    expect(document.body.textContent).not.toContain('跟讀改寫還沒開放。');
   });
 
   it('(AC-T65-2) (TC-4) both steps completed keeps 早上完成了', async () => {
