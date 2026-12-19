@@ -129,6 +129,7 @@ jobs:
           bash .github/scripts/ci-autorerun-test.sh
           bash .github/scripts/ci-finished-test.sh
           bash .github/scripts/supabase-start-test.sh
+          bash .github/scripts/e2e-backend-setup-test.sh
           node .github/scripts/claude-permission-check.mjs .
           node .github/scripts/fail-open-lint.mjs .
           node .github/scripts/ci-workflow-check.mjs .
@@ -362,6 +363,9 @@ jobs:
       # O-031: bounded retry on port-bind / registry only (supabase-start.sh).
       - name: Start local Supabase
         run: bash .github/scripts/supabase-start.sh -x studio,imgproxy,logflare,vector
+      # O-048: local real backend for T-048 (functions serve, confirmed test user, today's ready plan, five E2E_* in GITHUB_ENV).
+      - name: Prepare e2e backend (O-048)
+        run: bash .github/scripts/e2e-backend-setup.sh
       - run: pnpm exec playwright install --with-deps chromium
       - name: Run e2e (fake providers)
         env:
