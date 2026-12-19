@@ -38,6 +38,8 @@ export type SlotPanelsProps = {
   readonly diagnosisTo?: string;
   /** 晚上第 3 步「開始跟讀」的目的地（T-042a）；沒傳就是 `/evening`。 */
   readonly retellTo?: string;
+  /** 當天首答是 `failed`（T-043b）：晚上那一步（0＝錄音、1＝診斷）旁顯示「待重送」；沒傳或 `null` 就不顯示。 */
+  readonly eveningRetryStep?: 0 | 1 | null;
 };
 
 const STATE_LABELS: Readonly<Record<StepState, string>> = { done: '完成', next: '下一步', todo: '未做', skipped: '已跳過' };
@@ -71,6 +73,8 @@ type RowProps = {
   readonly muted?: boolean;
   /** 這一列的「跳過」要送的時段與步驟；`null`＝這列沒有跳過鈕（`onSkip` 不存在、等待列）。 */
   readonly skip: { readonly slot: Slot; readonly step: SlotStep } | null;
+  /** 這一列有失敗待重送：狀態旁顯示 `.tag`「待重送」（T-043b）。 */
+  readonly retryTag?: boolean;
 };
 
 type SkipView = { readonly kind: 'idle' } | { readonly kind: 'busy' } | { readonly kind: 'failed'; readonly line: string | null };
@@ -87,7 +91,7 @@ function SkipDots() {
 
 type RowSkip = ((slot: Slot, step: SlotStep) => Promise<Result<null, AppError>>) | null;
 
-function Row({ state, name, to, meta, waiting, muted = false, skip, onSkip }: RowProps & { readonly onSkip: RowSkip }) {
+function Row({ state, name, to, meta, waiting, muted = false, skip, retryTag = false, onSkip }: RowProps & { readonly onSkip: RowSkip }) {
   const metaId = useId();
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const [view, setView] = useState<SkipView>({ kind: 'idle' });
@@ -126,6 +130,7 @@ function Row({ state, name, to, meta, waiting, muted = false, skip, onSkip }: Ro
         {name}
       </span>
       <span className={styles['state']}>{STATE_LABELS[state]}</span>
+      {retryTag && !waiting ? <span className={styles['tag']}>待重送</span> : null}
     </>
   );
   const failedLine = view.kind === 'failed' && canSkip ? view.line : null;
@@ -190,7 +195,7 @@ function rowsOf(slot: Slot, p: SlotPanelsProps): readonly RowProps[] {
     if (!p.planReady) return { state, name: names[i] ?? '', to: null, meta: null, waiting: true, muted: true, skip };
     const evening = ['/evening', p.diagnosisTo ?? '/evening', p.retellTo ?? '/evening'];
     const target = slot === 'evening' ? (evening[i] ?? '/evening') : i === 1 ? '/shadow' : '/morning';
-    return { state, name: names[i] ?? '', to: target, meta: null, waiting: false, skip };
+    return { state, name: names[i] ?? '', to: target, meta: null, waiting: false, skip, retryTag: slot === 'evening' && p.eveningRetryStep === i };
   });
 }
 

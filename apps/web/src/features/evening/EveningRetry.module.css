@@ -1,0 +1,58 @@
+/* 錯誤卡的右欄「這次使用」（`errors.md` §1）：只用 tokens；沒有動畫。 */
+.usage {
+  box-sizing: border-box;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-xl);
+  overflow-wrap: anywhere;
+}
+
+.usageTitle {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-headline);
+  font-weight: var(--font-weight-semibold);
+}
+
+.kv {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.kvRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kvRow dt {
+  flex: none;
+  min-width: 4.5rem;
+  color: var(--color-ink-2);
+}
+
+.kvRow dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.usageNote {
+  margin: 0;
+  color: var(--color-ink-3);
+  font-size: var(--font-size-callout);
+}
+
+/* 診斷頁：錯誤卡＋右欄；手機單欄、電腦（≥ 900px）右欄 340px。 */
+.wrap {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 900px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+  }
+}

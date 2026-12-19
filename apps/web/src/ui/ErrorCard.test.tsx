@@ -30,4 +30,18 @@ describe('ErrorCard', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByText('按了只會重送')).toBeTruthy();
   });
+
+  it('(AC-T43-7) (TC-8) the kept line sits right after the reason; a disabled click action cannot be pressed and a busy one says so', () => {
+    const onClick = vi.fn();
+    render(
+      <MemoryRouter>
+        <ErrorCard title="t" reason="r" kept="錄音已保存在這台裝置（0:05）" primary={{ label: '重送（5 秒）', onClick, disabled: true, busy: true }} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert').nextElementSibling?.textContent).toBe('錄音已保存在這台裝置（0:05）');
+    const button = screen.getByRole('button', { name: '重送（5 秒）' });
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+  });
 });

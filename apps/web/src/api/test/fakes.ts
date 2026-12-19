@@ -32,6 +32,7 @@ export function makeTestApiClient(overrides?: Partial<ApiClient>): ApiClient {
     uploadEveningAudio: () => notStubbed('uploadEveningAudio'),
     submitEveningAnswer: () => notStubbed('submitEveningAnswer'),
     diagnoseEveningAnswer: () => notStubbed('diagnoseEveningAnswer'),
+    retryAnswer: () => notStubbed('retryAnswer'),
     upgradeEvening: () => notStubbed('upgradeEvening'),
     listEveningHintSources: () => notStubbed('listEveningHintSources'),
     findEveningFirstAnswer: () => notStubbed('findEveningFirstAnswer'),

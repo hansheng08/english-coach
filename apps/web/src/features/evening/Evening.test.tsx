@@ -175,11 +175,16 @@ type Setup = {
   readonly submit?: ApiClient['submitEveningAnswer'];
   readonly checkin?: ApiClient['checkin'];
   readonly firstAnswer?: ApiClient['findEveningFirstAnswer'];
+  readonly retry?: ApiClient['retryAnswer'];
+  /** 打開頁面前就留在 IndexedDB 的錄音（上次沒送出去的）。 */
+  readonly seed?: PendingRecording;
   readonly mic?: Error;
 };
 
 async function renderEvening(s: Setup = {}) {
   const browser = makeBrowser(s.mic);
+  if (s.seed !== undefined) browser.rows.set(s.seed.id, s.seed);
+  const retryAnswer = vi.fn<ApiClient['retryAnswer']>(s.retry ?? (() => Promise.resolve(err({ kind: 'internal', message: 'not stubbed: retryAnswer' }))));
   const checkin = vi.fn<(e: CheckinEvent) => Promise<Result<null, AppError>>>(s.checkin ?? (() => Promise.resolve(ok(null))));
   const upload = vi.fn<ApiClient['uploadEveningAudio']>(s.upload ?? (() => Promise.resolve(ok(null))));
   const submit = vi.fn<ApiClient['submitEveningAnswer']>(
@@ -195,6 +200,7 @@ async function renderEvening(s: Setup = {}) {
       findEveningFirstAnswer: s.firstAnswer ?? (() => Promise.resolve(ok(null))),
       uploadEveningAudio: upload,
       submitEveningAnswer: submit,
+      retryAnswer,
     },
   });
   const view = render(
@@ -210,7 +216,7 @@ async function renderEvening(s: Setup = {}) {
   await act(async () => {
     await Promise.resolve();
   });
-  return { ...view, browser, checkin, upload, submit, planToday };
+  return { ...view, browser, checkin, upload, submit, planToday, retryAnswer };
 }
 
 const flush = async (): Promise<void> => {
@@ -483,21 +489,32 @@ describe('EveningPage submit outcomes', () => {
   });
 
   it('(AC-T39-4) (TC-3) needs_retry (409 with an answer id): shows the reason stored on the server row, keeps the recording', async () => {
+    // 伺服器的 failed 列在送出之後才有（打開頁面時還沒有，所以不會一開始就是錯誤卡）。
+    let sent = false;
     const r = await renderEvening({
-      submit: () => Promise.resolve(err({ kind: 'conflict', entity: 'answer', message: 'x', answerId: ANSWER_ID })),
+      submit: () => {
+        sent = true;
+        return Promise.resolve(err({ kind: 'conflict', entity: 'answer', message: 'x', answerId: ANSWER_ID }));
+      },
       firstAnswer: () =>
         Promise.resolve(
-          ok({
-            id: ANSWER_ID,
-            status: 'failed' as const,
-            failure: { step: 'stt', error: { kind: 'timeout', provider: 'groq', capability: 'stt', message: 'x', retryable: true } },
-          }),
+          ok(
+            sent
+              ? {
+                  id: ANSWER_ID,
+                  status: 'failed' as const,
+                  failure: { step: 'stt', error: { kind: 'timeout', provider: 'groq', capability: 'stt', message: 'x', retryable: true } },
+                }
+              : null,
+          ),
         ),
     });
     await stopAndSend(r);
     expect(await screen.findByText('這次還沒轉成逐字稿')).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('Groq');
-    expect(screen.getByRole('link', { name: '稍後重送' }).getAttribute('href')).toBe('/');
+    // timeout：主按鈕是「重送」（T-043b），不再是連回今天的「稍後重送」。
+    expect(screen.getByRole('button', { name: '重送' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '稍後重送' })).toBeNull();
     expect(r.browser.rows.size).toBe(1);
     await flush();
     expect(r.submit).toHaveBeenCalledTimes(1);
@@ -514,6 +531,112 @@ describe('EveningPage submit outcomes', () => {
     expect(r.browser.rows.size).toBe(1);
     await flush();
     expect(r.submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EveningPage: coming back to a failed answer (T-043b)', () => {
+  const KEPT: PendingRecording = {
+    id: UPLOAD_ID,
+    kind: 'evening',
+    mime: 'audio/webm',
+    durationMs: 65_000,
+    createdAt: '2026-11-29T13:30:00.000Z',
+    audio: new Uint8Array([1, 2, 3]).buffer,
+    meta: { questionId: QUESTION_ID, kind: 'first' },
+  };
+  const failedRow = (failure: Record<string, unknown>): ApiClient['findEveningFirstAnswer'] => () =>
+    Promise.resolve(ok({ id: ANSWER_ID, status: 'failed' as const, failure }));
+  const quota = { kind: 'quota_exhausted', provider: 'groq', capability: 'stt', message: 'x', retryable: true };
+
+  it('(AC-T43-10) (TC-11) a failed first answer opens straight onto the error card with 重送 and the kept line (no 開始錄音)', async () => {
+    const r = await renderEvening({ firstAnswer: failedRow({ step: 'stt', error: quota, failed_at: '2026-11-29T13:00:00.000Z', attempt: 1 }), seed: KEPT });
+    expect(await screen.findByText('這次還沒轉成逐字稿')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重送' })).toBeTruthy();
+    expect(screen.getByText('錄音已保存在這台裝置（1:05）')).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: '提示' }).textContent).toContain('這次使用');
+    expect(screen.queryByRole('button', { name: '開始錄音' })).toBeNull();
+    expect(r.retryAnswer).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T43-9) (TC-10) 重送 calls /retry once; on success the transcript shows and the kept recording is removed', async () => {
+    const r = await renderEvening({
+      firstAnswer: failedRow({ step: 'stt', error: quota, failed_at: '2026-11-29T13:00:00.000Z', attempt: 1 }),
+      seed: KEPT,
+      retry: () => Promise.resolve(ok({ step: 'stt' as const, result: { answerId: ANSWER_ID, transcript: 'I fixed the fault.' } })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '重送' }));
+    expect(await screen.findByText('I fixed the fault.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '看診斷' }).getAttribute('href')).toBe(`/evening/diagnosis/${ANSWER_ID}`);
+    expect(r.retryAnswer).toHaveBeenCalledTimes(1);
+    expect(r.retryAnswer).toHaveBeenCalledWith(ANSWER_ID);
+    expect(r.browser.rows.size).toBe(0);
+  });
+
+  it('(AC-T43-9) (TC-10) a failed 重送 keeps the recording and shows the new reason; nothing is sent to another provider', async () => {
+    const r = await renderEvening({
+      firstAnswer: failedRow({ step: 'stt', error: quota, failed_at: '2026-11-29T13:00:00.000Z', attempt: 1 }),
+      seed: KEPT,
+      retry: () => Promise.resolve(err({ kind: 'unavailable', provider: 'groq', capability: 'stt', message: 'x' })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '重送' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Groq暫時無法使用');
+    expect(r.browser.rows.size).toBe(1);
+    expect(screen.getByText('錄音已保存在這台裝置（1:05）')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重送' })).toBeTruthy();
+    expect(r.retryAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('(AC-T43-9) (TC-10) upload step: the kept recording is uploaded again to the same id before /retry', async () => {
+    const order: string[] = [];
+    const r = await renderEvening({
+      firstAnswer: failedRow({
+        step: 'upload',
+        error: { kind: 'storage_failed', message: 'x', retryable: true },
+        failed_at: '2026-11-29T13:00:00.000Z',
+        attempt: 1,
+      }),
+      seed: KEPT,
+      upload: (id) => {
+        order.push(`upload:${id}`);
+        return Promise.resolve(ok(null));
+      },
+      retry: () => {
+        order.push('retry');
+        return Promise.resolve(ok({ step: 'stt' as const, result: { answerId: ANSWER_ID, transcript: 'done' } }));
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '重送' }));
+    await screen.findByText('done');
+    expect(order).toEqual([`upload:${UPLOAD_ID}`, 'retry']);
+    expect(r.browser.rows.size).toBe(0);
+  });
+
+  it('(AC-T43-9) (TC-10) a recording that never reached the server shows the upload card; 重送 sends it again from the start', async () => {
+    const r = await renderEvening({ seed: KEPT, submit: () => Promise.resolve(ok({ answerId: ANSWER_ID, transcript: 'sent again' })) });
+    expect(await screen.findByText('錄音還沒上傳')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重送' }));
+    expect(await screen.findByText('sent again')).toBeTruthy();
+    expect(r.upload).toHaveBeenCalledWith(UPLOAD_ID, expect.anything());
+    expect(r.submit).toHaveBeenCalledTimes(1);
+    expect(r.retryAnswer).not.toHaveBeenCalled();
+    expect(r.browser.rows.size).toBe(0);
+  });
+
+  it('(AC-T43-9) (TC-10) rate_limited from the server: the 重送 button is disabled with the remaining seconds', async () => {
+    await renderEvening({
+      firstAnswer: failedRow({ step: 'stt', error: quota, failed_at: '2026-11-29T13:00:00.000Z', attempt: 1 }),
+      seed: KEPT,
+      retry: () => Promise.resolve(err({ kind: 'rate_limited', provider: 'groq', capability: 'stt', message: 'x', retryAfterSec: 30 })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '重送' }));
+    const waiting = await screen.findByRole('button', { name: /重送（\d+ 秒）/u });
+    expect(waiting.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('(AC-T43-10) (TC-11) an answer that is already done leaves the page as it was (no card)', async () => {
+    await renderEvening({ firstAnswer: () => Promise.resolve(ok({ id: ANSWER_ID, status: 'diagnosed' as const, failure: null })), seed: KEPT });
+    expect(await screen.findByRole('button', { name: '開始錄音' })).toBeTruthy();
+    expect(screen.queryByText('錄音還沒上傳')).toBeNull();
   });
 });
 

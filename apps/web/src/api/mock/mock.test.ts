@@ -359,6 +359,49 @@ describe('mock api: growth and practice log (T-045)', () => {
   });
 });
 
+describe('mock api: retryAnswer (T-043b)', () => {
+  const req = { uploadId: 'u', questionId: QuestionIdSchema.parse('00000000-0000-4000-a000-000000000001'), kind: 'first' as const };
+
+  it('(AC-T43-9) (TC-10) a failed send leaves a failed row; retryAnswer redoes it, returns the stt result and clears the failure', async () => {
+    const { client } = createMockApi('?evsubmit=failed');
+    const sent = await client.submitEveningAnswer(req);
+    expect(!sent.ok && sent.error.kind).toBe('quota_exhausted');
+    const row = await client.findEveningFirstAnswer(PlanDateSchema.parse('2026-11-29'));
+    expect(row.ok && row.value?.status).toBe('failed');
+    const redone = await client.retryAnswer(MOCK_EVENING_ANSWER_ID);
+    expect(redone.ok && redone.value.step === 'stt' && redone.value.result.transcript).toBe(MOCK_EVENING_TRANSCRIPT);
+    const after = await client.findEveningFirstAnswer(PlanDateSchema.parse('2026-11-29'));
+    expect(after.ok && after.value?.status).toBe('transcribed');
+  });
+
+  it('(AC-T43-9) (TC-10) rate_limited: before retryAfterSec has passed retryAnswer answers rate_limited with the remaining seconds', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-11-29T13:30:00Z'));
+      const { client } = createMockApi('?evsubmit=rate-limited');
+      await client.submitEveningAnswer(req);
+      vi.advanceTimersByTime(2000);
+      const early = await client.retryAnswer(MOCK_EVENING_ANSWER_ID);
+      expect(!early.ok && early.error.kind === 'rate_limited' && early.error.retryAfterSec).toBe(3);
+      vi.advanceTimersByTime(3000);
+      expect((await client.retryAnswer(MOCK_EVENING_ANSWER_ID)).ok).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('(AC-T43-9) (TC-10) nothing to retry or an unknown answer: conflict and not_found; upload-fail-once fails the first upload only', async () => {
+    const { client } = createMockApi('?evsubmit=upload-fail-once');
+    const none = await client.retryAnswer(MOCK_EVENING_ANSWER_ID);
+    expect(!none.ok && none.error.kind).toBe('conflict');
+    const other = await client.retryAnswer(MOCK_EVENING_NO_SCRIPT_ANSWER_ID);
+    expect(!other.ok && other.error.kind).toBe('not_found');
+    const audio = new ArrayBuffer(1);
+    expect((await client.uploadEveningAudio('u', audio)).ok).toBe(false);
+    expect((await client.uploadEveningAudio('u', audio)).ok).toBe(true);
+  });
+});
+
 describe('merge union (T-020-fix3)', () => {
   it('(AC-T20-25) (TC-36) App registers both /settings and /noon behind RequireSession', () => {
     const route = (path: string) => new RegExp(`path="${path}"\\s+element=\\{\\s*<RequireSession>\\s*<\\w+Page />\\s*</RequireSession>`);

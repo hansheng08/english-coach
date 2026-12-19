@@ -5,7 +5,6 @@ import { selectEveningHintChunks } from '@english-coach/domain';
 import { useApi } from '../../api';
 import type { ApiClient } from '../../api/client';
 import { AccountMenu } from '../../ui/AccountMenu';
-import { ErrorCard } from '../../ui/ErrorCard';
 import { MicIcon, StopIcon } from '../../ui/icons';
 import { MicHelp } from '../../ui/MicHelp';
 import { planFailureMessage } from '../../ui/error-messages';
@@ -18,7 +17,6 @@ import {
   CITED_NONE,
   CITED_NONE_LINK,
   clock,
-  keptLine,
   MIC_HELP_NOTE,
   MIC_NOT_FOUND,
   MIC_UNAVAILABLE,
@@ -26,6 +24,8 @@ import {
 } from './EveningMessages';
 import styles from './Evening.module.css';
 import { startPlanFlow } from './EveningPlan';
+import { EveningRetryCard, EveningRetryUsage } from './EveningRetryCard';
+import type { RetryInfo } from './EveningRetry';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './EveningPlan';
 import { useEveningSession } from './EveningSession';
 import type { EveningSession } from './EveningSession';
@@ -135,9 +135,10 @@ function HintList({ hints }: { readonly hints: readonly Hint[] | null }) {
   );
 }
 
-function Rail({ hints }: { readonly hints: readonly Hint[] | null }) {
+function Rail({ hints, usage }: { readonly hints: readonly Hint[] | null; readonly usage: RetryInfo | null }) {
   return (
     <aside className={styles['rail']} aria-label="提示">
+      {usage === null ? null : <EveningRetryUsage info={usage} />}
       <HintList hints={hints} />
       <section className={styles['card']} aria-labelledby="evening-tips">
         <h2 id="evening-tips" className={styles['h']}>
@@ -375,13 +376,10 @@ function Screen({
           </section>
         ) : null}
         {phase.kind === 'error' ? (
-          <>
-            <ErrorCard title={phase.view.title} reason={phase.view.reason} primary={phase.view.primary} {...(phase.view.secondary === undefined ? {} : { secondary: phase.view.secondary })} />
-            {phase.durationMs === null ? null : <p className={styles['kept']}>{keptLine(phase.durationMs)}</p>}
-          </>
+          <EveningRetryCard view={phase.view} info={phase.retry} durationMs={phase.durationMs} retrying={phase.retrying} onRetry={session.retry} />
         ) : null}
       </div>
-      <Rail hints={hints} />
+      <Rail hints={hints} usage={phase.kind === 'error' ? phase.retry : null} />
     </div>
   );
 }

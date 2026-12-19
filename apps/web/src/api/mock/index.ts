@@ -18,6 +18,7 @@ import {
   SlotStartSchema,
   SrsSettingsSchema,
   StoragePathSchema,
+  toApiErrorBody,
   UpgradeChunkSchema,
 } from '@english-coach/contracts';
 import type {
@@ -230,8 +231,51 @@ function withUpgradedCards(
   };
 }
 
-type EveningSubmitScenario ='upload-fail' | 'failed' | 'needs-retry' | 'rejected';
-const EVENING_SUBMIT_SCENARIOS: readonly EveningSubmitScenario[] = ['upload-fail', 'failed', 'needs-retry', 'rejected'];
+type EveningSubmitScenario =
+  | 'upload-fail'
+  | 'upload-fail-once'
+  | 'failed'
+  | 'needs-retry'
+  | 'rejected'
+  | 'rate-limited'
+  | 'not-configured'
+  | 'paid-not-allowed';
+const EVENING_SUBMIT_SCENARIOS: readonly EveningSubmitScenario[] = [
+  'upload-fail',
+  'upload-fail-once',
+  'failed',
+  'needs-retry',
+  'rejected',
+  'rate-limited',
+  'not-configured',
+  'paid-not-allowed',
+];
+/** 假的 `rate_limited` 要等幾秒才能重送（`?evsubmit=rate-limited`）。 */
+const MOCK_RATE_LIMIT_SEC = 5;
+
+/** 送出失敗的場景 → 伺服器留下的 `failed` 列的錯誤；沒有對應的場景回 `null`。 */
+function eveningSubmitFailure(scenario: EveningSubmitScenario | null): AppError | null {
+  switch (scenario) {
+    case 'failed':
+    case 'needs-retry':
+      return { kind: 'quota_exhausted', provider: 'groq', capability: 'stt', message: 'mock: quota exhausted', retryAfterSec: null };
+    case 'rate-limited':
+      return { kind: 'rate_limited', provider: 'groq', capability: 'stt', message: 'mock: rate limited', retryAfterSec: MOCK_RATE_LIMIT_SEC };
+    case 'not-configured':
+      return { kind: 'not_configured', provider: 'groq', capability: 'stt', message: 'mock: not configured' };
+    case 'paid-not-allowed':
+      return { kind: 'paid_not_allowed', provider: 'gemini-paid', capability: 'llm', message: 'mock: no consent', reason: 'no_consent' };
+    case 'upload-fail':
+    case 'upload-fail-once':
+    case 'rejected':
+    case null:
+      return null;
+    default: {
+      const unreachable: never = scenario;
+      return unreachable;
+    }
+  }
+}
 const eveningSubmitOf = (raw: string | null): EveningSubmitScenario | null => EVENING_SUBMIT_SCENARIOS.find((s) => s === raw) ?? null;
 const eveningFirstOf = (raw: string | null): 'diagnosed' | 'failed' | null => (raw === 'diagnosed' || raw === 'failed' ? raw : null);
 
@@ -304,6 +348,10 @@ export function createMockApi(search: string): ApiRuntime {
   const hintCount = Math.min(4, Math.max(0, Number.parseInt(params.get('evhints') ?? '3', 10) || 0));
   const weekEmpty = params.get('evweek') === 'none';
   let eveningAnswered = false;
+  // 送出失敗後「伺服器留下的 failed 列」（T-043b）：重送成功就清掉。
+  let eveningFailed: { readonly error: AppError; readonly failedAtMs: number } | null = null;
+  // `?evsubmit=upload-fail-once`：第一次上傳失敗，之後成功。
+  let uploadFailsOnce = eveningSubmit === 'upload-fail-once';
   // `?evupgrade=fail`：第一次「加入明天的新卡」失敗（db_failed），之後成功。
   let upgradeFailsOnce = params.get('evupgrade') === 'fail';
   // 勾選的升級語塊索引：`?evpicked=0,2`（或 `none`）給初始值；之後以最近一次 `upgradeEvening` 為準（T-042a）。沒按過 upgrade 是 `[]`。
@@ -519,19 +567,35 @@ export function createMockApi(search: string): ApiRuntime {
       return Promise.resolve(ok(null));
     },
     // 晚上錄音（T-037b、T-039）：不發網路請求；`?evsubmit=upload-fail|failed|needs-retry|rejected` 讓送出走對應的失敗，預設回固定的 answerId 與逐字稿。
-    uploadEveningAudio: () =>
-      Promise.resolve(eveningSubmit === 'upload-fail' ? err({ kind: 'storage_failed', op: 'upload', message: 'mock: upload failed' }) : ok(null)),
+    uploadEveningAudio: () => {
+      if (uploadFailsOnce) {
+        uploadFailsOnce = false;
+        return Promise.resolve(err({ kind: 'storage_failed', op: 'upload', message: 'mock: upload failed' }));
+      }
+      return Promise.resolve(eveningSubmit === 'upload-fail' ? err({ kind: 'storage_failed', op: 'upload', message: 'mock: upload failed' }) : ok(null));
+    },
     submitEveningAnswer: (req) => {
+      const failure = eveningSubmitFailure(eveningSubmit);
+      if (failure !== null) {
+        // 伺服器留下 failed 列；同一個錄音再送一次會收到 409（帶 answerId）。
+        const known = eveningFailed !== null;
+        eveningFailed = eveningFailed ?? { error: failure, failedAtMs: Date.now() };
+        return Promise.resolve(
+          eveningSubmit === 'needs-retry' || known
+            ? err({ kind: 'conflict', entity: 'answer', message: 'mock: answer exists', answerId: MOCK_EVENING_ANSWER_ID })
+            : err(failure),
+        );
+      }
       switch (eveningSubmit) {
-        case 'failed':
-          return Promise.resolve(
-            err({ kind: 'quota_exhausted', provider: 'groq', capability: 'stt', message: 'mock: quota exhausted', retryAfterSec: null }),
-          );
-        case 'needs-retry':
-          return Promise.resolve(err({ kind: 'conflict', entity: 'answer', message: 'mock: answer exists', answerId: MOCK_EVENING_ANSWER_ID }));
         case 'rejected':
           return Promise.resolve(err({ kind: 'validation', message: 'mock: audio rejected', issues: [{ path: 'audio', message: 'too short' }] }));
+        case 'failed':
+        case 'needs-retry':
+        case 'rate-limited':
+        case 'not-configured':
+        case 'paid-not-allowed':
         case 'upload-fail':
+        case 'upload-fail-once':
         case null:
           if (req.kind === 'no_script') {
             return Promise.resolve(ok({ answerId: MOCK_EVENING_NO_SCRIPT_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT }));
@@ -599,14 +663,27 @@ export function createMockApi(search: string): ApiRuntime {
     },
     // 當天首答：`?evfirst=diagnosed|failed` 先放一筆；沒有參數時，這次送出過才有。
     findEveningFirstAnswer: () => {
-      const status = eveningFirst ?? (eveningAnswered ? 'transcribed' : null);
-      return Promise.resolve(
-        ok(
-          status === null
-            ? null
-            : { id: MOCK_EVENING_ANSWER_ID, status, failure: status === 'failed' ? { step: 'stt' } : null },
-        ),
-      );
+      const status = eveningFirst ?? (eveningFailed !== null ? 'failed' : eveningAnswered ? 'transcribed' : null);
+      const failure =
+        status !== 'failed'
+          ? null
+          : eveningFailed === null
+            ? { step: 'stt' }
+            : { step: 'stt', error: toApiErrorBody(eveningFailed.error).error, failed_at: new Date(eveningFailed.failedAtMs).toISOString(), attempt: 1 };
+      return Promise.resolve(ok(status === null ? null : { id: MOCK_EVENING_ANSWER_ID, status, failure }));
+    },
+    // 重送（T-043b）：只有假首答的 failed 列可以重送；`rate_limited` 要等到 `retryAfterSec` 過了，之前回 429（剩餘秒數）。
+    retryAnswer: (answerId) => {
+      if (answerId !== MOCK_EVENING_ANSWER_ID) return Promise.resolve(err({ kind: 'not_found', entity: 'answer', message: 'mock answer not found' }));
+      if (eveningFailed === null) return Promise.resolve(err({ kind: 'conflict', entity: 'answer', message: 'mock: answer is not failed' }));
+      const { error, failedAtMs } = eveningFailed;
+      if (error.kind === 'rate_limited' && error.retryAfterSec !== null) {
+        const dueMs = failedAtMs + error.retryAfterSec * 1000;
+        if (Date.now() < dueMs) return Promise.resolve(err({ ...error, retryAfterSec: Math.ceil((dueMs - Date.now()) / 1000) }));
+      }
+      eveningFailed = null;
+      eveningAnswered = true;
+      return Promise.resolve(ok({ step: 'stt' as const, result: { answerId: MOCK_EVENING_ANSWER_ID, transcript: MOCK_EVENING_TRANSCRIPT } }));
     },
     // 跟讀改寫版的來源（T-042a）：只有假首答讀得到；`?evfirst=failed` 時不是已診斷，回 `null`。
     readEveningRetellSource: (answerId) => {

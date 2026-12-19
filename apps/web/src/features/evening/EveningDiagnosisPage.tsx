@@ -1,18 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { AnswerIdSchema } from '@english-coach/contracts';
-import type { AppError, DiagnoseResponse } from '@english-coach/contracts';
+import type { AnswerId, AppError, DiagnoseResponse } from '@english-coach/contracts';
 import { toTaipeiPlanDate } from '@english-coach/domain';
 import { useApi } from '../../api';
 import type { EveningWeekAverages } from '../../api/client';
 import { AccountMenu } from '../../ui/AccountMenu';
-import { ErrorCard } from '../../ui/ErrorCard';
 import { CloseIcon } from '../../ui/icons';
 import { alignRows } from './EveningAlign';
 import type { AlignedRow, MarkType, Piece } from './EveningAlign';
-import { eveningErrorView } from './EveningMessages';
+import { eveningErrorViewOfBody } from './EveningMessages';
+import { infoFromError, redoAnswer } from './EveningRetry';
+import type { RetryInfo } from './EveningRetry';
+import { EveningRetryCard, EveningRetryUsage } from './EveningRetryCard';
 import { EveningUpgrade } from './EveningUpgrade';
 import retellStyles from './EveningRetell.module.css';
+import retryStyles from './EveningRetry.module.css';
 import styles from './EveningDiagnosis.module.css';
 
 const MARK_LABELS: Readonly<Record<MarkType, string>> = { grammar: '文法', filler: '贅詞', plain: '太口語' };
@@ -31,7 +34,11 @@ type Load =
 
 const NO_AVERAGES: EveningWeekAverages = { pauseCount: null, fillerCount: null, wpm: null };
 
-function useDiagnosis(answerId: string | undefined): { readonly load: Load; readonly averages: EveningWeekAverages } {
+function useDiagnosis(answerId: string | undefined): {
+  readonly load: Load;
+  readonly averages: EveningWeekAverages;
+  readonly setLoad: (next: Load) => void;
+} {
   const { client } = useApi();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [averages, setAverages] = useState<EveningWeekAverages>(NO_AVERAGES);
@@ -53,7 +60,7 @@ function useDiagnosis(answerId: string | undefined): { readonly load: Load; read
       cancelled = true;
     };
   }, [client, answerId]);
-  return { load, averages };
+  return { load, averages, setLoad };
 }
 
 /** 上週平均：整數（贅詞、停頓）或一位小數；`null` 不顯示。 */
@@ -258,21 +265,45 @@ function Diagnosis({ data, averages }: { readonly data: DiagnoseResponse; readon
   );
 }
 
-function DiagnosisError({ error }: { readonly error: AppError }) {
-  const view = eveningErrorView(error, null, 'diagnose');
+/** 診斷失敗的錯誤卡（T-043b）：伺服器已把這一列記成 failed（step＝diagnose），「重送」走 `/retry`，成功就直接換成診斷。 */
+function DiagnosisError({ error, answerId, onDone }: { readonly error: AppError; readonly answerId: AnswerId; readonly onDone: (data: DiagnoseResponse) => void }) {
+  const { client } = useApi();
+  const parts = { step: 'diagnose', answerId, uploadId: null } as const;
+  const [info, setInfo] = useState<RetryInfo>(() => infoFromError(error, parts, Date.now()));
+  const [retrying, setRetrying] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const retry = (): void => {
+    if (retrying) return;
+    setRetrying(true);
+    void redoAnswer({ client, store: null }, { ...info, answerId }).then((r) => {
+      if (!alive.current) return;
+      setRetrying(false);
+      if (!r.ok) {
+        setInfo(infoFromError(r.error, parts, Date.now(), true));
+      } else if (r.value.step === 'diagnose') {
+        onDone(r.value.result);
+      }
+    });
+  };
+  const view = eveningErrorViewOfBody(info.error, null, 'diagnose');
   return (
-    <ErrorCard
-      title={view.title}
-      reason={view.reason}
-      primary={view.primary}
-      {...(view.secondary === undefined ? {} : { secondary: view.secondary })}
-    />
+    <div className={retryStyles['wrap']}>
+      <EveningRetryCard view={view} info={info} durationMs={null} retrying={retrying} onRetry={retry} />
+      <EveningRetryUsage info={info} />
+    </div>
   );
 }
 
 export function EveningDiagnosisPage() {
   const { answerId } = useParams();
-  const { load, averages } = useDiagnosis(answerId);
+  const { load, averages, setLoad } = useDiagnosis(answerId);
+  const parsedId = AnswerIdSchema.safeParse(answerId);
   if (!AnswerIdSchema.safeParse(answerId).success) return <Navigate to="/evening" replace />;
   return (
     <div className={styles['page']}>
@@ -291,10 +322,16 @@ export function EveningDiagnosisPage() {
             <p role="status">{'診斷與 Senior 版（30 秒內）'}</p>
           </section>
         ) : load.kind === 'error' ? (
-          load.error.kind === 'unauthenticated' ? (
+          load.error.kind === 'unauthenticated' || !parsedId.success ? (
             <Navigate to="/login" replace />
           ) : (
-            <DiagnosisError error={load.error} />
+            <DiagnosisError
+              error={load.error}
+              answerId={parsedId.data}
+              onDone={(data) => {
+                setLoad({ kind: 'ready', data });
+              }}
+            />
           )
         ) : (
           <Diagnosis data={load.data} averages={averages} />
