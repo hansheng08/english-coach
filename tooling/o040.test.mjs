@@ -195,7 +195,12 @@ describe('O-040 vitest wrapper (ac-coverage)', () => {
   it('(AC-O40-9) (TC-9) RUNBOOK 6.10 has the six required items and no secrets, local paths or tokens', () => {
     const md = read('docs/RUNBOOK.md');
     const start = md.indexOf('### 6.10 O-040');
-    const end = md.indexOf('\n## 7.', start);
+    // O-048: the slice covers only section 6.10, ending at the next ### or ## heading.
+    const next = /\n#{2,3} /g;
+    next.lastIndex = start + 1;
+    const m = next.exec(md);
+    const end = m ? m.index : -1;
+    expect(end).toBeGreaterThan(start);
     expect(start).toBeGreaterThan(0);
     const sec = md.slice(start, end);
     for (const id of ['45866298797', '46105189589', 'QA-35', '46871668344']) expect(sec).toContain(id);

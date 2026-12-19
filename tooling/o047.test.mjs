@@ -165,8 +165,15 @@ describe('O-047 taskcheck vitest failure summary and artifacts', () => {
     expect(i610).toBeGreaterThan(0);
     expect(i611).toBeGreaterThan(i610);
     expect(i7).toBeGreaterThan(i611);
-    expect(t.slice(i611, i7).includes('\n### ')).toBe(false);
-    const sec = t.slice(i611, i7);
+    // O-048: the slice covers only section 6.11, ending at the next ### or ## heading.
+    const next = /\n#{2,3} /g;
+    next.lastIndex = i611 + 1;
+    const m = next.exec(t);
+    const end = m ? m.index : -1;
+    expect(end).toBeGreaterThan(i611);
+    expect(end).toBeLessThanOrEqual(i7);
+    const sec = t.slice(i611, end);
+    expect(sec.includes('\n### ')).toBe(false);
     for (const w of ['TEST_FAILED', 'UNHANDLED_ERROR', 'NO_REPORT', 'taskcheck-vitest-<run_id>-<run_attempt>', 'gh run download', '不自動重試', '**未驗證**', 'Re-run failed jobs']) {
       expect(sec, w).toContain(w);
     }
