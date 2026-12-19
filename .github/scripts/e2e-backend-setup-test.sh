@@ -84,10 +84,14 @@ case "$url" in
   */functions/v1/api/noon/today)
     echo "$data" > "$D/noon.req"; echo "$args" > "$D/noon.args"
     code="$(cat "$D/noon.code" 2>/dev/null || echo 200)"
-    n="$(cat "$D/noon.cards" 2>/dev/null || echo 3)"
-    st="$(cat "$D/noon.status" 2>/dev/null || echo ready)"
-    ids=""; for ((i=0;i<n;i++)); do ids="$ids\"c$i\","; done
-    body="{\"status\":\"$st\",\"planDate\":\"2026-12-19\",\"cardIds\":[${ids%,}]}" ;;
+    if [[ -f "$D/noon.body" ]]; then
+      body="$(cat "$D/noon.body")"
+    else
+      n="$(cat "$D/noon.cards" 2>/dev/null || echo 3)"
+      st="$(cat "$D/noon.status" 2>/dev/null || echo ready)"
+      ids=""; for ((i=0;i<n;i++)); do ids="$ids\"c$i\","; done
+      body="{\"status\":\"$st\",\"planDate\":\"2026-12-19\",\"cardIds\":[${ids%,}]}"
+    fi ;;
   *) code=599 ;;
 esac
 printf '%s' "$body" > "$out"
@@ -180,14 +184,18 @@ c_tc6b() { setup; touch "$D/admin.unconfirmed"; go; check TC-6b "admin user not 
 c_tc6c() { setup; echo 400 > "$D/token.code"; go; check TC-6c "sign-in 400: fails" 1 0 env-empty dead; }
 c_tc6d() { setup; touch "$D/token.no_token"; go; check TC-6d "sign-in without access_token: fails" 1 0 env-empty dead; }
 c_tc7() { setup; go
-  check TC-7 "seed uses Taipei date, ready, frozen, N=3, own cards due today" 0 5 \
+  check TC-7 "seed uses Taipei date, ready, frozen, N=3, own cards due today, valid NewsChunk items" 0 5 \
     "seed.sql:now\(\) at time zone 'Asia/Taipei'" "seed.sql:'ready'" 'seed.sql:noon_prepared_at' "seed.sql:'learning'" 'seed.sql:due_date' \
-    'seed.sql:insert into public.news_article' 'seed.sql:noon_items' 'seed.sql:ON_ERROR_STOP' 'psql.args:^uid=11111111-2222-3333-4444-555555555555$' 'psql.args:^n=3$' 'psql.args:^ON_ERROR_STOP=1$'; }
+    'seed.sql:insert into public.news_article' 'seed.sql:"chunk":"take action"' 'seed.sql:"meaning_zh":' 'seed.sql:"sentence_index":0' \
+    'seed.sql:noon_items' 'seed.sql:ON_ERROR_STOP' 'psql.args:^uid=11111111-2222-3333-4444-555555555555$' 'psql.args:^n=3$' 'psql.args:^ON_ERROR_STOP=1$'; }
 c_tc8() { setup; touch "$D/psql.fail"; go; check TC-8 "psql seed fails: fails, nothing written" 1 0 env-empty dead 'out~seed failed'; }
 c_tc9a() { setup; go; check TC-9a "noon/today 200 ready with N cards; body {}" 0 5 'noon.req:^\{\}$' 'out~noon/today ready, cardIds=3, N=3'; }
 c_tc9b() { setup; echo failed > "$D/noon.status"; go; check TC-9b "noon/today status failed: fails" 1 0 env-empty dead; }
 c_tc9c() { setup; echo 2 > "$D/noon.cards"; go; check TC-9c "noon/today cardIds length 2 != N: fails" 1 0 env-empty dead; }
-c_tc9d() { setup; echo 500 > "$D/noon.code"; go; check TC-9d "noon/today HTTP 500: fails" 1 0 env-empty dead; }
+c_tc9d() { setup; echo 500 > "$D/noon.code"
+  printf '%s' "{\"error\":\"db_failed\",\"message\":\"select daily_plan failed\",\"leak\":\"Bearer tok12345 $FAKE_SECRET\"}" > "$D/noon.body"; go
+  check TC-9d "noon/today HTTP 500: fails, prints redacted error body and serve log tail without tokens" 1 0 env-empty dead \
+    'out~noon/today response body' 'out~select daily_plan failed' 'out~functions serve log \(tail\)' 'out~Serving functions on' 'out!~tok12345'; }
 c_tc9e() { setup; echo pending > "$D/noon.status"; go; check TC-9e "noon/today status pending: fails" 1 0 env-empty dead; }
 c_tc10() { setup; go
   local names; names="$(cut -d= -f1 "$GENV" | paste -sd, -)"

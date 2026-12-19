@@ -7,6 +7,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DailyPlanSchema, NewsChunkSchema } from '../packages/contracts/src/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..');
@@ -187,9 +188,42 @@ describe('O-048 e2e backend setup', () => {
     for (const id of ['TC-6a', 'TC-6b', 'TC-6c', 'TC-6d']) expect(suites.shell.out).toMatch(new RegExp(`^ok   \\[${id}\\] `, 'm'));
   });
 
-  it('(AC-O48-4) (TC-7) seed SQL uses the Taipei date, ready + frozen plan, N=3 own cards due today, ON_ERROR_STOP', () => {
+  it('(AC-O48-4) (TC-7) seed SQL uses the Taipei date, ready + frozen plan, N=3 own cards due today, ON_ERROR_STOP, and valid NewsChunk/DailyPlan shape', () => {
     expect(suites.shell.out).toMatch(/^ok   \[TC-7\] /m);
-    expect(read(SCRIPT)).toMatch(/^N=3$/m);
+    const s = read(SCRIPT);
+    expect(s).toMatch(/^N=3$/m);
+    const m = /'\[\{"chunk":[\s\S]*?\]'::jsonb/.exec(s);
+    expect(m, 'seed news_article chunks JSON literal').not.toBeNull();
+    const chunks = JSON.parse(m[0].slice(1, -8));
+    expect(chunks).toHaveLength(5);
+    for (const c of chunks) expect(NewsChunkSchema.safeParse(c).success).toBe(true);
+    const uid = '11111111-2222-4333-8444-555555555555';
+    const plan = DailyPlanSchema.safeParse({
+      status: 'ready',
+      planDate: '2026-12-19',
+      plannedCategory: 'ai',
+      actualCategory: 'ai',
+      categorySkipped: [],
+      isFallbackArticle: false,
+      article: {
+        id: uid,
+        title: 'E2E seed article',
+        sourceName: 'Seed Source',
+        originalUrl: `https://e2e.example.invalid/o048/${uid}`,
+        rewrittenText: 'E2E seed rewritten text.',
+        sentences: ['This is a seed sentence for daily practice.'],
+        chunks,
+      },
+      shadowItems: [],
+      noonItems: [{ card_id: uid, plain_en: null, cloze_en: null, distractors: null, context_zh: null, blocks: null, shuffled_order: null }],
+      cardIds: [uid],
+      tonightQuestion: null,
+      seedRemaining: 0,
+      meta: null,
+      fallbackReason: null,
+      noonFallbackReason: null,
+    });
+    expect(plan.success).toBe(true);
   });
 
   it('(AC-O48-4) (TC-8) seed write failure: non-zero exit and nothing written', () => {

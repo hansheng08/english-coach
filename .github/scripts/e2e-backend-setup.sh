@@ -45,13 +45,36 @@ on_exit() {
 }
 trap on_exit EXIT
 
+redact_stream() {
+  REDACT_PW="${TEST_PASSWORD:-}" REDACT_TOK="${ACCESS_TOKEN:-}" REDACT_SEC="${SECRET_KEY:-}" REDACT_PUB="${PUBLISHABLE_KEY:-}" python3 -c '
+import os, re, sys
+s = sys.stdin.read()
+for k in ("REDACT_PW", "REDACT_TOK", "REDACT_SEC", "REDACT_PUB"):
+    v = os.environ.get(k, "")
+    if v:
+        s = s.replace(v, "***")
+s = re.sub(r"(sb_(?:secret|publishable)_)[A-Za-z0-9_-]+", r"\1***", s)
+s = re.sub(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "***jwt***", s)
+s = re.sub(r"([Bb]earer\s+)[A-Za-z0-9._-]+", r"\1***", s)
+s = re.sub(r"postgres(?:ql)?://\S+", "postgresql://***", s)
+sys.stdout.write(s)
+'
+}
+
 dump_serve_log() {
   echo "---- functions serve log (tail) ----"
-  tail -n 60 "$SERVE_LOG" 2>/dev/null | sed -E \
-    -e 's/(sb_(secret|publishable)_)[A-Za-z0-9_-]+/\1***/g' \
-    -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/***jwt***/g' \
+  tail -n 60 "$SERVE_LOG" 2>/dev/null | redact_stream \
     || true  # o004-allow: diagnostic dump on the error path; already exiting non-zero
   echo "---- end serve log ----"
+}
+
+dump_noon_error() {
+  echo "---- noon/today response body (first 500 bytes, redacted) ----"
+  head -c 500 "$NOON_BODY" 2>/dev/null | tr '\n' ' ' | redact_stream \
+    || true  # o004-allow: diagnostic dump on the error path; already exiting non-zero
+  echo ""
+  echo "---- end noon/today response body ----"
+  dump_serve_log
 }
 
 # ---------------------------------------------------------------- inputs
@@ -179,7 +202,8 @@ select gen_random_uuid(), c.uid, (select id from public.news_source order by cat
        'https://e2e.example.invalid/o048/' || c.uid::text,
        encode(sha256(convert_to('o048-e2e-' || c.uid::text, 'UTF8')), 'hex'),
        'E2E seed article', now(), 'E2E seed rewritten text.',
-       '[{},{},{},{},{}]'::jsonb, '[]'::jsonb
+       '[{"chunk":"take action","meaning_zh":"採取行動","sentence_index":0},{"chunk":"make progress","meaning_zh":"取得進展","sentence_index":0},{"chunk":"break down","meaning_zh":"分解說明","sentence_index":0},{"chunk":"follow up","meaning_zh":"後續追蹤","sentence_index":0},{"chunk":"wrap up","meaning_zh":"總結收尾","sentence_index":0}]'::jsonb,
+       '["This is a seed sentence for daily practice."]'::jsonb
 from e2e_seed_ctx c;
 insert into public.daily_plan (user_id, plan_date, planned_category, actual_category, article_id, card_ids, noon_items,
                                status, error, seed_remaining, noon_prepared_at)
@@ -211,7 +235,7 @@ NOON_CODE="$(curl -sS -o "$NOON_BODY" -w '%{http_code}' --max-time 30 \
     -H "Content-Type: application/json" \
     --data '{}')" || die "POST ${NOON_PATH} request failed (curl)"
 echo "noon/today HTTP ${NOON_CODE}"
-[[ "$NOON_CODE" == "200" ]] || die "POST ${NOON_PATH} expected HTTP 200, got ${NOON_CODE}"
+if [[ "$NOON_CODE" != "200" ]]; then dump_noon_error; die "POST ${NOON_PATH} expected HTTP 200, got ${NOON_CODE}"; fi
 NOON_STATUS="$(jq -r 'if type == "object" then (.status // "") else "" end' "$NOON_BODY" 2>/dev/null || true)"  # o004-allow: non-JSON body yields empty status; rejected next
 [[ "$NOON_STATUS" == "ready" ]] || die "POST ${NOON_PATH} status is '${NOON_STATUS:-none}', expected ready"
 CARD_COUNT="$(jq -r 'if type == "object" and (.cardIds | type) == "array" then (.cardIds | length) else -1 end' "$NOON_BODY" 2>/dev/null || echo -1)"  # o004-allow: unreadable body counts as -1; rejected next
