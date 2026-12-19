@@ -132,7 +132,7 @@ test('(AC-T43-10) (TC-11) paid_not_allowed links to /settings#paid and 回今天
   await page.goto('/evening?evsubmit=paid-not-allowed');
   await recordAndSend(page);
   await expect(page.getByRole('link', { name: '到設定', exact: true })).toHaveAttribute('href', '/settings#paid');
-  await expect(page.getByRole('link', { name: '回今天' })).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: '回今天', exact: true })).toHaveAttribute('href', '/');
 });
 
 test('(AC-T43-10) (TC-11) after a failure the home evening step shows 待重送 and opens the same error card', async ({ page }) => {
