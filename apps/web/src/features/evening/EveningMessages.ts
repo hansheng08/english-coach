@@ -1,6 +1,6 @@
 // 晚上頁的用字與原因句（`evening.md`、`errors.md` §2、§4）。只放規格寫出的句子；規格沒寫的列在 docs/reports/T-039.md「需要設計補的字」。
 import { ApiErrorBodySchema, toApiErrorBody } from '@english-coach/contracts';
-import type { AppError, CardState } from '@english-coach/contracts';
+import type { ApiErrorBody, AppError, CardState } from '@english-coach/contracts';
 import { planFailureMessage } from '../../ui/error-messages';
 
 /** `errors.md` §4：晚上情境句（T-039 那一輪確認）。 */
@@ -39,7 +39,12 @@ const EPOCH = '1970-01-01T00:00:00Z';
 
 /** 送出流程的 `AppError` → 錯誤卡的標題、原因句與按鈕（`errors.md` §2 表）；「稍後重送」回首頁，重送流程屬 T-043。 */
 export function eveningErrorView(error: AppError, capNtd: number | null = null, step: 'stt' | 'diagnose' = 'stt'): ErrorView {
-  const reason = planFailureMessage({ step: 'internal', error: toApiErrorBody(error).error, timeout_sec: null, failed_at: EPOCH }, new Date(), capNtd);
+  return eveningErrorViewOfBody(toApiErrorBody(error).error, capNtd, step);
+}
+
+/** 同 `eveningErrorView`，輸入是跨網路的錯誤本體（伺服器留下的 `failure.error`、`/retry` 的回應）。 */
+export function eveningErrorViewOfBody(error: ApiErrorBody['error'], capNtd: number | null = null, step: 'stt' | 'diagnose' = 'stt'): ErrorView {
+  const reason = planFailureMessage({ step: 'internal', error, timeout_sec: null, failed_at: EPOCH }, new Date(), capNtd);
   // `errors.md` §2：標題「依步驟換字」。
   const title = step === 'stt' ? '這次還沒轉成逐字稿' : '這次還沒產生診斷';
   switch (error.kind) {
@@ -67,7 +72,7 @@ export function eveningErrorView(error: AppError, capNtd: number | null = null, 
     case 'conflict':
       return { title: '沒有存到', reason: error.kind === 'db_failed' ? reason : UNEXPECTED, primary: LATER };
     default: {
-      const unreachable: never = error;
+      const unreachable: never = error.kind;
       return unreachable;
     }
   }

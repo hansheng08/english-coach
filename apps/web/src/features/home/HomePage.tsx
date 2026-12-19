@@ -117,7 +117,7 @@ function useCheckins(planDate: PlanDate | null): {
   return { events, skip: planDate === null ? null : skip };
 }
 
-type EveningTargets = { readonly diagnosisTo: string; readonly retellTo: string };
+type EveningTargets = { readonly diagnosisTo: string; readonly retellTo: string; readonly retryStep: 0 | 1 | null };
 
 /**
  * 晚上第 2、3 步的目的地：
@@ -125,7 +125,7 @@ type EveningTargets = { readonly diagnosisTo: string; readonly retellTo: string 
  */
 function useEveningTargets(planDate: PlanDate | null): EveningTargets {
   const { client } = useApi();
-  const [targets, setTargets] = useState<EveningTargets>({ diagnosisTo: '/evening', retellTo: '/evening' });
+  const [targets, setTargets] = useState<EveningTargets>({ diagnosisTo: '/evening', retellTo: '/evening', retryStep: null });
   useEffect(() => {
     if (planDate === null) return undefined;
     let cancelled = false;
@@ -135,6 +135,8 @@ function useEveningTargets(planDate: PlanDate | null): EveningTargets {
       setTargets({
         diagnosisTo: answer === null || answer.status === 'failed' ? '/evening' : `/evening/diagnosis/${answer.id}`,
         retellTo: answer?.status === 'diagnosed' ? `/evening/retell/${answer.id}` : '/evening',
+        // 首答 failed：「待重送」標在失敗的那一步（診斷失敗標第 2 步，其餘標第 1 步），點了回到 `/evening` 的同一張錯誤卡。
+        retryStep: answer?.status === 'failed' ? (answer.failure?.['step'] === 'diagnose' ? 1 : 0) : null,
       });
     });
     return () => {
@@ -235,7 +237,7 @@ function View({
     return noon.state.kind === 'frozen' ? noon.state.list : null;
   }, [plan, noon.state]);
   const stats = useNoonStats(frozen);
-  const { diagnosisTo, retellTo } = useEveningTargets(planDate);
+  const { diagnosisTo, retellTo, retryStep } = useEveningTargets(planDate);
 
   const noonState = noon.state;
   const noonCard: NoonListCardState | null =
@@ -291,6 +293,7 @@ function View({
           onSkip={skip}
           diagnosisTo={diagnosisTo}
           retellTo={retellTo}
+          eveningRetryStep={retryStep}
         />
       </div>
     </main>

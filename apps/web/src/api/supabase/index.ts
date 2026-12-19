@@ -30,6 +30,7 @@ import {
   ProviderIdSchema,
   QuestionIdSchema,
   ResumeDeleteResponseSchema,
+  RetryResponseSchema,
   ResumeUploadResponseSchema,
   ResumeUploadSchema,
   ResumeViewSchema,
@@ -71,6 +72,7 @@ import type {
   NoonToday,
   PlanDate,
   Result,
+  RetryResponse,
   ResumeUpload,
   ResumeUploadResponse,
   ResumeView,
@@ -636,6 +638,12 @@ export function createSupabaseApiClient(auth: AuthLike, deps: ApiClientDeps = DE
       if (!json.ok) return json;
       const parsed = DiagnoseResponseSchema.safeParse(json.value);
       return parsed.success ? ok<DiagnoseResponse>(parsed.data) : err(internal('diagnose response has an unexpected shape'));
+    },
+    async retryAnswer(answerId: AnswerId) {
+      const json = await send(`${functionsUrl}/retry/${answerId}`, { method: 'POST' }, '/retry/:answerId');
+      if (!json.ok) return json;
+      const parsed = RetryResponseSchema.safeParse(json.value);
+      return parsed.success ? ok<RetryResponse>(parsed.data) : err(internal('retry response has an unexpected shape'));
     },
     async upgradeEvening(req: EveningUpgradeRequest) {
       const body = EveningUpgradeRequestSchema.safeParse(req);

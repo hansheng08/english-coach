@@ -240,6 +240,32 @@ describe('EveningDiagnosisPage', () => {
     expect(screen.getByRole('link', { name: '稍後重送' }).getAttribute('href')).toBe('/');
   });
 
+  it('(AC-T43-9) (TC-10) a timeout shows 重送; it calls /retry for the same answer and, on success, replaces the card with the diagnosis', async () => {
+    const retryAnswer = vi.fn<ApiClient['retryAnswer']>(() => Promise.resolve(ok({ step: 'diagnose' as const, result: makeDiagnosis() })));
+    const runtime = makeTestApiRuntime({
+      client: {
+        diagnoseEveningAnswer: () => Promise.resolve(err({ kind: 'timeout', provider: 'gemini', capability: 'llm', message: 'x' })),
+        lastWeekEveningAverages: () => Promise.resolve(ok(WEEK)),
+        retryAnswer,
+      },
+    });
+    render(
+      <ApiProvider runtime={runtime}>
+        <MemoryRouter initialEntries={[`/evening/diagnosis/${ANSWER_ID}`]}>
+          <Routes>
+            <Route path="/evening/diagnosis/:answerId" element={<EveningDiagnosisPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+    expect(await screen.findByText('這次還沒產生診斷')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '這次使用' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '重送' }));
+    expect(await screen.findByRole('heading', { level: 1, name: '診斷' })).toBeTruthy();
+    expect(retryAnswer).toHaveBeenCalledTimes(1);
+    expect(retryAnswer).toHaveBeenCalledWith(ANSWER_ID);
+  });
+
   it('(AC-T39-5) (TC-4) a bad answer id in the URL goes back to /evening', async () => {
     const r = await renderDiagnosis(undefined, WEEK, '/evening/diagnosis/not-an-id');
     expect(await screen.findByText('EVENING')).toBeTruthy();

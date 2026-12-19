@@ -296,6 +296,22 @@ describe('HomePage entries and the evening page', () => {
     });
   });
 
+  it('(AC-T43-10) (TC-11) a failed first answer shows 待重送 on the evening step that goes back to /evening; a diagnosed answer shows none', async () => {
+    at('21:30');
+    const events = [opened('evening')];
+    await renderHomeWithAnswer({ events }, ok({ id: ANSWER_ID, status: 'failed', failure: { step: 'stt' } }));
+    const tag = await screen.findByText('待重送');
+    expect(tag.closest('a')?.getAttribute('href')).toBe('/evening');
+    cleanup();
+    await renderHomeWithAnswer({ events }, ok({ id: ANSWER_ID, status: 'failed', failure: { step: 'diagnose' } }));
+    const second = await screen.findByText('待重送');
+    expect(second.closest('a')?.textContent).toContain('看診斷');
+    cleanup();
+    await renderHomeWithAnswer({ events }, ok({ id: ANSWER_ID, status: 'diagnosed', failure: null }));
+    await screen.findAllByRole('link', { name: /看診斷/u });
+    expect(screen.queryByText('待重送')).toBeNull();
+  });
+
   it('(AC-T39-6) (TC-5) with a failed first answer or a read error, 看診斷 goes to /evening', async () => {
     at('21:30');
     const events = [opened('evening'), completed('evening', 'first_answer')];
