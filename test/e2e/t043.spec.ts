@@ -119,13 +119,16 @@ test('(AC-T43-9) (TC-10) a recording that was never uploaded stays on the device
   expect(await pendingRecordings(page)).toBe(0);
 });
 
-test('(AC-T43-10) (TC-11) not_configured and paid_not_allowed link to /settings#providers and /settings#paid', async ({ page }) => {
+test('(AC-T43-10) (TC-11) not_configured links to /settings#providers and has no 重送', async ({ page }) => {
   await page.clock.setFixedTime(EVENING);
   await page.goto('/evening?evsubmit=not-configured');
   await recordAndSend(page);
   await expect(page.getByRole('link', { name: '到設定改用其他供應商' })).toHaveAttribute('href', '/settings#providers');
   await expect(page.getByRole('button', { name: '重送', exact: true })).toHaveCount(0);
+});
 
+test('(AC-T43-10) (TC-11) paid_not_allowed links to /settings#paid and 回今天 to /', async ({ page }) => {
+  await page.clock.setFixedTime(EVENING);
   await page.goto('/evening?evsubmit=paid-not-allowed');
   await recordAndSend(page);
   await expect(page.getByRole('link', { name: '到設定', exact: true })).toHaveAttribute('href', '/settings#paid');
