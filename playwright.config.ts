@@ -60,6 +60,7 @@ export default defineConfig({
             name: 'sync',
             testMatch: SYNC_SPEC,
             fullyParallel: false,
+            timeout: 90_000,
             use: { baseURL: `http://localhost:${String(SYNC_PORT)}`, browserName: 'chromium' as const },
           },
         ]

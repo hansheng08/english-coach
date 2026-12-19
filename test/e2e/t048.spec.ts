@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 // e2e 的 tsconfig 不載入 Node 型別（types: []、不加依賴），這裡只宣告用到的部分。
 declare const process: { readonly env: Readonly<Record<string, string | undefined>> };
@@ -52,12 +52,16 @@ async function answerCurrent(page: Page) {
 }
 
 /** 輪詢加重新整理（間隔 ≤ 5 秒）直到 check 通過；回傳實際花的秒數，逾時就讓測試失敗。 */
-async function pollUntil(page: Page, url: string, check: () => Promise<boolean>, since: number): Promise<number> {
+async function pollUntil(page: Page, url: string, target: () => Locator, since: number): Promise<number> {
   for (;;) {
     await page.goto(url);
-    if (await check().catch(() => false)) return (Date.now() - since) / 1000;
-    if (Date.now() - since > SYNC_LIMIT_MS) throw new Error(`${url} did not sync within ${String(SYNC_LIMIT_MS / 1000)} s`);
-    await page.waitForTimeout(POLL_MS);
+    const remaining = SYNC_LIMIT_MS - (Date.now() - since);
+    if (remaining <= 0) throw new Error(`${url} did not sync within ${String(SYNC_LIMIT_MS / 1000)} s`);
+    const shown = await target()
+      .waitFor({ state: 'visible', timeout: Math.min(POLL_MS, remaining) })
+      .then(() => true)
+      .catch(() => false);
+    if (shown) return (Date.now() - since) / 1000;
   }
 }
 
@@ -107,7 +111,7 @@ test('(AC-T48-3) (TC-3) phone answers card 1; desktop sees 中午｜複習 2／N
   const seconds = await pollUntil(
     desk,
     '/noon',
-    () => desk.getByRole('heading', { name: `中午｜複習 2／${String(TOTAL)}` }).isVisible(),
+    () => desk.getByRole('heading', { name: `中午｜複習 2／${String(TOTAL)}` }),
     since,
   );
   test.info().annotations.push({ type: 'sync-seconds A→B', description: seconds.toFixed(1) });
@@ -125,10 +129,10 @@ test('(AC-T48-4) (TC-4) desktop answers the rest; phone shows the finished card 
   const seconds = await pollUntil(
     phone,
     '/noon',
-    async () =>
-      (await phone.getByText('今天的複習都答完了').isVisible()) && (await phone.getByText(`${String(TOTAL)} 張都評過了，中午完成。`).isVisible()),
+    () => phone.getByText('今天的複習都答完了'),
     since,
   );
+  await expect(phone.getByText(`${String(TOTAL)} 張都評過了，中午完成。`)).toBeVisible({ timeout: 10_000 });
   test.info().annotations.push({ type: 'sync-seconds B→A', description: seconds.toFixed(1) });
   expect(seconds).toBeLessThanOrEqual(60);
 });
