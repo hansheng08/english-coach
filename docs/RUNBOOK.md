@@ -533,6 +533,41 @@ gh version 2.103.0 (2026-10-21)
 - `if: always() && steps.taskcheck.outcome == 'failure'` 在 taskcheck 步驟失敗時會執行：依 GitHub 文件，本 repo 未實測。
 - log 大小與 7 天保留量：未量。
 
+### 6.12 O-048：`e2e` job 的真後端（T-048 跨裝置同步 E2E 前置）
+
+**為什麼有這一節**：T-048 的 `sync` project 要連本機真後端（Edge Functions 與資料庫），而且只在五個 `E2E_*` 都有值時載入。O-048 讓 PR 的 CI `e2e` job 備好這個後端；T-048 合併前沒有測試讀這些變數，既有 mock E2E 不受影響。
+
+**步驟順序**（`ci.yml` 的 `e2e` job，只在 PR 的 full 模式執行）：
+1. `Start local Supabase`：`bash .github/scripts/supabase-start.sh -x studio,imgproxy,logflare,vector`（不變）。
+2. `Prepare e2e backend (O-048)`：`bash .github/scripts/e2e-backend-setup.sh`，沒有 `if`、沒有 `continue-on-error`，任何一步失敗就讓 `e2e` 紅燈。腳本依序：讀 `supabase status -o env` 的 `API_URL`、`PUBLISHABLE_KEY`、`SECRET_KEY`、`DB_URL` → 以背景執行 `supabase functions serve --no-verify-jwt --debug --env-file <dummy 檔>`（dummy 檔的供應商值都是 `dummy`，`APP_ALLOWED_ORIGINS` 含 `http://localhost:4173`、`http://127.0.0.1:4173`、`http://localhost:4174`、`http://127.0.0.1:4174`）→ 等 log 出現 `Serving functions on`（最多 90 秒）→ 等 `/functions/v1/api/health` 回 200／401／404（最多 45 次、每次間隔 2 秒）→ 以 `SECRET_KEY` 呼叫 Auth Admin API 建 `email_confirm: true` 的帳號（密碼每次執行隨機產生）→ 以 `PUBLISHABLE_KEY` 密碼登入取得 access token → 用 `psql` 以單筆交易寫種子 → 以該帳號呼叫 `POST /functions/v1/api/noon/today`（`retry` 省略），必須 HTTP 200、`status` 為 `ready`、`cardIds` 長度等於 N → 最後才把五行寫進 `GITHUB_ENV`。
+3. `pnpm exec playwright install --with-deps chromium`、`Run e2e (fake providers)`（`pnpm e2e --reporter=list --reporter=json`，不變）。
+4. 上傳結果；`Stop Supabase`（`if: always()`）保留，背景的 `functions serve` 隨 job 結束。
+
+**種子內容**：只寫給這個測試帳號。今天以 `(now() at time zone 'Asia/Taipei')::date` 計算：一筆 `news_article`、N＝3 張 `learning` 且今天到期的 `card`（`correct_count = 1`、`interval_step = 0`），以及今天的 `daily_plan`（`status = 'ready'`、`noon_prepared_at` 不為 null、`card_ids` 與 `noon_items` 列出同樣 3 張卡）。名單已凍結，所以 `/noon/today` 直接回 ready，不會走需要 LLM 的重試路徑。
+
+**五個 `E2E_*` 的意義**（只在全部成功後一起寫入；失敗時一個都不寫）：
+- `E2E_SUPABASE_URL`：本機 Supabase 的 `API_URL`。
+- `E2E_SUPABASE_PUBLISHABLE_KEY`：本機的 publishable key（給前端用的公開金鑰）。
+- `E2E_USER_EMAIL`：本次建立的測試帳號 email。
+- `E2E_USER_PASSWORD`：本次隨機產生的密碼；寫入前先以 `::add-mask::` 遮蔽。
+- `E2E_NOON_TOTAL`：種子的中午字卡數 N（3）。
+- `SECRET_KEY` 不寫進 `GITHUB_ENV`，也不交給 Playwright；密碼與任何 key 值都不印在 log（log 只印 `API_URL` 與 N）。
+
+**失敗時看哪一段 log**（`Prepare e2e backend (O-048)` 步驟，錯誤行以 `e2e-backend-setup: ERROR:` 開頭）：
+- `… missing or empty in supabase status -o env`：前一步 `Start local Supabase` 沒起好，先看該步驟。
+- `functions serve never printed 'Serving functions on'`、`functions serve exited before…`、`health did not answer…`：後面附 serve log 尾段（已遮蔽 key），看函式是否載入失敗。
+- `Auth Admin API did not create…`、`password sign-in failed…`：本機 Auth 沒起來或金鑰不符。
+- `seed failed (psql)`：後面附 psql 錯誤（連線字串已遮蔽），多半是 schema 或 check constraint 變了。
+- `POST /functions/v1/api/noon/today …`：種子沒有成為 ready 的凍結名單。
+
+**測試**：`.github/scripts/e2e-backend-setup-test.sh`（假的 `supabase`、`curl`、`psql`、`sleep`）在 `ci-guard` 的 `pushguard tests` 步驟執行；`tooling/o048.test.mjs` 跑它、檢查 `ci.yml` 結構，並做 M1～M6 突變。
+
+**未驗證**（只能在 runner 上驗）：
+- `e2e` job 內 `functions serve` 能否在既有 `supabase start`（排除清單含 edge runtime 未排除）之後接手並載入 `api`：`db` job 已驗證過，`e2e` job 的排除清單不同，待第一次 PR run 確認。
+- 以 `psql` 連本機資料庫寫種子：runner 有 `psql`（`taskcheck` 會印 `psql --version`），`e2e` job 未實測。
+- 新增步驟後 `e2e` 是否仍在 20 分鐘內完成：待第一次 PR run 量測。
+- 寫進 `GITHUB_ENV` 的值在下一步可用：依 GitHub 文件，本 repo 未實測。
+
 ## 7. 正式部署與回滾（O-037）
 - 規格與 Hansheng 逐步操作在 `docs/DEPLOY_SPEC.md`；名稱總表（只有名稱）在該檔 §2，回滾在 §7。
 - 第 2 階段（真正部署）只在 MVP 產品單完成、main `ci-ok` 綠燈、`[G4] <版本>` PR 由 Hansheng 合併後執行。
