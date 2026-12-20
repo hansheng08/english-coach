@@ -48,6 +48,8 @@ async function open(page: Page, path: string, width: number, height: number, sch
 async function openFirstAnswer(page: Page) {
   await page.getByRole('link', { name: /Describe a disagreement/u }).first().click();
   await expect(page).toHaveURL(/\/records\/log\/[0-9a-f-]{36}$/u);
+  // 網址先換、清單稍後才卸載；等只在單次頁出現的標題，避免題目文字同時比到清單的列。
+  await expect(page.getByRole('heading', { level: 2, name: '題目', exact: true })).toBeVisible();
 }
 
 test('(AC-T45-2) (AC-T45-3) (TC-2) (TC-3) three charts with 12 points, a bigger last point, the dashed 15 / 60 and 60% lines', async ({ page }) => {
