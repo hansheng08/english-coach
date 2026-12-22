@@ -24,7 +24,7 @@ const triple = (s: PurgeTableStats): string => `${String(s.selected)}/${String(s
 
 /** 每次執行只寫這一行：只有數字、錯誤種類與階段，不含路徑、id、金鑰、錯誤 message（§4.12.2）。 */
 function logLine(stats: PurgeStats, error: AppError | null, phase: string): string {
-  const base = `purge-audio shadow=${triple(stats.shadow)} evening=${triple(stats.evening)} orphan=${triple(stats.orphan)}`;
+  const base = `purge-audio shadow=${triple(stats.shadow)} evening=${triple(stats.evening)} orphan=${triple(stats.orphan)} tts=${triple(stats.tts)}`;
   return error === null ? base : `${base} error=${error.kind} phase=${phase}`;
 }
 

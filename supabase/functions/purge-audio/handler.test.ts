@@ -7,7 +7,7 @@ import { createPurgeHandler } from './handler.ts';
 const NOW = new Date('2026-11-28T00:00:00.000Z');
 const env: SupabaseSecretEnv = { url: 'http://fake.local', secretKey: 'k1' };
 const ZERO = { selected: 0, purged: 0, failed: 0 };
-const ZERO_STATS: PurgeStats = { shadow: ZERO, evening: ZERO, orphan: ZERO };
+const ZERO_STATS: PurgeStats = { shadow: ZERO, evening: ZERO, orphan: ZERO, tts: ZERO };
 const request = (apikey: string | undefined): Request =>
   new Request('http://localhost/purge-audio', {
     method: 'POST',
@@ -57,7 +57,7 @@ describe('createPurgeHandler (T-046)', () => {
       const res = await handler(request('k1'));
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual(stats);
-      expect(logs).toEqual([`purge-audio shadow=3/${String(3 - failed)}/${String(failed)} evening=0/0/0 orphan=0/0/0`]);
+      expect(logs).toEqual([`purge-audio shadow=3/${String(3 - failed)}/${String(failed)} evening=0/0/0 orphan=0/0/0 tts=0/0/0`]);
     }
   });
 
@@ -66,6 +66,7 @@ describe('createPurgeHandler (T-046)', () => {
       shadow: { selected: 1, purged: 1, failed: 0 },
       evening: { selected: 2, purged: 1, failed: 1 },
       orphan: { selected: 200, purged: 0, failed: 0 },
+      tts: ZERO,
     };
     const cases: readonly [AppError, number, string][] = [
       [{ kind: 'db_failed', message: 'audio paths in use failed (42501)' }, 500, ' error=db_failed phase=orphan'],
@@ -78,7 +79,7 @@ describe('createPurgeHandler (T-046)', () => {
       const body = ApiErrorBodySchema.parse(await res.json());
       expect(body.error.kind).toBe(error.kind);
       expect('orphan' in body).toBe(false);
-      expect(logs).toEqual([`purge-audio shadow=1/1/0 evening=2/1/1 orphan=200/0/0${tail}`]);
+      expect(logs).toEqual([`purge-audio shadow=1/1/0 evening=2/1/1 orphan=200/0/0 tts=0/0/0${tail}`]);
       expect(logs[0]).not.toContain('k1');
       expect(logs[0]).not.toContain(error.message);
     }
@@ -88,7 +89,7 @@ describe('createPurgeHandler (T-046)', () => {
     const { handler, logs } = setup(withError({ kind: 'db_failed', message: 'list expired failed' }, 'shadow'));
     const res = await handler(request('k1'));
     expect(res.status).toBe(500);
-    expect(logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=0/0/0 error=db_failed phase=shadow']);
+    expect(logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=0/0/0 tts=0/0/0 error=db_failed phase=shadow']);
     const evening = setup(withError({ kind: 'storage_failed', op: 'delete', message: 'x' }, 'evening'));
     expect((await evening.handler(request('k1'))).status).toBe(502);
     expect(evening.logs[0]).toMatch(/ error=storage_failed phase=evening$/);
@@ -111,6 +112,22 @@ describe('createPurgeHandler (T-046)', () => {
     const res = await handler(request('k1'));
     expect(res.status).toBe(500);
     expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('db_failed');
-    expect(logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=200/0/0 error=db_failed phase=orphan']);
+    expect(logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=200/0/0 tts=0/0/0 error=db_failed phase=orphan']);
+  });
+
+  it('(AC-T68-7) (TC-9) tts stats appear in the 200 body and in the log after orphan; a tts error ends the line with phase=tts', async () => {
+    const stats: PurgeStats = { ...ZERO_STATS, tts: { selected: 4, purged: 3, failed: 1 } };
+    const ok200 = setup({ stats, error: null });
+    const res = await ok200.handler(request('k1'));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as PurgeStats).tts).toEqual({ selected: 4, purged: 3, failed: 1 });
+    expect(ok200.logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=0/0/0 tts=4/3/1']);
+
+    const error: AppError = { kind: 'db_failed', message: 'clear tts path refs failed (42501) 3f2b8c1e/secret.wav' };
+    const bad = setup(withError(error, 'tts', stats));
+    const res2 = await bad.handler(request('k1'));
+    expect(res2.status).toBe(500);
+    expect(bad.logs).toEqual(['purge-audio shadow=0/0/0 evening=0/0/0 orphan=0/0/0 tts=4/3/1 error=db_failed phase=tts']);
+    expect(bad.logs[0]).not.toContain(error.message);
   });
 });

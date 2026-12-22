@@ -33,10 +33,18 @@ type Options = {
   inUse?: (paths: readonly StoragePath[], call: number) => Result<readonly StoragePath[], AppError>;
   remove?: (paths: readonly StoragePath[], call: number) => Result<null, AppError>;
   clear?: (table: AudioTable, row: ExpiredAudio) => Result<null, AppError>;
+  ttsPages?: readonly Result<readonly StoragePath[], AppError>[];
+  clearRefs?: (paths: readonly StoragePath[], call: number) => Result<null, AppError>;
+  removeTts?: (paths: readonly StoragePath[], call: number) => Result<null, AppError>;
 };
 
 function makeDeps(o: Options = {}) {
+  const order: string[] = [];
   const calls = {
+    listTts: [] as [Date, number][],
+    clearRefs: [] as StoragePath[][],
+    removeTts: [] as StoragePath[][],
+    order,
     listExpired: [] as [AudioTable, Date, number][],
     remove: [] as StoragePath[][],
     clear: [] as [AudioTable, ExpiredAudio][],
@@ -63,6 +71,21 @@ function makeDeps(o: Options = {}) {
     pathsInUse: (paths) => {
       calls.inUse.push([...paths]);
       return Promise.resolve(o.inUse?.(paths, calls.inUse.length - 1) ?? ok([]));
+    },
+    listExpiredTts: (cutoff, limit) => {
+      calls.listTts.push([cutoff, limit]);
+      order.push('list');
+      return Promise.resolve(o.ttsPages?.[calls.listTts.length - 1] ?? ok([]));
+    },
+    clearTtsRefs: (paths) => {
+      calls.clearRefs.push([...paths]);
+      order.push('clear');
+      return Promise.resolve(o.clearRefs?.(paths, calls.clearRefs.length - 1) ?? ok(null));
+    },
+    removeTtsObjects: (paths) => {
+      calls.removeTts.push([...paths]);
+      order.push('remove');
+      return Promise.resolve(o.removeTts?.(paths, calls.removeTts.length - 1) ?? ok(null));
     },
   };
   return { deps, calls };
@@ -234,9 +257,139 @@ describe('purgeExpiredAudio: expired rows (T-046)', () => {
         shadow: { selected: 0, purged: 0, failed: 0 },
         evening: { selected: 0, purged: 0, failed: 0 },
         orphan: { selected: 0, purged: 0, failed: 0 },
+        tts: { selected: 0, purged: 0, failed: 0 },
       },
       error: null,
     });
+  });
+});
+
+const T = (n: number, ext: 'wav' | 'mp3' | 'r1.wav' | 'r1.mp3' = 'wav'): StoragePath =>
+  `${U}/${String(n).padStart(64, '0')}.${ext}` as StoragePath;
+const TTS_CUTOFF = new Date('2026-10-29T00:00:00.000Z');
+const ttsPage = (from: number, count: number): StoragePath[] => Array.from({ length: count }, (_, i) => T(from + i));
+
+describe('purgeTts (T-068)', () => {
+  it('(AC-T68-1) (TC-2) cutoff is now - 30 days and the limit is 200', async () => {
+    const { deps, calls } = makeDeps();
+    await purgeExpiredAudio(deps, NOW);
+    expect(calls.listTts).toEqual([[TTS_CUTOFF, 200]]);
+  });
+
+  it('(AC-T68-2) (TC-3) at most 5 lists; a short page or an empty page ends the phase; selected accumulates', async () => {
+    const full = makeDeps({ ttsPages: [0, 1, 2, 3, 4, 5].map((i) => ok(ttsPage(i * 200, 200))) });
+    const r1 = await purgeExpiredAudio(full.deps, NOW);
+    expect(full.calls.listTts).toHaveLength(5);
+    expect(r1.stats.tts).toEqual({ selected: 1000, purged: 1000, failed: 0 });
+
+    const short = makeDeps({ ttsPages: [ok(ttsPage(0, 200)), ok(ttsPage(200, 50)), ok(ttsPage(300, 10))] });
+    const r2 = await purgeExpiredAudio(short.deps, NOW);
+    expect(short.calls.listTts).toHaveLength(2);
+    expect(r2.stats.tts.selected).toBe(250);
+
+    const empty = makeDeps({ ttsPages: [ok([]), ok(ttsPage(0, 3))] });
+    const r3 = await purgeExpiredAudio(empty.deps, NOW);
+    expect(empty.calls.listTts).toHaveLength(1);
+    expect(empty.calls.clearRefs).toHaveLength(0);
+    expect(empty.calls.removeTts).toHaveLength(0);
+    expect(r3.stats.tts).toEqual({ selected: 0, purged: 0, failed: 0 });
+  });
+
+  it('(AC-T68-4) (TC-5) refs include the repair copy of each main path; remove only gets the listed paths; a listed repair copy gets no copy', async () => {
+    const listed = [T(1, 'wav'), T(2, 'mp3'), T(3, 'r1.wav'), T(4, 'r1.mp3')];
+    const { deps, calls } = makeDeps({ ttsPages: [ok(listed)] });
+    await purgeExpiredAudio(deps, NOW);
+    expect(calls.clearRefs).toEqual([[T(1, 'wav'), T(2, 'mp3'), T(3, 'r1.wav'), T(4, 'r1.mp3'), T(1, 'r1.wav'), T(2, 'r1.mp3')]]);
+    expect(calls.clearRefs[0]?.some((p) => p.includes('.r1.r1.'))).toBe(false);
+    expect(calls.removeTts).toEqual([listed]);
+  });
+
+  it('(AC-T68-4) (TC-6) each batch runs list, then clear refs, then remove', async () => {
+    const { deps, calls } = makeDeps({ ttsPages: [ok(ttsPage(0, 200)), ok(ttsPage(200, 2))] });
+    await purgeExpiredAudio(deps, NOW);
+    expect(calls.order).toEqual(['list', 'clear', 'remove', 'list', 'clear', 'remove']);
+  });
+
+  it('(AC-T68-5) (TC-7) a failed list is storage_failed(list) and keeps earlier batches', async () => {
+    const { deps } = makeDeps({ ttsPages: [ok(ttsPage(0, 200)), err(listFailed)] });
+    const run = await purgeExpiredAudio(deps, NOW);
+    expect(run.error).toEqual(listFailed);
+    expect(run.phase).toBe('tts');
+    expect(run.stats.tts).toEqual({ selected: 200, purged: 200, failed: 0 });
+  });
+
+  it('(AC-T68-5) (TC-7) a failed clear refs stops the phase, does not remove, and counts neither purged nor failed', async () => {
+    const { deps, calls } = makeDeps({
+      ttsPages: [ok(ttsPage(0, 200)), ok(ttsPage(200, 200)), ok(ttsPage(400, 200))],
+      clearRefs: (_p, call) => (call === 1 ? err(dbFailed) : ok(null)),
+    });
+    const run = await purgeExpiredAudio(deps, NOW);
+    expect(run.error).toEqual(dbFailed);
+    expect(run.phase).toBe('tts');
+    expect(calls.removeTts).toHaveLength(1);
+    expect(calls.listTts).toHaveLength(2);
+    expect(run.stats.tts).toEqual({ selected: 400, purged: 200, failed: 0 });
+  });
+
+  it('(AC-T68-5) (TC-7) a failed remove counts the batch as failed, keeps error null and stops the phase', async () => {
+    const { deps, calls } = makeDeps({
+      ttsPages: [ok(ttsPage(0, 200)), ok(ttsPage(200, 200))],
+      removeTts: (_p, call) => (call === 1 ? err(removeFailed) : ok(null)),
+    });
+    const run = await purgeExpiredAudio(deps, NOW);
+    expect(run.error).toBeNull();
+    expect(calls.listTts).toHaveLength(2);
+    expect(run.stats.tts).toEqual({ selected: 400, purged: 200, failed: 200 });
+  });
+
+  it('(AC-T68-6) (TC-8) an earlier phase failure still runs tts and the first error wins; a tts error alone is phase tts', async () => {
+    const first = makeDeps({ expired: { shadow_attempt: err(dbFailed) }, ttsPages: [ok(ttsPage(0, 2))] });
+    const r1 = await purgeExpiredAudio(first.deps, NOW);
+    expect(r1.error).toEqual(dbFailed);
+    expect(r1.phase).toBe('shadow');
+    expect(r1.stats.tts).toEqual({ selected: 2, purged: 2, failed: 0 });
+
+    const both = makeDeps({ orphanPages: [err(listFailed)], ttsPages: [err(listFailed)] });
+    expect((await purgeExpiredAudio(both.deps, NOW)).phase).toBe('orphan');
+
+    const only = makeDeps({ expired: { evening_answer: ok([expired(4)]) }, ttsPages: [err(listFailed)] });
+    const r3 = await purgeExpiredAudio(only.deps, NOW);
+    expect(r3.phase).toBe('tts');
+    expect(r3.stats.evening.purged).toBe(1);
+    expect(r3.stats.tts).toEqual({ selected: 0, purged: 0, failed: 0 });
+  });
+});
+
+describe('purgeDepsFrom: tts (T-068)', () => {
+  it('(AC-T68-1) (AC-T68-4) (TC-2) (TC-5) listExpiredTts and clearTtsRefs use the two RPCs; removeTtsObjects uses the tts bucket', async () => {
+    const { client, calls } = fakeClient({
+      rpc: (fn) => (fn === 'list_expired_tts_objects' ? { data: [{ object_name: T(1), created_at: 'x' }], error: null } : { data: 3, error: null }),
+    });
+    const deps = purgeDepsFrom(client);
+    expect(expectOk(await deps.listExpiredTts(TTS_CUTOFF, 200))).toEqual([T(1)]);
+    expectOk(await deps.clearTtsRefs([T(1), T(1, 'r1.wav')]));
+    expectOk(await deps.removeTtsObjects([T(1)]));
+    expect(calls.rpc).toEqual([
+      { fn: 'list_expired_tts_objects', args: { p_cutoff: TTS_CUTOFF.toISOString(), p_limit: 200 } },
+      { fn: 'clear_tts_path_refs', args: { p_paths: [T(1), T(1, 'r1.wav')] } },
+    ]);
+    expect(calls.bucket).toEqual(['tts']);
+    expect(calls.remove).toEqual([[T(1)]]);
+  });
+
+  it('(AC-T68-5) (TC-7) errors and bad shapes map to storage_failed(list), db_failed and storage_failed(delete) without paths', async () => {
+    const denied = { data: null, error: { code: '42501', message: `denied ${T(1)}` } } as const;
+    const l1 = expectErr(await purgeDepsFrom(fakeClient({ rpc: () => denied }).client).listExpiredTts(TTS_CUTOFF, 1));
+    const l2 = expectErr(await purgeDepsFrom(fakeClient({ rpc: () => 'throw' }).client).listExpiredTts(TTS_CUTOFF, 1));
+    const l3 = expectErr(await purgeDepsFrom(fakeClient({ rpc: () => ({ data: [{ foo: 1 }], error: null }) }).client).listExpiredTts(TTS_CUTOFF, 1));
+    const c1 = expectErr(await purgeDepsFrom(fakeClient({ rpc: () => denied }).client).clearTtsRefs([T(1)]));
+    const c2 = expectErr(await purgeDepsFrom(fakeClient({ rpc: () => 'throw' }).client).clearTtsRefs([T(1)]));
+    const r1 = expectErr(await purgeDepsFrom(fakeClient({ remove: { data: null, error: { message: `x ${T(1)}` } } }).client).removeTtsObjects([T(1)]));
+    const r2 = expectErr(await purgeDepsFrom(fakeClient({ remove: 'throw' }).client).removeTtsObjects([T(1)]));
+    for (const e of [l1, l2, l3]) expect(e).toMatchObject({ kind: 'storage_failed', op: 'list' });
+    expect([c1.kind, c2.kind]).toEqual(['db_failed', 'db_failed']);
+    for (const e of [r1, r2]) expect(e).toMatchObject({ kind: 'storage_failed', op: 'delete' });
+    for (const e of [l1, l2, l3, c1, c2, r1, r2]) expect(e.message).not.toContain(U);
   });
 });
 
