@@ -35,7 +35,8 @@ describe('QA T-020 SettingsSchema', () => {
     const azure = VOICE_IDS.filter((v) => v.startsWith('azure:'));
     const gemini = VOICE_IDS.filter((v) => v.startsWith('gemini:'));
     expect(azure).toHaveLength(2);
-    expect(gemini).toHaveLength(2);
+    // T-067（AC-T67-1、ARCH v1.33 §5.0.3）：Gemini 內建語音由 2 個擴為 30 個。
+    expect(gemini).toHaveLength(30);
     for (const provider of ['azure-speech', 'azure-speech-paid'] as const) {
       for (const v of azure) expect(SettingsSchema.safeParse({ tts: { provider, voice: v } }).success).toBe(true);
       for (const v of gemini) expect(paths(SettingsSchema.safeParse({ tts: { provider, voice: v } }))).toContain('tts.voice');

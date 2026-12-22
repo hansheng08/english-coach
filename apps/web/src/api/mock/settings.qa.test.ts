@@ -50,7 +50,8 @@ describe('QA T-020 mock settings', () => {
     }
     const srsBad = await c.saveSettings(asPatch({ srs: { step_days: [3, 2, 14] } }));
     expect(!srsBad.ok && srsBad.error.kind === 'validation' && srsBad.error.issues.map((i) => i.path)).toContain('srs.step_days.1');
-    const mismatch = await c.saveSettings({ tts: { provider: 'gemini' } });
+    // T-067（AC-T67-1）：預設 tts 改為 gemini＋gemini:Kore，所以改供應商為 azure-speech 才會是前綴不符。
+    const mismatch = await c.saveSettings({ tts: { provider: 'azure-speech' } });
     expect(!mismatch.ok && mismatch.error.kind === 'validation' && mismatch.error.issues.map((i) => i.path)).toContain('tts.voice');
     const read = await c.getSettings();
     expect(read.ok && read.value.settings).toEqual(SettingsSchema.parse({}));
