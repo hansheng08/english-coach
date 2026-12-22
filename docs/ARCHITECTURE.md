@@ -1,5 +1,5 @@
 # ARCHITECTURE：english-coach（英文學習 PWA）
-- 版本：**v1.32**（v1.32 為 T-041 寫單前定案 `POST /evening/answers/:id/chunks` 的未決事項（幕僚長轉達；§4.16.0 第 1534 行的「不確定」）：新增 §4.16.6。無稿重答的「勾選的升級語塊」由 T-040 的 `POST /evening/upgrade` 記在首答列既有的 `diagnosis jsonb` 鍵 `selected_upgrade_indexes`；`no_script` 列對應的首答＝同一使用者、同一 `question_id`、在它之前建立的最近一筆 `first`；找不到或首答沒診斷時目標只剩 Reviewing 卡；定義回應 `ChunkHits`；定出 `/chunks` 接受的狀態與重送行為。**定義了 `/chunks` 的回應形狀，走 G2。** 不新增資料表、欄位、約束或端點，不改請求形狀。§4.16.2 的檔名 `chunk-hits.ts` 改為 main 上實際的 `chunk-hit.ts`。v1.31 為v1.31 為 TTS 損壞快取的「覆寫」矛盾修正（ARC-29）：`tts` bucket 沒有 `update` policy，§4.18.1 卻要求覆寫；改成損壞時不覆寫、不刪除，v1.31 不加任何 policy 或 migration，後續單（延後項）用「修復副本」路徑解決，見 §4.12.1、§4.18.1。不走 G2。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。同版另補：§4.23.7 兩處測試文字（`filler` 標記數上限 30、`evening_answer` 無 `updated_at`）、§4.21 `POST /resume` 不會回 502 `storage_failed`、新增 §4.22.11 `toChunkText`（方案 A，與 TechLead 議定，不走 G2）。v1.30 為 PRD v1.7（PR #273，AC-15 釐清哪些語助詞算贅詞，Q-45）要 Architect 回答的三題：新增 §4.23 與 ADR-023——①看上下文的 11 個字用 `domain` 純函式規則判斷、不用 LLM（`filler-rules-v1`，規則表與向量寫死，`computeSpeechMetrics` 新增一個多載）；②STT 能否保留 um／uh、逗號與 0.5 秒停頓是「未驗證」，定出 A-002 的可量測門檻與失敗分支（`docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）；③候選存進既有 `diagnosis jsonb` 的 `stats.filler_candidates`，API 回應不帶，不新增欄位或約束，不走 G2。（同版修訂：TechLead 交叉檢查後補 `/diagnose` 重送與狀態處理、`durationMs` 來源、標點對不上的退路、標記數量規則，A-002 已同意；詳見 Changelog v1.30，仍不走 G2。） v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
+- 版本：**v1.33**（v1.33 為預設 TTS 改為 Gemini（gemini-3.8-flash-tts，WAV，預設語音 gemini:Kore，30 個內建語音）、tts bucket 上限改 5 MB、tts 快取 30 天清除（Hansheng 核准設計；ADR-024）：新增 §4.12.6、§4.12.7、§5.4.7；§4.16.4 拿掉「待 Hansheng 決定」，對齊 TASKS v1.61／T-042b 已採用的「不再出現」。**改了預設供應商、設定預設值與 Storage 規則，走 G2。** 前一版：v1.32（v1.32 為 T-041 寫單前定案 `POST /evening/answers/:id/chunks` 的未決事項（幕僚長轉達；§4.16.0 第 1534 行的「不確定」）：新增 §4.16.6。無稿重答的「勾選的升級語塊」由 T-040 的 `POST /evening/upgrade` 記在首答列既有的 `diagnosis jsonb` 鍵 `selected_upgrade_indexes`；`no_script` 列對應的首答＝同一使用者、同一 `question_id`、在它之前建立的最近一筆 `first`；找不到或首答沒診斷時目標只剩 Reviewing 卡；定義回應 `ChunkHits`；定出 `/chunks` 接受的狀態與重送行為。**定義了 `/chunks` 的回應形狀，走 G2。** 不新增資料表、欄位、約束或端點，不改請求形狀。§4.16.2 的檔名 `chunk-hits.ts` 改為 main 上實際的 `chunk-hit.ts`。v1.31 為v1.31 為 TTS 損壞快取的「覆寫」矛盾修正（ARC-29）：`tts` bucket 沒有 `update` policy，§4.18.1 卻要求覆寫；改成損壞時不覆寫、不刪除，v1.31 不加任何 policy 或 migration，後續單（延後項）用「修復副本」路徑解決，見 §4.12.1、§4.18.1。不走 G2。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。同版另補：§4.23.7 兩處測試文字（`filler` 標記數上限 30、`evening_answer` 無 `updated_at`）、§4.21 `POST /resume` 不會回 502 `storage_failed`、新增 §4.22.11 `toChunkText`（方案 A，與 TechLead 議定，不走 G2）。v1.30 為 PRD v1.7（PR #273，AC-15 釐清哪些語助詞算贅詞，Q-45）要 Architect 回答的三題：新增 §4.23 與 ADR-023——①看上下文的 11 個字用 `domain` 純函式規則判斷、不用 LLM（`filler-rules-v1`，規則表與向量寫死，`computeSpeechMetrics` 新增一個多載）；②STT 能否保留 um／uh、逗號與 0.5 秒停頓是「未驗證」，定出 A-002 的可量測門檻與失敗分支（`docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）；③候選存進既有 `diagnosis jsonb` 的 `stats.filler_candidates`，API 回應不帶，不新增欄位或約束，不走 G2。（同版修訂：TechLead 交叉檢查後補 `/diagnose` 重送與狀態處理、`durationMs` 來源、標點對不上的退路、標記數量規則，A-002 已同意；詳見 Changelog v1.30，仍不走 G2。） v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
 - 輸入：`docs/PRD.md` v1.0、`docs/OPEN_QUESTIONS.md` v1.0（commit `0276440`）
 - 技術棧與供應商已在 G2 依建議核准（ADR-001～008 皆「已接受」；ADR-009 於 v1.2 由 Architect 新增並接受；ADR-010 於 v1.3 隨 G2 PR 送審）；Q-14～Q-20 已決定（見 `docs/OPEN_QUESTIONS.md`）。本文件自 v1.0 起凍結，之後的修改依憲章 §0、§10。
 - 標記規則：「未驗證」＝有公開資料但沒有在本專案實測；「不確定」＝沒有可靠資料，不猜。
@@ -642,7 +642,7 @@ export function recordCardReview(client: DbClient, input: RecordReviewInput): Pr
 | bucket | 內容與路徑（`StoragePathSchema`：`<user_id>/…`） | `file_size_limit` | 誰寫入 | 誰讀 | 建立的單 |
 |---|---|---|---|---|---|
 | `audio` | 跟讀 `<user_id>/shadow/<plan_date>/<item_index>-<uuid>.wav`；晚上 `<user_id>/evening/<upload_id>.webm` | 5 MB | 跟讀：`POST /shadow/attempts` 以使用者身分上傳（WAV 經端點，§7「Azure 金鑰不下發」）；晚上：**前端直接上傳**（§6 第 3 點：先存 IndexedDB、再上傳、成功後才呼叫 `/evening/answers`；流程見 §4.16.0） | 前端（T-045 播放，signed URL） | T-030、T-037、T-046 中先派工的那張；後做的重用 |
-| `tts` | `<user_id>/<sha256>.mp3`；`sha256`＝`voice + "\n" + text` 的 UTF-8 SHA-256（小寫 hex） | 2 MB | `/tts`（使用者身分）、`daily-prep`（secret 金鑰） | 前端（signed URL） | T-021 |
+| `tts` | `<user_id>/<sha256>.mp3`（Azure）或 `<user_id>/<sha256>.wav`（Gemini，v1.33）；`sha256`＝`voice + "\n" + text` 的 UTF-8 SHA-256（小寫 hex） | 5 MB（v1.33，原 2 MB；§4.12.6） | `/tts`（使用者身分）、`daily-prep`（secret 金鑰） | 前端（signed URL） | T-021 |
 | `resume` | `<user_id>/resume/<uuid>.<pdf|docx>` | 10 MB | 前端直接上傳（`POST /resume` 收 `storagePath`、去個資後的文字，以及 §4.21 的檔名與計數） | 沒有人下載；`DELETE /resume` 以使用者身分刪除 | T-036 |
 - **建立方式**：`insert into storage.buckets (id, name, public, file_size_limit) values (…, false, …)`（官方 Creating Buckets 頁的 SQL 寫法），和 `storage.objects` 的 policy 放同一個 migration。理由：同一份 migration 在本機 `supabase db reset` 和正式環境 `supabase db push` 都會套用，兩邊一定一致；config.toml 的 `[storage.buckets.*]` 是本機設定，會不會同步到正式環境：**不確定**，不用它，避免兩個來源。
 - 不設 `allowed_mime_types`：Chrome 送的是 `audio/webm;codecs=opus`，帶參數的 MIME 能不能比對成功**未驗證**；格式由端點的 schema 或前端錄音模組保證。`audio` 的 5 MB 和 §5.7.2 的上限相同。
@@ -650,11 +650,11 @@ export function recordCardReview(client: DbClient, input: RecordReviewInput): Pr
 | bucket | `authenticated` 可以 | 不可以 |
 |---|---|---|
 | `audio` | `select`、`insert` | `update`、`delete`（刪除只由 `purge-audio` 用 secret 金鑰做） |
-| `tts` | `select`、`insert` | `update`、`delete`（內容由雜湊決定，不會改；不清除，見下）。**v1.31**：損壞的快取（0 位元組）也**不**覆寫、不刪除；上傳一律 `upsert: false`，所以不需要 `update` policy（Supabase 文件：`upsert: true` 要 `insert`、`select`、`update` 三種 policy） |
+| `tts` | `select`、`insert` | `update`、`delete`（內容由雜湊決定，不會改；使用者不能刪，清除只由 `purge-audio` 用 secret 金鑰做，v1.33 起建立超過 30 天的物件會被清除，§4.12.7）。**v1.31**：損壞的快取（0 位元組）也**不**覆寫、不刪除；上傳一律 `upsert: false`，所以不需要 `update` policy（Supabase 文件：`upsert: true` 要 `insert`、`select`、`update` 三種 policy） |
 | `resume` | `select`、`insert`、`delete` | `update`（換履歷＝刪舊的、傳新的，§4.9 第 4 點） |
 - **signed URL 有效期**（前端拿到的播放網址；`createSignedUrl` 的秒數）：`tts` 3600 秒；`audio`（T-045 播放舊錄音）600 秒；`resume` 不發 signed URL。
   - TTS 的 signed URL 每次都帶不同的 token 查詢字串；SW 的 TTS cache-first（§9）比對時要**忽略查詢字串**（Workbox `matchOptions: { ignoreSearch: true }`），否則每次都不會命中。物件路徑是內容雜湊，同一路徑內容永遠相同，所以忽略查詢字串是安全的。這條由 T-021 一併改 SW 設定。
-- **TTS 快取鍵**（T-021；v1.12 補上文字正規化和唯一的計算函式，見 §4.19）：快取鍵就是上表的 `sha256(voice + "\n" + text)`，`text` 是 `normalizeTtsText` 之後的文字（已去掉「/」）。所有 TTS（新聞句、跟讀句、改寫全文、字卡）都走這一個規則，不需要對應欄位；`card.tts_path`、`shadow_items[i].tts_path` 只是指向同一個物件的捷徑。`/tts`：先看物件在不在，在就直接發 signed URL，不在才呼叫 Azure、上傳、再發（物件在但損壞時見下面「損壞的 TTS 快取」，v1.31）。「物件在不在」用哪個 Storage API 由 T-021 決定，用假 Storage 測。TTS 不清除：每天約 35 個、每個約 30 KB，一年約 0.4 GB（Storage 免費 1 GB，§10），之後需要時再加清除單。
+- **TTS 快取鍵**（T-021；v1.12 補上文字正規化和唯一的計算函式，見 §4.19）：快取鍵就是上表的 `sha256(voice + "\n" + text)`，`text` 是 `normalizeTtsText` 之後的文字（已去掉「/」）。所有 TTS（新聞句、跟讀句、改寫全文、字卡）都走這一個規則，不需要對應欄位；`card.tts_path`、`shadow_items[i].tts_path` 只是指向同一個物件的捷徑。`/tts`：先看物件在不在，在就直接發 signed URL，不在才呼叫 Azure、上傳、再發（物件在但損壞時見下面「損壞的 TTS 快取」，v1.31）。「物件在不在」用哪個 Storage API 由 T-021 決定，用假 Storage 測。TTS 不清除：每天約 35 個、每個約 30 KB，一年約 0.4 GB（Storage 免費 1 GB，§10），之後需要時再加清除單。**v1.33 起改為 30 天清除**（§4.12.7）。
 - **損壞的 TTS 快取（v1.31；ARC-29；Hansheng 2026-12-08 14:54 同意把 T-030 AC-T30-3 的「覆寫 0 位元組的 TTS 快取」延後到後續單）**：
   - **寫入端與 policy**：`tts` 有三個寫入端。`/tts` 與 `POST /shadow/attempts`（`ensureTtsAudio`）用**使用者身分**（`createTtsStore` → `createUserClient`），受 `storage.objects` 的 RLS 限制，只有 `select`、`insert`；`daily-prep` 用 **secret 金鑰**（`createServiceClient`，繞過 RLS）。所以矛盾對使用者身分的兩個端點**成立**；`daily-prep` 雖然繞過 RLS，但 `TtsStore.upload` 固定 `upsert: false`，物件已存在時 Storage 回「已存在」、程式當成成功，所以它也不會覆寫。**結論：三個寫入端都不能、也不會覆寫既有物件**，§4.18.1 原本的「覆寫」做不到。
   - **T-030 現況（`task/T-030`，未合併）**：`ensureTtsAudio` 遇到 0 位元組（或 `mp3DurationMs` 不是正整數）會重新合成一次並呼叫 `upload`；`upload` 以 `upsert: false` 上傳，已存在時當成成功。因此**本次請求**拿到的是新合成音訊的時長（跟讀評分正確），但物件仍是 0 位元組；`/tts` 之後對同一個 `path` 發 signed URL，前端播到的是空檔。這是已知限制，由下面的後續單處理。
@@ -666,7 +666,7 @@ export function recordCardReview(client: DbClient, input: RecordReviewInput): Pr
     | (b) 換路徑（修復副本） | 損壞時把新合成的音訊寫到同一個雜湊底下的**新 key**，之後讀取改用新 key | 不要 | **採用（後續單做）**：只用 `insert`，符合現有 policy；舊物件不動；新路徑對 SW 是新的快取鍵，不會拿到舊的空檔。 |
     | (c) 刪掉覆寫要求、不寫快取 | 合成後直接回傳 | 不要 | 部分採用為 v1.31 的過渡規則：跟讀評分可行（只用時長）；但 `/tts` 回應的 `audioUrl` 是 signed URL，沒有寫進 Storage 就沒有網址可以簽，要直接回傳音訊就得改回應形狀（G2）。所以不能當最終解法。`upsert` 版本等同 (a)。 |
   - **後續單：TTS 修復副本（編號由 TechLead 定；範圍由 TechLead 寫任務單，我不改 `docs/tasks/T-*.md`）**：
-    - **路徑**：主路徑 `P0 = <user_id>/<h>.mp3`（`h`＝`sha256(voice + "\n" + ttsText)`，不變）；修復副本 `P1 = <user_id>/<h>.r1.mp3`。`StoragePathSchema` 的字元集合含 `.`，P1 合格，不改 schema。
+    - **路徑**：主路徑 `P0 = <user_id>/<h>.mp3`（`h`＝`sha256(voice + "\n" + ttsText)`，不變）；修復副本 `P1 = <user_id>/<h>.r1.mp3`。（v1.33：Gemini 語音改用 `.wav`／`.r1.wav`，§4.12.6。）`StoragePathSchema` 的字元集合含 `.`，P1 合格，不改 schema。
     - **解析順序（寫死；`ensureTtsAudio`、`daily-prep` 預先產生共用）**：①`find(P0)` 回 Storage 錯誤 → 502 `storage_failed`（`op: 'download'`），不合成（不變）。②P0 不存在 → 合成、`insert P0`（不變）。③P0 存在且不損壞 → 用 P0（不變）。④P0 損壞 → `find(P1)`：P1 存在且不損壞 → 用 P1，不合成；P1 不存在 → 合成、`insert P1`、用 P1；P1 也損壞 → 合成一次，本次用合成結果的時長，不再寫入任何物件（只會發生在修復副本也被寫壞時）。⑤`upload` 一律 `upsert: false`；「已存在」（另一個請求剛好先寫）算成功，接著重新 `find` 該路徑：不損壞就用它，損壞就照④往下。
     - **回傳的路徑**：`ensureTtsAudio` 的結果多一個「實際使用的路徑」（P0 或 P1）；`/tts` 用它發 signed URL 並放進回應的 `path`；`daily-prep` 寫進 `shadow_items[i].tts_path` 的也是它。`/shadow/attempts` 只用時長。
     - **記帳**：只有實際呼叫 `synthesize` 才寫 `provider_call`（不變）；④用到既有 P1 時不合成、不記帳。
@@ -694,6 +694,72 @@ export function createServiceClient(env: SupabaseSecretEnv): DbClient & PurgeDbC
   - 這三個由 **T-025a、T-046 中先派工的那張**建立，後做的重用。
   - `paid-consent.ts`（§4.9 第 1 點、T-020）是 `api` 裡唯一用 secret 金鑰的程式：它自行以 `createClient(env.url, env.secretKey, …)` 建立 client，呼叫 `set_paid_consent`，client 不外流。不經 `createServiceClient`，因為後者的 `rpc` 型別只開放 `list_orphan_audio_objects` 與 `audio_paths_in_use`（`PurgeDbClient`，§4.12.2）。
   - 每支 cron 函式在 `config.toml` 都要有 `[functions.<slug>]`：`verify_jwt = false`、`import_map = "./functions/deno.json"`（CLAUDE.md §5 第 16 條），由各自的單加。
+
+#### 4.12.6 Gemini 預設 TTS：路徑副檔名、WAV 時長與損壞判斷（v1.33；ADR-024）
+- **副檔名由語音前綴決定**（只有一個地方決定：`_shared/tts/cache.ts`）：
+  | 語音前綴 | 供應商 | 主路徑 P0 | 修復副本 P1 | 上傳 contentType |
+  |---|---|---|---|---|
+  | `gemini:` | `gemini` | `<user_id>/<h>.wav` | `<user_id>/<h>.r1.wav` | `audio/wav` |
+  | `azure:` | `azure-speech` | `<user_id>/<h>.mp3` | `<user_id>/<h>.r1.mp3` | `audio/mpeg` |
+  - `h`＝`sha256(voice + "\n" + ttsText)` 的小寫 hex，規則不變（§4.19）。語音在雜湊裡，所以 Gemini 與 Azure 的同一句一定是不同物件；舊的 Azure `.mp3` 物件不動。
+  - `ttsObjectPath(userId, voice, ttsText)` 依 `voice` 前綴選副檔名；`ttsRepairPath(path)` 把結尾的 `.mp3` 換成 `.r1.mp3`、`.wav` 換成 `.r1.wav`（其他結尾不會出現；出現時視為程式錯誤，回 `internal`）。`StoragePathSchema` 的字元集合含 `.`，不改 schema。
+  - 判斷路徑格式的純函式 `ttsObjectFormat(path): 'mp3' | 'wav'`，依結尾判斷；`ensureTtsAudio` 與 `daily-prep` 都用它。
+- **WAV 檢查與時長（純函式 `parseTtsWav`，放 `_shared/tts/wav.ts`）**：輸入整個物件的位元組，輸出 `{ dataBytes, durationMs }` 或「不合格」。
+  1. 長度至少 12；位元組 0～3 是 `RIFF`、8～11 是 `WAVE`，否則不合格。
+  2. 從位移 12 開始逐一讀區塊：每塊是 4 B 區塊 id＋4 B 小端序長度 `n`＋`n` B 內容；`n` 是奇數時後面多 1 B 補齊。區塊宣告超出檔尾 → 不合格。
+  3. `fmt` 區塊：內容至少 16 B；音訊格式＝1（PCM）、聲道＝1、取樣率＝24,000、每樣本位元＝16，否則不合格。
+  4. `data` 區塊：大小 `dataBytes`＝min(宣告長度, 檔尾 − 內容起點)；**宣告長度是 `0xFFFFFFFF` 時，資料到檔尾**。`data` 之後的區塊（實測有 `C2PA`，7,708 B）一律忽略，不計入。
+  5. 沒有 `fmt` 或沒有 `data`，或 `dataBytes` < 48（不足 1 ms）→ 不合格。
+  6. `durationMs = Math.round(dataBytes / 48)`（24,000 × 1 × 2 B ＝每秒 48,000 B，即每毫秒 48 B）；結果必須是正整數。
+- **損壞判斷（取代 v1.31 只看大小的做法；兩個格式分開）**：
+  | 格式 | 需要的資訊 | 損壞條件 |
+  |---|---|---|
+  | `.mp3` | `find` 回的 `metadata.size`（現況，`list`） | 大小 0，或 `mp3DurationMs(大小)` 不是正整數（不變） |
+  | `.wav` | **下載整個物件**（不能只看 `metadata.size`：`C2PA` 讓全檔大小不等於音訊大小，而且 C2PA 大小是否固定**不確定**） | 大小 0，或 `parseTtsWav` 不合格 |
+  - `TtsStore` 新增 `download(path): Promise<Result<Uint8Array, AppError>>`；失敗回 `storage_failed`（`op: 'download'`）。`find` 不變。使用者 client 與 secret client 的 `tts` bucket 轉接（`ttsBucketFrom`）都要加上 `download`。
+  - 下載失敗（Storage 錯誤）→ 502 `storage_failed`（`op: 'download'`），不合成、不當成損壞。
+  - 「物件存在且不損壞」的 WAV 快取命中：`durationMs` 用 `parseTtsWav` 的結果。MP3 快取命中：`durationMs` 仍用 `mp3DurationMs(大小)`。
+  - 新合成的結果：直接用 adapter 回的 `TtsResult.durationMs`（Gemini adapter 也用 `parseTtsWav` 算，§5.4.7），不再下載。
+  - `daily-prep` 預先產生跟讀 TTS 用同一套判斷（WAV 也下載檢查），所以不會把損壞的 WAV 寫進 `shadow_items[i].tts_path`。
+- **解析順序**：沿用 v1.31 修復副本的順序（§4.12.1 ①～⑤），只把「損壞」換成上表的判斷，路徑副檔名依格式。修復副本已在 main 實作（`ensureTtsAudio`、`daily-prep`）。
+- **上傳後重新 `find`**：WAV 上傳成功後重新 `find` 只看大小是否為 0；上傳的內容已經由 adapter 驗證過，不再下載。
+- **bucket 上限**：`tts` 的 `file_size_limit` 由 2,097,152 改為 5,242,880（5 MB）。理由：1,000 字元上限（§4.19）約 70 秒，WAV 約 3.4 MB（估算：70 × 48,000 B＋檔頭與 C2PA），2 MB 放不下；5 MB 與 `audio` bucket 相同。`allowed_mime_types` 仍不設；policy 不變（只有 `select`、`insert`）。
+- **migration 規格（時間戳記由任務單固定，必須晚於 main 上所有 migration）**：
+  1. `update storage.buckets set file_size_limit = 5242880 where id = 'tts';`
+  2. 新增 §4.12.7 的兩個 RPC 與權限。
+  3. 不改 policy、不改排程（沿用 `purge-audio-daily`）。
+  4. pgTAP：`tts` 的 `file_size_limit` ＝ 5242880；`tts` 的 policy 仍只有 `select`、`insert`；兩個新 RPC 只有 `service_role` 能執行。原本固定 2 MB 的 pgTAP（`supabase/tests/t021_tts_bucket_test.sql`）要同步改。
+
+#### 4.12.7 tts 快取 30 天清除（v1.33；ADR-024；Hansheng 核准納入）
+- **範圍**：`storage.objects` 中 `bucket_id = 'tts'` 且 `created_at < now − 30 天` 的物件（主路徑與修復副本都算；`.mp3` 與 `.wav` 都算）。`created_at` 是物件建立時間；快取命中不會更新它，所以常用的句子 30 天後也會被刪，下次播放時重新合成。
+- **誰做**：擴充既有 `purge-audio`（每天 03:30 台北，`purge-audio-daily`），在孤兒階段之後加第 4 個階段 `tts`；各階段彼此獨立，一個階段失敗不阻止其他階段。
+- **引用 tts 物件的地方（`origin/main` 查證）**：
+  | 位置 | 寫入者 | 讀取者 | 物件被刪後的行為 |
+  |---|---|---|---|
+  | `daily_plan.shadow_items[*].tts_path`（jsonb） | `daily-prep` 預先產生 | 晨間跟讀頁 `ChallengeSentence`：有值就用 `{kind:'path'}` 直接簽 URL，不經 `/tts` | 簽 URL 或下載失敗 → 顯示播放錯誤，**不會自動改走 `/tts`**，所以要先把捷徑設回 null |
+  | `card.tts_path` | main 上沒有找到寫入處 | 前端沒有用它播放（字卡朗讀用瀏覽器 `speechSynthesis`） | 仍一併設回 null，避免留下指向不存在物件的值 |
+  | `provider_call` | 記帳 | 不含路徑 | 不受影響 |
+  - 其他播放（晨間字卡句、晚上改寫版跟讀）都用 `{kind:'text'}` 走 `POST /tts`。
+- **30 天後重播舊內容**：
+  - 走 `POST /tts` 的播放：`ensureTtsAudio` 的 `find` 回「不存在」→ 重新合成、`insert`、回新的 signed URL，**自然重建快取**。
+  - 走捷徑的晨間跟讀原音：清除時捷徑已設回 null，前端改用 `{kind:'text'}` 走 `POST /tts`，同樣重建。
+  - 清除和播放同時發生的空窗：前端可能拿到已刪物件的路徑而播放失敗，使用者按重試即可；舊計畫的捷徑只在備料時寫入，之後不會再被寫回已刪的路徑。
+  - 已被刪除的物件，`createSignedUrl` 會不會回錯誤：**未驗證**；因為捷徑會先清掉，正常流程不會對已刪物件簽 URL。
+- **安全界線**：
+  1. 只刪 `bucket_id = 'tts'` 的物件；`audio`、`resume` 不碰。
+  2. 只刪 `created_at` 早於 now − 30 天的物件；最近 30 天寫入的物件不會被刪。
+  3. 先清引用、再刪物件：清引用失敗就不刪這一批，隔天重試；刪物件失敗時引用已是 null，播放改走 `/tts`，物件留到隔天再刪。
+  4. 清引用時，若某個主路徑要刪，同一個雜湊的修復副本（`.r1.wav`／`.r1.mp3`）也一起列入要清的路徑（即使副本本身未滿 30 天）；反過來副本要刪時，也把指向它的捷徑清掉。
+  5. 不改 `daily_plan` 的其他欄位、不改計畫狀態。
+  6. 使用者身分仍然不能刪 `tts` 物件（policy 不變）；刪除只由 `purge-audio` 用 secret 金鑰做。
+- **RPC（`security definer`、`set search_path = ''`、只給 `service_role`）**：
+  - `list_expired_tts_objects(p_cutoff timestamptz, p_limit integer) returns table(object_name text, created_at timestamptz)`：列出 `bucket_id = 'tts'`、`created_at < p_cutoff` 的物件，依 `created_at`、`name` 排序，最多 `p_limit` 筆。
+  - `clear_tts_path_refs(p_paths text[]) returns integer`：把 `daily_plan.shadow_items` 中 `tts_path` 在 `p_paths` 裡的元素改成 `"tts_path": null`（其他元素與順序不變；`shadow_items` 不是陣列的列不動），並把 `card.tts_path` 在 `p_paths` 裡的列設為 null；回傳改到的元素與列的總數。
+  - 兩個函式都 `revoke all … from public, anon, authenticated`，`grant execute … to service_role`。
+- **流程（每次執行）**：`cutoff` ＝ now − 30 天。最多 5 次：呼叫 `list_expired_tts_objects(cutoff, 200)`；沒有列就結束。把這批路徑加上它們對應的修復副本路徑（主路徑 `.wav` → `.r1.wav`、`.mp3` → `.r1.mp3`；本身是副本的不加）組成 `p_paths`，呼叫 `clear_tts_path_refs`；成功後用 secret 金鑰對 `tts` bucket 呼叫 `remove(這批路徑)`；`remove` 成功才算 purged。列出或清引用失敗 → 該階段 error（`storage_failed` `op: 'list'` 或 `db_failed`），停止 tts 階段；`remove` 失敗 → 這批算 failed，停止。物件刪掉後下一次列出自然不會再列出，所以不需要游標。
+- **統計與 log**：`PurgeStats` 新增 `tts: PurgeTableStats`（selected／purged／failed）；`PurgePhase` 新增 `'tts'`。成功回應 200 的 body 多 `tts` 一項（`purge-audio` 只由排程呼叫，不是前端契約）。log 仍只寫一行，在 `orphan` 之後加 `tts=<s>/<p>/<f>`。
+- **前端與 SW**：不改。SW 的 TTS cache-first 保留 7 天（ADR-007），比 30 天短；SW 仍有快取時照常播放。
+- **容量估算（未驗證）**：一位使用者每天約 35 個物件；WAV 一句約 150 KB 時，30 天約 160 MB，在 Storage 免費 1 GB 內。
 
 #### 4.12.2 `purge-audio`（T-046）
 | 檔案 | 內容 | 建立的單 |
@@ -1056,7 +1122,7 @@ export function preparePlan(deps: PlanDeps, userId: UserId, planDate: PlanDate):
 - **一份設定快照，兩個入口共用**：
   - 設定：`daily-prep` 經 `PlanStore.readProviderSettings()`（§4.12.5，帶 `user_id`，唯讀）；`POST /plan/today` 經 `SettingsStore.read()`（使用者 client）。兩者都用同一個純函式 `parseProviderPick`（`_shared/settings/provider-settings.ts`，T-055）解析六個鍵：`llm`、`stt`、`pronunciation`、`tts`、`paid_consent_at`、`monthly_paid_cap_ntd`；其他鍵（`srs`、`news`…）忽略。`{}` 或缺鍵＝沒有自訂，取 contracts schema 的預設值；任何一個鍵不合格 → `internal`，**不退回預設值**（§4.15.1、ADR-003）。
   - 用量：`sumPaidUsageThisMonthNtd`（§4.15.6；`daily-prep` 見 §4.12.5，`/plan/today` 經 `settingsStore.paidUsageThisMonthNtd`），每個使用者每次備料只算一次。
-  - `registry.resolve('llm', pick, 用量)` 與 `registry.resolve('tts', pick, 用量)` 用**同一份** `pick` 和同一個用量。語音是 `pick.tts.voice`：供應商與語音來自同一份快照，不會出現「A 供應商的語音交給 B 供應商」。`DEFAULT_TTS_VOICE` 仍是 `azure:en-US-AvaNeural`（§4.19），不改。
+  - `registry.resolve('llm', pick, 用量)` 與 `registry.resolve('tts', pick, 用量)` 用**同一份** `pick` 和同一個用量。語音是 `pick.tts.voice`：供應商與語音來自同一份快照，不會出現「A 供應商的語音交給 B 供應商」。`DEFAULT_TTS_VOICE` 仍是 `azure:en-US-AvaNeural`（§4.19），不改。**v1.33**：`DEFAULT_TTS_VOICE` 改為 `gemini:Kore`，預設供應商改為 `gemini`（§4.19、ADR-024）；規則本身不變：供應商與語音仍來自同一份快照。
   - `daily-prep` 與 `/plan/today` 都不再 import `DEFAULT_SETTINGS`（只剩 registry 自己的預設）。這是最終狀態；過渡期：用量接線（T-020-fix2）仍可暫用 `DEFAULT_SETTINGS`，且不得傳字面 0；拿掉 `DEFAULT_SETTINGS` 由 T-055（`/plan/today`、`/tts`）與之後的 `daily-prep` 讀設定單完成。
 - **認領成功後才用結果**（§4.13.2）：任何一步失敗（讀設定、解析、取用量、`resolve`）都不在認領前結束，而是把錯誤放進 `PlanDeps.llm`、`tts`（讀設定、解析、取用量失敗時兩格都放同一個錯誤；`resolve` 失敗則只放該能力的錯誤）。`claimPlan` 回 `existing` 時兩格都不看。認領成功才依下表處理。T-061a 期間 `PlanDeps.llm` 仍是 `Result<RewriteDeps, AppError>`，T-061a 不改此型別（其 `prepareNoon` 不讀 `llm`）；T-025b v1.4 才改成 `PlanLlmFailure`（§4.14.6）。寫計畫 `failed` 時用 `failure.error`，T-055 的 kind／step 不變。
   | 認領成功之後的情況 | 結果 |
@@ -1387,7 +1453,7 @@ export const ProviderSettingsSchema = z.object({
     provider: SpeechProviderIdSchema.default('azure-speech'),
     scoring: z.boolean().default(true),        // false＝「不評分」（ADR-004 的替代方案；§4.18）
   }).prefault({}),
-  tts: z.object({ provider: TtsProviderIdSchema.default('azure-speech'), voice: VoiceIdSchema.default('azure:en-US-AvaNeural') }).prefault({}),
+  tts: z.object({ provider: TtsProviderIdSchema.default('gemini'), voice: VoiceIdSchema.default('gemini:Kore') }).prefault({}),   // v1.33（原 'azure-speech'、'azure:en-US-AvaNeural'；ADR-024）
 });
 
 export const SettingsSchema = ProviderSettingsSchema.extend({
@@ -1402,6 +1468,7 @@ export type Settings = z.infer<typeof SettingsSchema>;
 ```
 - **為什麼每個供應商欄位各自列 enum，而不是全部用 `ProviderIdSchema`**：`llm.provider = 'groq'` 之類的組合不會通過驗證，錯的設定存不進去（§3.2「錯的程式寫不出來」）。各能力可用的供應商照 §5.3 和 `registry.ts` 已有的 adapter；registry 仍然保留它自己的 `not_configured` 檢查。
 - **讀**：`SettingsSchema.parse(profile.settings)`。資料庫裡是 `{}` 或缺鍵時，都由預設值補上，所以舊資料不用 migration。讀到不合格的值（理論上不會，因為寫入都經過驗證）→ 回 `internal`，**不**默默換成預設值。
+- **v1.33 已存設定的影響（ADR-024 決定 6）**：`POST /settings` 會把合併後的**整份**設定寫回 `profile.settings`（§4.15.2），所以只要使用者存過任何設定，`tts` 就會以當時的值（`provider: 'azure-speech'`、`voice: 'azure:en-US-AvaNeural'`）明確存在資料庫裡。改 schema 預設值只影響 `{}` 或沒有 `tts` 鍵的列；已明確存了 Azure TTS 的使用者不會自動改成 Gemini，在沒有 Azure 金鑰的正式環境會得到 `not_configured`。**本版不用 migration 改使用者設定**；是否需要一次性修正，由 SRE 查正式環境的 `profile.settings` 後交 Hansheng 決定。使用者也可以在設定頁手動改成 Gemini。
 - **「不評分」放在 `pronunciation.scoring`**，不新增供應商 ID：`registry.ts` 和 `PROVIDER_TIERS` 都不用改；「不評分」也不是一個供應商，而是「這一步不呼叫發音評估」。
 
 #### 4.15.2 `POST /settings` 的修改規則（patch）
@@ -1703,7 +1770,7 @@ export type ChunkHits = z.infer<typeof ChunkHitsSchema>;
 - **跨裝置**：存在 `profile`，所以兩台裝置看到的是同一份。在 A 手機看過，B 電腦就不會再出現。
 - **流程**：結果頁算出 Mastered 累積數 `n`（§4.8.4）；對每個刻度 `t`，`n ≥ t` 而且 `t` 不在 `m2_seen` 裡 → 顯示里程碑，同時送 `POST /settings { ui: { m2_seen: [t] } }`（伺服器取聯集，4.15.2 第 4 點）。送出失敗就下次再顯示一次（寧可多出現一次，也不要漏掉）。
 - **數量回落後再跨過**：**不再出現**，因為 `m2_seen` 只能加不能刪。Mastered 是終點狀態（§4.3），只有刪卡才會讓數量變少；刪卡後再跨過同一個刻度，不算新的達成。刻線照樣是金色（只看 `n ≥ t`）。
-- 這是產品行為的解讀，列「待 Hansheng 決定」；契約兩種做法都一樣（要「再出現」的話，只要在刪卡時把 `m2_seen` 裡大於新數量的刻度拿掉，而那需要刪卡功能，目前沒有）。
+- 這是產品行為的解讀；**已定案：不再出現**（TASKS v1.61 依 #96 採用的決定，T-042b 已照此實作並完成；v1.33 同步，拿掉原本的「待 Hansheng 決定」）。契約兩種做法都一樣（要「再出現」的話，只要在刪卡時把 `m2_seen` 裡大於新數量的刻度拿掉，而那需要刪卡功能，目前沒有）。
 
 #### 4.16.5 跟讀改寫版計 3 遍（T-042；AC-17）
 - 用 §9.3 的跟唸計次規則（和早上同一個函式），目標次數是 3；可以手動 +1。滿 3 次才能按「切換到無稿提示模式」。計次只存在前端，不寫資料庫（AC-17 沒有要記錄）。
@@ -1814,21 +1881,21 @@ export const ShadowAttemptMetaSchema = z.object({
   | 寫列失敗 | 500 `db_failed` | 物件已在 Storage，留給 §4.12.2.1 | 否 |
 
 ### 4.19 TTS：`/tts` 契約、快取鍵、預設語音、前端播放器（v1.12；T-021、T-025b；回覆 #97 待確認 5；ADR-018 決定 5）
-- **預設語音**：`azure:en-US-AvaNeural`，就是 §4.15.1 `settings.tts.voice` 的預設值（v1.11 已定）。
+- **預設語音**：`azure:en-US-AvaNeural`，就是 §4.15.1 `settings.tts.voice` 的預設值（v1.11 已定）。**v1.33 起改為 `gemini:Kore`**（預設供應商 `gemini`，ADR-024）；下面各點的規則不變，只換常數值。
   - 常數 `DEFAULT_TTS_VOICE` 放在 contracts `src/tts.ts`；`ProviderSettingsSchema` 的 `tts.voice` 用它當預設，**全專案只寫這一次**。
   - `/tts` 和 `daily-prep`（T-025b）都讀 `profile.settings.tts.voice`（`/tts` 經 `TtsStore.readVoice`；`daily-prep` 經 `parseProviderPick` 的 `pick.tts.voice`，§4.13.4），欄位相同、預設值都是 `DEFAULT_TTS_VOICE`，所以同一位使用者兩邊一定是同一個語音，快取會命中。
   - `SettingsSchema` 是 T-020 建的；T-021 若比 T-020 先做，先在 `settings.ts` 建 `TtsSettingsSchema`（只有 `provider`、`voice` 兩欄，照 §4.15.1），T-020 再把它組進 `ProviderSettingsSchema`，形狀不變。
-  - 用哪個聲音是產品選擇：**PM 可以改預設值**（只改 `DEFAULT_TTS_VOICE`）。語音名稱本身仍是**未驗證**（A-004）。
+  - 用哪個聲音是產品選擇：**PM 可以改預設值**（只改 `DEFAULT_TTS_VOICE`）。語音名稱本身仍是**未驗證**（A-004）。v1.33：`gemini:Kore` 已於 2026-12-22 實測可合成（ADR-024）。
   - `/tts` 的請求**不帶** `voice`（v1.10 §5.1 的 `{text, voice}` 改掉）：語音只從設定讀，避免前端和 `daily-prep` 用了不同的語音而對不上快取。
 - **快取鍵**（取代 §4.12.1 那一條的寫法，規則相同、補上正規化）：
   - `ttsText = normalizeTtsText(text)`：去掉「/」（`stripBreaks`，§11.3）→ Unicode NFC → 連續空白（含換行）換成一個空白 → trim。contracts `tts.ts` 的純函式。
-  - 物件路徑＝`<user_id>/<sha256(voice + "\n" + ttsText) 的小寫 hex>.mp3`（`tts` bucket，§4.12.1）。
+  - 物件路徑＝`<user_id>/<sha256(voice + "\n" + ttsText) 的小寫 hex>.mp3`（`tts` bucket，§4.12.1）。v1.33：副檔名依語音前綴，`gemini:` 用 `.wav`、`azure:` 用 `.mp3`（§4.12.6）。
   - 算路徑的函式只有一個：`_shared/tts/cache.ts` 的 `ttsObjectPath(userId, voice, ttsText): Promise<StoragePath>`（用 Web Crypto `crypto.subtle.digest`，Deno 和 Node 都有）。`/tts` 和 `daily-prep` 都呼叫它，不各自組字串。
   - 測試：同一句帶「/」和不帶「/」、多空白和單空白、NFC 和 NFD，算出同一個路徑。
 - **`/tts` 的 schema**（contracts **新增 `src/tts.ts`**，`index.ts` 加 export；和 `api.ts` 同層）：
 ```ts
 export const TTS_TEXT_MAX_CHARS = 1000;
-export const DEFAULT_TTS_VOICE: VoiceId = 'azure:en-US-AvaNeural';
+export const DEFAULT_TTS_VOICE: VoiceId = 'gemini:Kore';   // v1.33（原 'azure:en-US-AvaNeural'）
 export function normalizeTtsText(text: string): string;
 export const TtsRequestSchema = z.object({
   text: z.string().transform(normalizeTtsText).pipe(z.string().min(1).max(TTS_TEXT_MAX_CHARS)),
@@ -2521,8 +2588,12 @@ export const STT_MODEL_IDS = ['whisper-large-v3-turbo', 'gemini-3.5-transcribe',
 export const SttModelIdSchema = z.enum(STT_MODEL_IDS);
 export type SttModelId = z.infer<typeof SttModelIdSchema>;
 
-/** 語音 ID 帶供應商前綴，adapter 可以用 Extract<VoiceId, `azure:${string}`> 只接受自家語音。語音名稱未驗證，由 TTS adapter 單驗證後才能改。 */
-export const VOICE_IDS = ['azure:en-US-AvaNeural', 'azure:en-US-AndrewNeural', 'gemini:Kore', 'gemini:Puck'] as const;
+/** 語音 ID 帶供應商前綴，adapter 可以用 Extract<VoiceId, `azure:${string}`> 只接受自家語音。語音名稱未驗證，由 TTS adapter 單驗證後才能改。v1.33：30 個 Gemini 名稱已於 2026-12-22 由 GET /v1beta/voices 確認存在（ADR-024）。 */
+export const VOICE_IDS = [
+  'azure:en-US-AvaNeural', 'azure:en-US-AndrewNeural',
+  // v1.33：Gemini 官方 30 個內建語音（順序照官方語音表；ADR-024）
+  'gemini:Zephyr', 'gemini:Puck', 'gemini:Charon', 'gemini:Kore', 'gemini:Fenrir', 'gemini:Leda', 'gemini:Orus', 'gemini:Aoede', 'gemini:Callirrhoe', 'gemini:Autonoe', 'gemini:Enceladus', 'gemini:Iapetus', 'gemini:Umbriel', 'gemini:Algieba', 'gemini:Despina', 'gemini:Erinome', 'gemini:Algenib', 'gemini:Rasalgethi', 'gemini:Laomedeia', 'gemini:Achernar', 'gemini:Alnilam', 'gemini:Schedar', 'gemini:Gacrux', 'gemini:Pulcherrima', 'gemini:Achird', 'gemini:Zubenelgenubi', 'gemini:Vindemiatrix', 'gemini:Sadachbia', 'gemini:Sadaltager', 'gemini:Sulafat',
+] as const;
 export const VoiceIdSchema = z.enum(VOICE_IDS);
 export type VoiceId = z.infer<typeof VoiceIdSchema>;
 ```
@@ -2745,7 +2816,7 @@ export type PaidConsent = Brand<{ readonly grantedAt: string; readonly monthlyCa
 | `POST /evening/upgrade` | `{answerId, chunkIndexes}` → 新字卡（v1.32：`chunkIndexes` 是整數陣列，元素是該首答 `upgrade_chunks` 的索引，0 起算；可為空陣列；有超出範圍、重複或不是整數 → 400 `validation`。成功時把索引記在首答列 `diagnosis.selected_upgrade_indexes`，§4.16.6 第 1 點）（`priority_new=true`；v1.27：已收藏且仍是新卡時只把 `priority_new` 設為 true，`alreadyCollected = true`；已進入學習的卡不更新任何欄位，§4.22.6） | ≤ 2 s | AC-16、AC-07 |
 | `POST /resume` | `{storagePath, redactedText, originalFilename, piiRemoved}` → `Question[15～20]`（§5.8.6、§4.21） | ≤ 60 s | AC-11 |
 | `DELETE /resume` | — → `{deleted: true}`（先刪 Storage 原檔、再刪列與 `redacted_text`；舊題標 retired；順序與重試見 §4.9 第 4 點；沒有履歷列仍 404） | ≤ 5 s | AC-12 |
-| `POST /tts` | `TtsRequest {text}` → `TtsResponse {audioUrl, path, durationMs, cached, meta}`（語音從設定讀、不帶在請求裡；上限 1,000 字元；有快取就直接回；未同意或達上限 → 403 `paid_not_allowed`，沒有認領、不改用其他供應商；§4.19） | ≤ 3 s | AC-04、AC-05、AC-10、AC-17 |
+| `POST /tts` | `TtsRequest {text}` → `TtsResponse {audioUrl, path, durationMs, cached, meta}`（語音從設定讀、不帶在請求裡；上限 1,000 字元；有快取就直接回；未同意或達上限 → 403 `paid_not_allowed`，沒有認領、不改用其他供應商；§4.19） | ≤ 3 s | AC-04、AC-05、AC-10、AC-17 |（v1.33：預設改 Gemini WAV；時間預算是否仍 ≤ 3 s **未驗證**，實測單次合成 1.8～2.6 s，另加 Storage 操作）
 | `GET /settings` | — → `SettingsResponse`（`{settings, slotStart, paidUsageThisMonthNtd}`，§4.15.6）；未登入 401 | ≤ 1 s | AC-09、AC-24、AC-25、NFR-03 |
 | `POST /settings` | `SettingsPatch` → `SettingsResponse`（合併規則 §4.15.2；伺服器用 `SettingsSchema` 驗證：付費同意（ADR-003）、`srs` 間隔規則（§4.2）、`news` 輪替（§11.2））；付費同意與月上限經 `_shared/db/paid-consent.ts` 呼叫 `set_paid_consent()`（§4.9）；`paidUsageThisMonthNtd` 即時加總（§4.15.6） | ≤ 1 s | AC-09、AC-24、AC-25 |
 | `POST /checkins` | `CheckinEvent`（`{planDate, slot, step, status}`）→ 204；冪等（重送同一事件視為成功）；`planDate` 只能是台北今天或昨天；`opened` 只在當下的時段內才寫（§4.15.3） | ≤ 1 s | AC-04、AC-21、AC-26、M1 |
@@ -2817,6 +2888,8 @@ export type Route = (req: Request, ctx: AuthContext, deps: RouteDeps) => Promise
 | STT（晚上） | Groq `whisper-large-v3-turbo` | Gemini `gemini-3.5-transcribe`、Azure STT F0 | MVP 不提供（需要時走變更路線） |
 | 發音評分＋跟讀辨識 | Azure Pronunciation Assessment（F0） | 「不評分」模式（只用 STT 算正確率與語速；發音分數顯示「無」） | Azure S0 |
 | TTS | 備料時預產生：Azure Neural TTS（F0）；即時：瀏覽器 Web Speech `speechSynthesis` | Gemini `gemini-3.8-flash-lite-tts` | — |
+
+**v1.33（ADR-024）**：預產生 TTS 的預設改為 **Gemini `gemini-3.8-flash-tts`**（共用 `GEMINI_API_KEY`）；Azure Neural TTS（F0）改為可手動切換的選項（需設定 Azure 金鑰與 region）。即時 TTS（AC-10）仍是瀏覽器 `speechSynthesis`。不自動切換供應商（ADR-003）。
 
 
 ### 5.4 Gemini adapter 契約（T-015；ADR-012）
@@ -2922,6 +2995,43 @@ export function createGeminiProvider(deps: GeminiDeps): LlmProvider;
 - `promptFeedback.blockReason` 有值：產生 `done`，`finishReason: 'safety'`，`usage: null`（照草案；**未驗證**）。
 - 串流結束，但一直沒有 `finishReason`：`invalid_response`。
 - 呼叫端提前停止讀取（`for await` 中斷）：adapter 要中止底層請求，不再產生任何東西。
+
+#### 5.4.7 Gemini TTS adapter 契約（v1.33；ADR-024）
+- **檔案**：`supabase/functions/_shared/providers/gemini/tts.ts`（新檔；對外由 `gemini/index.ts` 匯出工廠）。只用 `fetch`，不用 SDK（§5.2）；遵守 §5.5 共用規則（逾時必要、金鑰只放標頭、不自動重試、錯誤訊息把金鑰換成 [redacted]、回應 schema 寬鬆）。
+- **介面**：
+  - `createGeminiTtsProvider(deps: { apiKey: string; fetch: typeof fetch }): TtsProvider`；`id: 'gemini'`、`capability: 'tts'`、`tier: 'free'`、`displayName: 'Gemini'`。工廠不發請求、不讀環境變數。
+  - 模型固定 `gemini-3.8-flash-tts`，寫在 adapter 內的常數，不放進設定。
+  - `gemini-paid` 的 TTS 不建（MVP 不提供）。
+- **請求（REST；必須用 `v1beta`，實測 `/v1` 回 400）**：
+  - `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent`
+  - 標頭：`x-goog-api-key: <GEMINI_API_KEY>`、`Content-Type: application/json`。
+  - body：
+    - `contents: [{ role: 'user', parts: [{ text: <原文> }] }]`
+    - `generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice: <語音名稱> } } }`
+  - 不送 `speech_metadata`、不送 `responseFormat`、不送 `responseMimeType`（實測 `responseMimeType` 設 `audio/wav` 或 `audio/mp3` 會 400）。不指定格式時預設回 WAV（**已實測**）。
+  - `text` 是呼叫端傳入、已去掉「/」的文字，原樣放入；3.8 會照原文念。
+- **voice 轉換**：`VoiceId` 必須以 `gemini:` 開頭，去掉前綴就是 `voice` 的值（`gemini:Kore` → `Kore`）。不是 `gemini:` 開頭 → 不發請求，回 `not_configured`（訊息 `voice not supported by gemini: <VoiceId>`）。
+- **回應**：
+  - 200：取 `candidates[0].content.parts` 中第一個有 `inlineData` 的 part；沒有 → `invalid_response`。
+  - `inlineData.mimeType` 必須以 `audio/wav` 開頭，否則 `invalid_response`。
+  - base64 解碼後用 `parseTtsWav`（§4.12.6）檢查；不合格或解碼失敗 → `invalid_response`。
+  - 成功：`TtsResult = { audio: 解碼後的完整位元組（含 C2PA，原樣保存）, mime: 'audio/wav', durationMs: parseTtsWav 的 durationMs }`。
+- **錯誤對應**：沿用 §5.4.4 的表（HTTP 狀態＋錯誤內容），`capability` 是 `'tts'`，差別如下：
+  | 情況 | kind |
+  |---|---|
+  | 沒有 `GEMINI_API_KEY`（`loadGeminiKey` 失敗） | `not_configured` |
+  | 語音不是 `gemini:` 開頭 | `not_configured` |
+  | 404（模型不存在） | `not_configured` |
+  | 400（含不存在的語音名稱；實測訊息 `Request contains an invalid argument.`） | `unavailable` |
+  | 429 | 照 §5.4.4：每日額度 → `quota_exhausted`；其他 → `rate_limited`（Gemini TTS 的 429 內容**未驗證**） |
+  | 401、403、金鑰錯誤 | `auth` |
+  | 自己逾時、408、504 | `timeout` |
+  | 5xx、網路錯誤 | `unavailable` |
+  - 不新增錯誤種類。錯誤 HTTP 狀態依 §5.0.4 錯誤碼對照表。
+- **逾時**：呼叫端傳入 `timeoutMs`；`/tts` 與跟讀目前是 `TTS_TIMEOUT_MS = 8000`。實測單次 1.8～2.6 s（單次量測，p95 **未驗證**）。
+- **provider_call**：`model` 欄仍寫 null（現況），不因 Gemini TTS 改變。
+- **樣本測試**：用 2026-12-22 實測的形狀做假 `fetch` 樣本（WAV 含 C2PA、400、404），測試不連網。
+- **接線**：`providers/wiring.ts` 在 `loadGeminiKey` 成功時，除了 Gemini LLM，也把 `createGeminiTtsProvider({ apiKey, fetch })` 放進清單；沒有金鑰時兩者都不放，`resolve('tts', …)` 回 `not_configured`。`loadGeminiKey` 失敗時錯誤的 `capability` 目前寫死 `'llm'`；TTS 使用時應改成呼叫端的能力（`'tts'`），訊息仍只含變數名稱。`registry.ts` 依「能力＋id」尋找，不必改。
 
 ### 5.5 語音 adapter 的共用規則（T-016、T-017；ADR-015）
 本節和 §5.6、§5.7 是 T-016（Groq）、T-017（Azure Speech）任務單要引用的介面與行為。決策理由見 ADR-015。
@@ -3261,7 +3371,43 @@ z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanF
   | `azure:en-US-AndrewNeural` | Andrew（男聲） |
   | `gemini:Kore` | Kore（女聲） |
   | `gemini:Puck` | Puck（男聲） |
-  - 尚未手動選過時，預設仍是 `azure:en-US-AvaNeural`（`DEFAULT_TTS_VOICE`，§4.19）。切換朗讀供應商時，聲音清單只列出該供應商的語音（前綴 `azure:`／`gemini:`）。
+  - 尚未手動選過時，預設仍是 `azure:en-US-AvaNeural`（`DEFAULT_TTS_VOICE`，§4.19）。
+  - **v1.33（ADR-024）**：預設改為 `gemini:Kore`。`VOICE_IDS` 加入 Gemini 官方 30 個內建語音，顯示名稱如下（性別依 2026-12-22 `GET /v1beta/voices` 回傳的 `gender`；上面 4 列不變）：
+
+  | `VoiceId` | 顯示名稱 |
+  |---|---|
+  | `gemini:Zephyr` | Zephyr（女聲） |
+  | `gemini:Puck` | Puck（男聲） |
+  | `gemini:Charon` | Charon（男聲） |
+  | `gemini:Kore` | Kore（女聲） |
+  | `gemini:Fenrir` | Fenrir（男聲） |
+  | `gemini:Leda` | Leda（女聲） |
+  | `gemini:Orus` | Orus（男聲） |
+  | `gemini:Aoede` | Aoede（女聲） |
+  | `gemini:Callirrhoe` | Callirrhoe（女聲） |
+  | `gemini:Autonoe` | Autonoe（女聲） |
+  | `gemini:Enceladus` | Enceladus（男聲） |
+  | `gemini:Iapetus` | Iapetus（男聲） |
+  | `gemini:Umbriel` | Umbriel（男聲） |
+  | `gemini:Algieba` | Algieba（男聲） |
+  | `gemini:Despina` | Despina（女聲） |
+  | `gemini:Erinome` | Erinome（女聲） |
+  | `gemini:Algenib` | Algenib（男聲） |
+  | `gemini:Rasalgethi` | Rasalgethi（男聲） |
+  | `gemini:Laomedeia` | Laomedeia（女聲） |
+  | `gemini:Achernar` | Achernar（女聲） |
+  | `gemini:Alnilam` | Alnilam（男聲） |
+  | `gemini:Schedar` | Schedar（男聲） |
+  | `gemini:Gacrux` | Gacrux（女聲） |
+  | `gemini:Pulcherrima` | Pulcherrima（中性） |
+  | `gemini:Achird` | Achird（男聲） |
+  | `gemini:Zubenelgenubi` | Zubenelgenubi（男聲） |
+  | `gemini:Vindemiatrix` | Vindemiatrix（女聲） |
+  | `gemini:Sadachbia` | Sadachbia（男聲） |
+  | `gemini:Sadaltager` | Sadaltager（男聲） |
+  | `gemini:Sulafat` | Sulafat（女聲） |
+  - Pulcherrima 的 `gender` 是 `neutral`，PRD AC-24 的格式只寫「女聲或男聲」，所以顯示「中性」是建議值，由 PM 決定。
+  - 設定頁「聲音」下拉照現有規則只列出該供應商前綴的語音；選 Gemini 時列出 30 個。這和 30 個語音在同一張實作單完成，不另開單。切換朗讀供應商時，聲音清單只列出該供應商的語音（前綴 `azure:`／`gemini:`）。
   - Kore／Puck 的性別依 Google Cloud Gemini-TTS 官方語音表；Ava／Andrew 與設定頁已採用的標示一致。識別值本身仍未驗證（A-004）。本表只定畫面顯示，不改模型選擇。
 - **「付費」標籤看供應商，不看模型**：`PROVIDER_TIERS[provider] === 'paid'`（`registry.ts`，T-020 後搬到 contracts）。`gemini-3.8-flash` 本身不是付費模型，用免費的 `gemini` 呼叫它就是免費（每天 20 次，§10）；用 `gemini-paid` 才算付費。所以 Designer 寫的「付費模型」在畫面上要寫成「{供應商名稱}・{模型名稱}」，付費標籤跟著供應商。
 - 結果頁的 `meta`（§5.1「所有 AI 結果回應都帶 `meta`」）帶的是 ID，前端用這張表轉成名稱（AC-24）。
@@ -3301,10 +3447,10 @@ z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanF
 | `SUPABASE_URL` | 自動注入 | supabase-js client |
 | `SUPABASE_PUBLISHABLE_KEYS`（JSON，取 `default`；備援 `SUPABASE_PUBLISHABLE_KEY`） | 自動注入 | 驗 JWT、以使用者身分查表（RLS） |
 | `SUPABASE_SECRET_KEYS`（JSON，取 `default`；備援 `SUPABASE_SECRET_KEY`） | 自動注入 | 只給 `daily-prep`、`purge-audio`，以及 `api` 的 `_shared/db/paid-consent.ts`（§4.9、ADR-010 修訂 1） |
-| `GEMINI_API_KEY` | Hansheng（沒有連結帳單的專案） | `config/provider-keys.ts` 的 `loadGeminiKey`（只有 `providers/wiring.ts` 呼叫，金鑰以參數傳給 Gemini adapter；§5.4） |
+| `GEMINI_API_KEY` | Hansheng（沒有連結帳單的專案） | `config/provider-keys.ts` 的 `loadGeminiKey`（只有 `providers/wiring.ts` 呼叫，金鑰以參數傳給 Gemini adapter；§5.4）。v1.33 起 Gemini TTS 也用同一把（§5.4.7），不新增金鑰 |
 | `GEMINI_PAID_API_KEY` | Hansheng（MVP 不設定） | 只有 `config/paid.ts` |
 | `GROQ_API_KEY` | Hansheng | Groq adapter |
-| `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | Hansheng | Azure Speech adapter |
+| `AZURE_SPEECH_KEY`、`AZURE_SPEECH_REGION` | Hansheng | Azure Speech adapter。v1.33：正式環境可以不設；此時 Azure 的 TTS 與發音評分回 `not_configured`，預設 TTS 是 Gemini，不受影響 |
 | `APP_ALLOWED_ORIGINS` | Hansheng（逗號分隔；本機 `http://localhost:5173`） | `api` 的 CORS |
 - 不使用：`SUPABASE_ANON_KEY`、`SUPABASE_SERVICE_ROLE_KEY`（年底淘汰）、`SUPABASE_DB_URL`（不直連 Postgres）、`SUPABASE_JWKS`。
 - 前端（T-018）：`VITE_SUPABASE_URL`、`VITE_SUPABASE_PUBLISHABLE_KEY`。
@@ -3605,6 +3751,7 @@ export function countUtterances(levelsDb: readonly number[], config: VadConfig):
 | Gemini `3.8-flash` | 5 RPM、20 RPD | 只在設定選它做診斷時用，每天 2～4 次 | 勉強；超過即顯示錯誤 |
 | Groq Whisper | 20 RPM、2,000 RPD、7,200 音訊秒/小時、28,800 音訊秒/天；單次 <10 s 以 10 s 計 | 晚上 2 段 × 3 分 ≈ 360 秒 | 足夠 |
 | Azure Speech F0 | STT（含發音評分）每月 5 小時；Neural TTS 每月 50 萬字元 | 跟讀 5 句 × ~3 次 × ~8 s ≈ 2 分/天 ≈ 1 小時/月；TTS 約 5 千字元/天 ≈ 15 萬/月 | 足夠 |
+| Gemini `gemini-3.8-flash-tts`（v1.33 預設 TTS） | 免費層免費；RPM／RPD 官方 rate-limits 頁沒有列出，要看 AI Studio 儀表板：**不確定**。和 LLM 共用同一個專案，額度是否互相影響：**不確定** | TTS 每天約 35 次（估算，沿用 §4.12.1 的每天約 35 個） | **不確定**；額度不夠時使用者可在設定頁手動切回 Azure（需 Azure 金鑰） |
 | Supabase Free | DB 500 MB、Storage 1 GB、egress 5 GB、Edge Function 每月 50 萬次；**7 天沒活動會暫停** | 錄音 90 天約 0.2 GB（估算） | 足夠；暫停風險已接受（Q-19） |
 
 ## 11. 新聞來源與每日類別輪替（Q-11、Q-16）
@@ -3999,6 +4146,7 @@ Q-14～Q-20 已於 2026-11-22 G2 由 Hansheng 決定（答案見 `docs/OPEN_QUES
 | v1.9.1 | 2026-11-26 | TechLead 寫 T-018 時的兩點：<br>• §7 登入只用 email＋密碼，刪掉「或 magic link」。理由：內建寄信每小時 2 封、沒有 SLA；Android 上信裡的連結開在 PWA 還是瀏覽器未驗證；E2E 不用收信；PRD 沒有要求<br>• §2 測試列補上前端元件測試用 `jsdom`＋Testing Library（ADR-001 修訂 1）；根目錄 `engines.node` 由 T-018 收緊到 jsdom 的要求（`^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`，幕僚長 2026-11-26 20:24 決定） |
 | v1.10 | 2026-11-27 | 產品單契約缺口第一批（TechLead 9 項＋2026-11-27 契約缺口稽核）：新增 ADR-015、ADR-016。<br>• §5.5～§5.7：Azure Speech（發音評估＋TTS，T-017）與 Groq Whisper（T-016）的請求、回應欄位、錯誤對應；不開 PoC、照官方文件實作、測試標「未驗證」；A-002 不再是 T-016 的前提，Azure 實測編為 A-004，兩者都改成之後的驗證<br>• §4.10 種子庫匯入規則（T-024）與第 1 批抽查樣本（T-050，`mulberry32` 固定種子）<br>• §4.11 `POST /reviews`：`card_review.review_date`＋unique、`record_card_review` SQL 函式（T-032）<br>• §4.12 bucket（`audio`、`tts`、`resume`）、Storage RLS、signed URL 有效期、TTS 快取鍵、secret 金鑰 client、`purge-audio`（T-046）與 `daily-prep` 排程<br>• §4.13 contracts `plan.ts`（`DailyPlan`、`shadow_items` 元素、`failure`）與備料並發（主鍵認領＋租約，T-025a）；§4.13.3 T-025 拆成 T-025a（不做預先產生 TTS、種子補位、中午素材 LLM）與 T-025b（Hansheng 2026-11-27 決定），契約在 T-025a 定好<br>• §4.14 中午題目（依 PRD v1.5（PR #90，head `4b88c04`）AC-07、AC-08、Q-39、Q-40）：題型由卡片狀態決定（`selectNoonMode`）；簡單句、干擾選項、中文情境、語塊由 `daily-prep` 一次批次 LLM 呼叫產生，逐張檢查、不合格的欄位設成 null；打散用固定種子並保證和原句不同；全部存進 `daily_plan.noon_items`，`card`／`seed_chunk` 不加欄位；卡片沒有例句或中文意思時，同一次呼叫暫時補上（不寫回卡片，永久補齊屬第二張 G2 的 T-027）；自行回想的題幹依序用簡單句 → 克漏字句 → 中文意思；兩者都沒有的卡順延到隔天，依 AC-07 補位、補位卡不再呼叫 LLM；§10 Gemini 每日呼叫數加 1<br>• §9.2 `holdUpdatePrompt`、錄音不分段寫入 IndexedDB<br>• §5.1.1 route 形狀（`RouteDeps`、`Route`、body 驗證、新依賴一律加在 `RouteDeps`；依 T-053（TechLead）、Architect 核可）<br>• §3 新增 `_shared/plan` 列；§4.3、§5.0.1、§8 AC-06、§12、§17 同步 |
 | v1.11 | 2026-11-27 | 產品契約第二批（2026-11-27 契約缺口稽核 S5、S6、S8～S10 與各單問題、D2b／PR #93 Designer 的不確定事項、TechLead 的 `VITE_` 三題、BOARD 的 §9.1.5 候選）：新增 ADR-017。<br>• §4.15：完整 `SettingsSchema`（含「不評分」`pronunciation.scoring`、預取開關 `cards.prefetch`、`llm.diagnose_model`、`tts.voice`、`ui.m2_seen`）與 patch 合併規則；`slot_start` 照 PRD v1.5 Q-36～Q-38，「不重新判定」做在 `POST /checkins` 的寫入端；`SLOT_STEPS.noon` 依 Q-41 維持 `['cards']`。<br>• §4.16：`Diagnosis` 形狀（字序號標記、Senior 逐句對照、3～5 升級語塊）；chunk 命中不用 LLM、引號與重複字的規則（PR #51 QA）；`/retry` 的條件與重做步驟；M2 里程碑存 `settings.ui.m2_seen`。<br>• §4.17：enrich 建卡時由前端呼叫、只補空欄位、不產生 TTS；舊卡由 T-025b 備料時批次補齊並寫回；`NoonItemSchema` 刪 `temp_example_en`、`temp_meaning_zh`（取代 ADR-016 決定 13 的暫時補例句）。<br>• §4.18：Azure 整個失敗時回錯誤、不自動改用 Groq；「不評分」用 STT 算正確率與語速；修正 §6 第 5 點。<br>• §5.8：lookup、enrich（單張＋批次）、手動生卡串流（逐行驗證、確認後才建卡：`CardStreamEvent.done` 拿掉 `cardId`、`POST /cards` 加 `exampleEn`／`synonyms`）、診斷、履歷出題的契約；A-001 在 T-034 合併後才開。<br>• §5.9：「準備中」與「沒備好」的條件、輪詢改成等到 180 秒；`daily_plan.failure jsonb`（`PlanFailureSchema`，`DailyPlan.failed` 改帶 `failure`）與原因分支表；沒有 `retryAfterSec` 時前端照供應商重置規則算；顯示名稱與「付費」標籤。<br>• §9.3：跟唸計次（音量數列純函式＋手動 +1，門檻未驗證）。§9.1.5：tokens 解析規則 8～10。§3.2 第 8 點：bundle 加變數名稱掃描（SRE O 單）、原始碼改三個名稱的精確白名單並擴大掃描範圍。<br>• §1、§10：chunk 命中不用 Gemini，重算 Gemini 每日次數。§5.1、§12 同步。Groq、Azure 帳號還沒開，A-002、A-004 之後再做，這次的語音相關數字仍是未驗證。 |
+| v1.33 | 2026-12-22 | 預設 TTS 改為 Gemini（Hansheng 核准設計；新增 ADR-024）。走 G2。<br>• §5.3、§4.15.1、§4.19：預設 TTS 供應商 `gemini`、模型 `gemini-3.8-flash-tts`（共用 `GEMINI_API_KEY`）、預設語音 `gemini:Kore`；Azure Neural TTS 保留為手動切回選項。<br>• §5.0.3、§5.9.4：`VOICE_IDS` 加入 Gemini 30 個內建語音與顯示名稱。<br>• §5.4.7（新增）：Gemini TTS REST 契約、WAV 回應、錯誤對應。<br>• §4.12.6（新增）：`.wav`／`.r1.wav` 路徑、RIFF `data` 區塊算時長、WAV 快取命中下載後判斷損壞、`tts` bucket 上限 5 MB、migration 規格。<br>• §4.12.7（新增）：`purge-audio` 增加 tts 階段，清除建立超過 30 天的 tts 物件，先清 `daily_plan.shadow_items[*].tts_path` 與 `card.tts_path`。<br>• §4.12.1、§4.13.4、§5.1、§7.1、§10 同步。<br>• §4.16.4：拿掉「待 Hansheng 決定」，對齊 TASKS v1.61／T-042b 的「不再出現」。<br>• ADR-004、ADR-015、ADR-018 補修訂紀錄。 |
 | v1.32 | 2026-12-16 | T-041 寫單前定案 `/chunks`（幕僚長轉達；走 G2）。<br>• 新增 §4.16.6：勾選的升級語塊由 T-040 `POST /evening/upgrade` 記在首答列 `diagnosis jsonb` 的 `selected_upgrade_indexes`；`no_script` 對應首答＝同一使用者、同一 `question_id`、之前最近一筆 `first`；找不到時目標只剩 Reviewing 卡；定義 `ChunkHitsSchema`；定出接受的狀態與重送重算。<br>• §4.16.0 的「不確定」標為已定。§4.16.2 檔名改為 `chunk-hit.ts`。<br>• 更正 §4.16.3 重送表 `chunks` 列：重送成功後恢復失敗前的狀態（`no_script` → `transcribed`；`first` 依 `diagnosis` 是否為 null 回到 `diagnosed` 或 `transcribed`），不再一律寫 `diagnosed`（§4.16.6 第 5 點步驟 8）。`docs/tasks/T-043.md` AC-T43-3 要跟著改。§5.1 補上 upgrade 請求 `chunkIndexes` 的元素型別與規則。<br>• 不新增資料表、欄位、約束或端點，不改請求形狀。 |
 | v1.31 | 2026-12-08 | TTS 損壞快取的「覆寫」矛盾修正（Hansheng 2026-12-08 14:54 同意 T-030 AC-T30-3「覆寫 0 位元組的 TTS 快取」延後到後續單；幕僚長 ARC-29）。不新增表、欄位、約束或 policy，不改 HTTP 回應或錯誤形狀，**不走 G2**。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。<br>• 查證：`tts` 的寫入端 `/tts`、`POST /shadow/attempts` 用使用者身分（受 RLS，只有 `select`、`insert`）；`daily-prep` 用 secret 金鑰（繞過 RLS），但 `TtsStore.upload` 固定 `upsert: false`，已存在時當成成功。三個寫入端都不會覆寫。<br>• §4.18.1 順序 3：刪掉「成功後覆寫該物件」，改為不覆寫、不刪除；本次參考時長用合成結果。<br>• §4.12.1：`tts` policy 列補註；新增「損壞的 TTS 快取」：三選項比較（(a) 加 `update` policy＝權限模型變更、視為 G2，不採用；(b) 修復副本路徑＝採用；(c) 不寫快取只作過渡）與後續單「TTS 修復副本」的路徑、解析順序、驗收條件 9 條。<br>• 給 TechLead（我不改任務單）：T-030 AC-T30-3、TC-21 的「覆寫」字樣與 QA `docs/qa/T-030-test-cases.md` X-3.2 需對齊本版；後續單編號由 TechLead 定。<br>• **v1.31 追加**：①§4.23.7 `diagnose` 整合測試：「`filler` 標記數 ＝ `fillerSpans.length`」改為「＝ `min(fillerSpans.length, 30)`」（§4.16.1 已定 domain 的 `filler` 標記最多 30 個）。②§4.23.7 `diagnose` 狀態與重送測試 ①：「`updated_at` 之外的欄位不變」改為「該列所有欄位不變」（`evening_answer` 沒有 `updated_at` 欄）。③§4.21 補一句：新的履歷檔由瀏覽器直接上傳，`POST /resume` 不讀、不寫新檔；換新履歷時刪舊原檔失敗只記 log，所以 `POST /resume` 不會回 502 `storage_failed`。④新增 §4.22.11：反白文字整理成收錄用 chunk 的 domain 純函式 `toChunkText(selection): string | null`，方案 A（與 TechLead 議定：不加字數限制，AC-03 與 contracts 不變，不走 G2），含 16 筆測試向量，供 T-027b 引用；§3 `domain` 列同步。頭尾只去掉標點與符號（不確定：與原本字面「去掉頭尾不在 `[A-Za-z'-]` 的字元」不同，理由見 §4.22.11）。 |
 | v1.30 | 2026-12-08 | PRD v1.7（PR #273，Q-45）要 Architect 回答的三題：贅詞候選的判斷、STT 前提、候選的儲存（幕僚長 ARC-28；T-038 開工前）。新增 ADR-023。**不走 G2**（理由見 §4.23.5：不新增表、欄位或約束，HTTP 回應與錯誤形狀不變）。依賴 PR #273 先合併。<br>• 新增 §4.23：①判斷用 `domain` 純函式規則，不用 LLM（ADR-004、PRD AC-15 (d)）；規則表 F-1、K-1、C-1～C-3、X-1 寫死，C-3 有「有時間戳」（逗號或 ≥ 500 ms 間隔）與「沒有時間戳」（只看逗號與句首）兩種退路，用常數 `FILLER_RULES_CONFIG.gapMode` 切換；`computeSpeechMetrics` 新增多載 `(transcript, FillerRulesConfig)`，既有簽名與行為不變；逐字稿標點取得分兩段（`words` 自帶、或與 `text` 對齊），取不到時 `basis` 記錄；向量 V01～V52（含 PRD 10 句）與必測性質。②A-002 的門檻 T1～T7 與四條失敗分支（Gemini Transcribe 需 Hansheng 另外同意，且 ARCH 目前沒有 Gemini STT adapter 契約）。③候選存 `diagnosis jsonb` 的 `stats.filler_candidates`（`FillerCandidatesSchema`、`StoredDiagnosisSchema`），`filler_count` 不含候選，API 回應不帶。

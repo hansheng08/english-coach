@@ -49,3 +49,4 @@
   2. 第二條 dependency-cruiser 規則定名 `adr018-01t-seed-data-tests-imports`，對齊既有的 `adr008-01t`／`adr008-02t` 命名。
   3. §4.10.1 檔案表補上 `packages/seed-data/test/node-builtins.d.ts`：因 `types: []` 且不安裝 `@types/node`，只宣告測試實際用到的 Node 內建函式。
   4. `SEED_SAMPLE_SEED`、`SEED_SAMPLE_SIZE`、`renderSeedSample` 歸 T-050，加進 T-024 已建的 `seed-chunks.ts`（依賴 `prng.ts`，由 T-050、T-025b、B-004 中先派工的那張建）。
+- **2026-12-22（ARCHITECTURE v1.33；ADR-024）**：決定 5 的預設語音 azure:en-US-AvaNeural 改為 gemini:Kore；/tts 文字上限 1,000 字元、請求不帶語音、快取鍵規則不變。Gemini 的音檔是 WAV，tts bucket 上限改為 5 MB。
