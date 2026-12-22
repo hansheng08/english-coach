@@ -45,3 +45,6 @@ T-016 不等 A-002。A-002 改成「之後驗證」：Whisper 會不會保留贅
 - Azure 配額：https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits ；定價：https://azure.microsoft.com/en-us/pricing/details/speech/
 - Azure F0 月額度用完回 403（社群問答，非官方規格）：https://learn.microsoft.com/en-us/answers/questions/634325/ 、https://learn.microsoft.com/en-us/answers/questions/1608921/
 - Groq STT：https://console.groq.com/docs/speech-to-text ；API reference：https://console.groq.com/docs/api-reference ；速率限制：https://console.groq.com/docs/rate-limits ；錯誤碼：https://console.groq.com/docs/errors
+
+## 修訂
+- **2026-12-22（ARCHITECTURE v1.33；ADR-024）**：決定 5 的 Azure TTS 格式（audio-24khz-48kbitrate-mono-mp3、位元率換算時長、路徑 .mp3）只適用 Azure，不變。新增的 Gemini TTS 契約見 ARCHITECTURE §5.4.7：輸出 WAV、路徑 .wav、時長由 RIFF data 區塊計算。

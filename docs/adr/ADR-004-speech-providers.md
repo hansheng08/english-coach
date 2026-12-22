@@ -31,3 +31,6 @@
 - 好處：三家都有不需付費的額度，且分工後各自用量遠低於上限（ARCHITECTURE §10）；任一家失敗只影響一個能力。
 - 代價：Hansheng 要開 Groq 與 Azure 帳號（Q-20）；前端要寫 WAV 編碼器（約 100 行，不加依賴）。
 - 未驗證、建議 PoC 量測：Whisper 保留贅詞的程度（影響 AC-15 與 M3）、Azure 短音訊 REST 的實際延遲（影響 AC-06 ≤ 5 秒）。
+
+## 修訂
+- **2026-12-22（ARCHITECTURE v1.33；ADR-024）**：預產生 TTS 的預設由 Azure Neural TTS（F0）改為 Gemini gemini-3.8-flash-tts（共用 GEMINI_API_KEY），Azure Neural TTS 改為可手動切回的選項；預設語音改為 gemini:Kore。理由與實測見 ADR-024。跟讀發音評分仍用 Azure，不受影響。
