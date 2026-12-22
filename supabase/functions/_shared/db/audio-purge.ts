@@ -31,6 +31,12 @@ export type PurgeDeps = {
     after: OrphanCursor | null,
   ) => Promise<Result<readonly OrphanObject[], AppError>>;
   readonly pathsInUse: (paths: readonly StoragePath[]) => Promise<Result<readonly StoragePath[], AppError>>;
+  /** rpc list_expired_tts_objects（§4.12.7）：tts bucket、created_at < cutoff，依 created_at、name 排序。失敗 → storage_failed（op: 'list'）。 */
+  readonly listExpiredTts: (cutoff: Date, limit: number) => Promise<Result<readonly StoragePath[], AppError>>;
+  /** rpc clear_tts_path_refs：把 daily_plan.shadow_items 與 card 裡指向 paths 的 tts_path 設回 null。失敗 → db_failed。 */
+  readonly clearTtsRefs: (paths: readonly StoragePath[]) => Promise<Result<null, AppError>>;
+  /** 對 tts bucket 呼叫 remove。失敗 → storage_failed（op: 'delete'）。 */
+  readonly removeTtsObjects: (paths: readonly StoragePath[]) => Promise<Result<null, AppError>>;
 };
 
 type PgResult<T> = PromiseLike<{
@@ -59,9 +65,12 @@ export interface PurgeDbClient {
       eq(column: 'id', value: string): { eq(column: 'audio_path', value: string): PgResult<unknown> };
     };
   };
-  rpc(fn: 'list_orphan_audio_objects' | 'audio_paths_in_use', args: Record<string, unknown>): PgResult<unknown>;
+  rpc(
+    fn: 'list_orphan_audio_objects' | 'audio_paths_in_use' | 'list_expired_tts_objects' | 'clear_tts_path_refs',
+    args: Record<string, unknown>,
+  ): PgResult<unknown>;
   readonly storage: {
-    from(bucket: 'audio'): {
+    from(bucket: 'audio' | 'tts'): {
       remove(paths: string[]): PromiseLike<{
         readonly data: unknown;
         readonly error: { readonly message: string } | null;
@@ -75,21 +84,25 @@ export type PurgeStats = {
   readonly shadow: PurgeTableStats;
   readonly evening: PurgeTableStats;
   readonly orphan: PurgeTableStats;
+  readonly tts: PurgeTableStats;
 };
-export type PurgePhase = 'shadow' | 'evening' | 'orphan';
+export type PurgePhase = 'shadow' | 'evening' | 'orphan' | 'tts';
 /** stats 永遠有（沒跑到的階段全 0）；error 是第一個錯誤；phase 是該錯誤發生的階段（只在 error 非 null 時有，給 handler 的 log 用）。 */
 export type PurgeRun = { readonly stats: PurgeStats; readonly error: AppError | null; readonly phase?: PurgePhase };
 
 export const PURGE_BATCH_LIMIT = 200;
 export const PURGE_ORPHAN_MAX_CALLS = 5;
+export const PURGE_TTS_MAX_CALLS = 5;
 
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
+const TTS_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const EMPTY: PurgeTableStats = { selected: 0, purged: 0, failed: 0 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 const listFailed = (): AppError => ({ kind: 'storage_failed', op: 'list', message: 'list orphan audio failed' });
-const deleteFailed = (): AppError => ({ kind: 'storage_failed', op: 'delete', message: 'remove audio objects failed' });
+const ttsListFailed = (): AppError => ({ kind: 'storage_failed', op: 'list', message: 'list expired tts failed' });
+const deleteFailed =(): AppError => ({ kind: 'storage_failed', op: 'delete', message: 'remove audio objects failed' });
 
 export function purgeDepsFrom(client: PurgeDbClient): PurgeDeps {
   return {
@@ -164,7 +177,84 @@ export function purgeDepsFrom(client: PurgeDbClient): PurgeDeps {
       }
       return ok(used);
     },
+
+    listExpiredTts: async (cutoff, limit) => {
+      const res = await tryCatchAsync(
+        async () => await client.rpc('list_expired_tts_objects', { p_cutoff: cutoff.toISOString(), p_limit: limit }),
+        ttsListFailed,
+      );
+      if (!res.ok) return err(res.error);
+      const { data, error } = res.value;
+      if (error !== null || !Array.isArray(data)) return err(ttsListFailed());
+      const paths: StoragePath[] = [];
+      for (const row of data as readonly unknown[]) {
+        if (!isRecord(row)) return err(ttsListFailed());
+        const path = StoragePathSchema.safeParse(row['object_name']);
+        if (!path.success) return err(ttsListFailed());
+        paths.push(path.data);
+      }
+      return ok(paths);
+    },
+
+    clearTtsRefs: async (paths) => {
+      const res = await runDb('clear tts path refs', () => client.rpc('clear_tts_path_refs', { p_paths: [...paths] }));
+      return res.ok ? ok(null) : err(res.error);
+    },
+
+    removeTtsObjects: async (paths) => {
+      const res = await tryCatchAsync(
+        async () => await client.storage.from('tts').remove([...paths]),
+        deleteFailed,
+      );
+      if (!res.ok) return err(res.error);
+      return res.value.error === null ? ok(null) : err(deleteFailed());
+    },
   };
+}
+
+/** 主路徑對應的修復副本路徑：`.wav` → `.r1.wav`、`.mp3` → `.r1.mp3`；本身是副本的回 null（§4.12.7）。 */
+function repairCopyOf(path: StoragePath): StoragePath | null {
+  if (/\.r1\.(mp3|wav)$/.test(path)) return null;
+  const swapped = StoragePathSchema.safeParse(path.replace(/\.(mp3|wav)$/, '.r1.$1'));
+  return swapped.success && swapped.data !== path ? swapped.data : null;
+}
+
+/** tts 階段（§4.12.7）：最多 PURGE_TTS_MAX_CALLS 批；每批 列出 → 清引用（含修復副本）→ remove 只列出的路徑。不用游標。 */
+export async function purgeTts(
+  deps: PurgeDeps,
+  now: Date,
+  limit: number = PURGE_BATCH_LIMIT,
+): Promise<{ readonly stats: PurgeTableStats; readonly error: AppError | null }> {
+  const cutoff = new Date(now.getTime() - TTS_AGE_MS);
+  let selected = 0;
+  let purged = 0;
+  let failed = 0;
+  const current = (): PurgeTableStats => ({ selected, purged, failed });
+
+  for (let call = 0; call < PURGE_TTS_MAX_CALLS; call += 1) {
+    const listed = await deps.listExpiredTts(cutoff, limit);
+    if (!listed.ok) return { stats: current(), error: listed.error };
+    const rows = listed.value;
+    if (rows.length === 0) break;
+    selected += rows.length;
+
+    const refs = new Set<StoragePath>(rows);
+    for (const row of rows) {
+      const copy = repairCopyOf(row);
+      if (copy !== null) refs.add(copy);
+    }
+    const cleared = await deps.clearTtsRefs([...refs]);
+    if (!cleared.ok) return { stats: current(), error: cleared.error };
+
+    const removed = await deps.removeTtsObjects(rows);
+    if (!removed.ok) {
+      failed += rows.length;
+      return { stats: current(), error: null };
+    }
+    purged += rows.length;
+    if (rows.length < limit) break;
+  }
+  return { stats: current(), error: null };
 }
 
 async function purgeTable(
@@ -225,7 +315,7 @@ export async function purgeOrphans(
   return { stats: current(), error: null };
 }
 
-/** 入口：shadow 到期、evening 到期、孤兒三個階段彼此獨立；error 是第一個錯誤。不丟例外、不寫 log。 */
+/** 入口：shadow 到期、evening 到期、孤兒、tts 四個階段彼此獨立；error 是第一個錯誤。不丟例外、不寫 log。 */
 export async function purgeExpiredAudio(
   deps: PurgeDeps,
   now: Date,
@@ -234,9 +324,11 @@ export async function purgeExpiredAudio(
   const shadow = await purgeTable(deps, 'shadow_attempt', now, limit);
   const evening = await purgeTable(deps, 'evening_answer', now, limit);
   const orphan = await purgeOrphans(deps, now, limit);
-  const stats: PurgeStats = { shadow: shadow.stats, evening: evening.stats, orphan: orphan.stats };
+  const tts = await purgeTts(deps, now, limit);
+  const stats: PurgeStats = { shadow: shadow.stats, evening: evening.stats, orphan: orphan.stats, tts: tts.stats };
   if (shadow.error !== null) return { stats, error: shadow.error, phase: 'shadow' };
   if (evening.error !== null) return { stats, error: evening.error, phase: 'evening' };
   if (orphan.error !== null) return { stats, error: orphan.error, phase: 'orphan' };
+  if (tts.error !== null) return { stats, error: tts.error, phase: 'tts' };
   return { stats, error: null };
 }
