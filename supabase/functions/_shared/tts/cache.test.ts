@@ -82,8 +82,8 @@ describe('T-067 migration boundary (AC-T67-11)', () => {
       .join('\n');
     expect(sql).toMatch(/update storage\.buckets set file_size_limit = 5242880 where id = 'tts';/);
     expect(sql).not.toMatch(/policy|profile|settings|create function|create or replace/i);
-    // 比 main 上最新的 20261211023717 晚的 migration 只有這一個。
-    expect(files.filter((f) => f.slice(0, 14) > '20261211023717')).toEqual(['20261222130000_t067_tts_bucket_limit.sql']);
+    // T-067 migration 晚於 20261211023717；後續任務（如 T-068）可再新增更晚的 migration。
+    expect(files.filter((f) => f.slice(0, 14) > '20261211023717')).toContain('20261222130000_t067_tts_bucket_limit.sql');
   });
 });
 
