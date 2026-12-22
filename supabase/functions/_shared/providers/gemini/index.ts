@@ -4,6 +4,7 @@ import { runStream } from './stream.ts';
 import type { GeminiDeps } from './transport.ts';
 
 export type { GeminiDeps } from './transport.ts';
+export { createGeminiTtsProvider, type GeminiTtsDeps } from './tts.ts';
 
 /** Gemini LLM adapter（ARCHITECTURE §5.4；ADR-012）。建立時不呼叫 fetch、不驗證金鑰。 */
 export function createGeminiProvider(deps: GeminiDeps): LlmProvider {

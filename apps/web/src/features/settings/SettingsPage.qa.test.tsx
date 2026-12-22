@@ -71,12 +71,44 @@ describe('QA T-020 settings page: model and provider groups', () => {
       'Gemini・Gemini 3.5 Transcribe',
       'Azure 語音・Azure 短語音辨識',
     ]);
-    expect([...select('聲音').options].map((o) => o.text)).toEqual(['Kore（女聲）', 'Puck（男聲）']);
+    // T-067（AC-T67-8、ARCH v1.33 §5.9.4）：選 Gemini 時「聲音」下拉列 30 個 Gemini 語音，順序與名稱照 §5.9.4。
+    expect([...select('聲音').options].map((o) => o.text)).toEqual([
+      'Zephyr（女聲）',
+      'Puck（男聲）',
+      'Charon（男聲）',
+      'Kore（女聲）',
+      'Fenrir（男聲）',
+      'Leda（女聲）',
+      'Orus（男聲）',
+      'Aoede（女聲）',
+      'Callirrhoe（女聲）',
+      'Autonoe（女聲）',
+      'Enceladus（男聲）',
+      'Iapetus（男聲）',
+      'Umbriel（男聲）',
+      'Algieba（男聲）',
+      'Despina（女聲）',
+      'Erinome（女聲）',
+      'Algenib（男聲）',
+      'Rasalgethi（男聲）',
+      'Laomedeia（女聲）',
+      'Achernar（女聲）',
+      'Alnilam（男聲）',
+      'Schedar（男聲）',
+      'Gacrux（女聲）',
+      'Pulcherrima（中性）',
+      'Achird（男聲）',
+      'Zubenelgenubi（男聲）',
+      'Vindemiatrix（女聲）',
+      'Sadachbia（男聲）',
+      'Sadaltager（男聲）',
+      'Sulafat（女聲）',
+    ]);
     expect(select('聲音').value).toBe('gemini:Puck');
     // moving to the paid sibling of the same family keeps the chosen Puck voice
     fireEvent.change(select('朗讀'), { target: { value: 'gemini-paid' } });
     expect(saveSettings).toHaveBeenLastCalledWith({ tts: { provider: 'gemini-paid', voice: 'gemini:Puck' } });
-    // moving to the other family takes that family's first voice
+    // moving to the other family takes that family's default voice (T-067 AC-T67-9: azure:en-US-AvaNeural)
     fireEvent.change(select('朗讀'), { target: { value: 'azure-speech' } });
     expect(saveSettings).toHaveBeenLastCalledWith({ tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' } });
     fireEvent.change(select('聲音'), { target: { value: 'gemini:Kore' } });
@@ -190,11 +222,12 @@ describe('QA T-020 settings page: paid section', () => {
         llm: { provider: 'gemini' },
         stt: { provider: 'groq', model: 'whisper-large-v3-turbo' },
         pronunciation: { provider: 'azure-speech' },
-        tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' },
+        // T-067（ADR-024）：免費預設 TTS 改為 gemini＋gemini:Kore。
+        tts: { provider: 'gemini', voice: 'gemini:Kore' },
         paid: { consent: false },
       });
     });
-    const free = response({ ...CONSENT, llm: { provider: 'gemini' }, tts: { provider: 'azure-speech' } });
+    const free = response({ ...CONSENT, llm: { provider: 'gemini' }, tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' } });
     saveSettings.mockClear();
     cleanupAndRender(free, saveSettings);
     fireEvent.click(await screen.findByLabelText('允許使用付費供應商'));

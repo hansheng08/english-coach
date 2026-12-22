@@ -77,13 +77,36 @@ test('(AC-T20-9) (TC-14) 1280: choosing a model saves it; in the error scenario 
   await expect(page.getByLabel('AI 模型')).toHaveValue('gemini-3.5-flash-lite');
 });
 
-test('(AC-T20-9) (TC-15) 1280: the voice list follows the TTS provider', async ({ page }) => {
+test('(AC-T20-9) (AC-T67-8) (AC-T67-9) (TC-15) (TC-10) (TC-11) 1280: the default TTS is Gemini with 30 voices; Azure lists Ava and Andrew', async ({ page }) => {
   await openSettings(page, 1280, 800);
   const voice = page.getByLabel('聲音');
+  await expect(voice.locator('option')).toHaveCount(30);
+  await expect(voice).toHaveValue('gemini:Kore');
+  await expect(voice.locator('option').first()).toHaveText('Zephyr（女聲）');
+  await page.getByLabel('朗讀').selectOption('azure-speech');
   await expect(voice.locator('option')).toHaveText(['Ava（女聲）', 'Andrew（男聲）']);
+  await expect(voice).toHaveValue('azure:en-US-AvaNeural');
   await page.getByLabel('朗讀').selectOption('gemini');
-  await expect(voice.locator('option')).toHaveText(['Kore（女聲）', 'Puck（男聲）']);
+  await expect(voice.locator('option')).toHaveCount(30);
+  await expect(voice).toHaveValue('gemini:Kore');
 });
+
+for (const { width, height } of [VIEWPORTS[0], VIEWPORTS[3]]) {
+  for (const scheme of SCHEMES) {
+    test(`(AC-T67-10) (TC-12) ${String(width)} ${scheme}: the 30-voice list keeps the select at least 48px tall, labelled, with no horizontal scroll`, async ({ page }) => {
+      await openSettings(page, width, height, scheme);
+      const voice = page.getByLabel('聲音');
+      await expect(voice.locator('option')).toHaveCount(30);
+      const box = await voice.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(TAP_MIN - 0.5);
+      const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
+    });
+  }
+}
 
 test('(AC-T20-10) (TC-16) (TC-17) 360: paid options need consent; the cap is prefilled with 300 and saved with 0; usage is shown', async ({ page }) => {
   await openSettings(page, 360, 640);

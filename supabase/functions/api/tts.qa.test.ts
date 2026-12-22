@@ -20,6 +20,7 @@ import type { ProviderCallRecord } from '../_shared/db/provider-call.ts';
 import { makeTestTtsStore } from '../_shared/db/test/fakes.ts';
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import { createRegistry, DEFAULT_SETTINGS } from '../_shared/providers/registry.ts';
+import { makeWav } from '../_shared/tts/test/wav-fixture.ts';
 import { createRouter } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
 import { TTS_TIMEOUT_MS } from './tts.ts';
@@ -29,9 +30,12 @@ const SUB = '00000000-0000-4000-8000-000000000021';
 const CLAIMS: TokenClaims = { role: 'authenticated', sub: SUB, is_anonymous: false };
 const USER = UserIdSchema.parse(SUB);
 const ANDREW: VoiceId = 'azure:en-US-AndrewNeural';
-const SIGNED = 'https://qa-project.supabase.co/storage/v1/object/sign/tts/x.mp3?token=fake-token';
-const AUDIO: TtsResult = { audio: new Uint8Array([7, 7, 7]), mime: 'audio/mpeg', durationMs: 1234 };
-const HELLO_AVA = `${USER}/495fdc915cf49dc35810648c1c9aaf7711040dee0610c09209e4ac96b28ced33.mp3`;
+const SIGNED = 'https://qa-project.supabase.co/storage/v1/object/sign/tts/x.wav?token=fake-token';
+// T-067（ADR-024）：預設朗讀改為 gemini＋gemini:Kore，輸出 WAV。
+const AUDIO: TtsResult = { audio: makeWav(), mime: 'audio/wav', durationMs: 100 };
+/** 快取命中的健康 WAV：data 4,800 B＝100 ms（C2PA 尾端不計）。 */
+const CACHED_WAV = makeWav();
+const HELLO_KORE = `${USER}/1cfcba9f59becb7103c1a4b6e27d5f18e74f07a69a59e7a35807c8e2cc5cb801.wav`;
 const HELLO_ANDREW = `${USER}/450f72a84d8219ae60df0a2ad9f3db5ebe3933b6916216d380be04ff48a5ec26.mp3`;
 const HEADERS = { Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json' };
 
@@ -40,7 +44,7 @@ type Setup = { readonly store?: Partial<TtsStore>; readonly synth?: Synth; reado
 
 function setup(opts: Setup = {}) {
   const synthesize = vi.fn<TtsProvider['synthesize']>(() => (opts.synth === undefined ? Promise.resolve(ok(AUDIO)) : opts.synth()));
-  const provider: TtsProvider = { id: 'azure-speech', capability: 'tts', tier: opts.tier ?? 'free', displayName: 'QA', synthesize };
+  const provider: TtsProvider = { id: 'gemini', capability: 'tts', tier: opts.tier ?? 'free', displayName: 'QA', synthesize };
   const registry = createRegistry({ providers: [provider], env: () => undefined });
   const resolve = vi.spyOn(registry, 'resolve');
   const calls: ProviderCallRecord[] = [];
@@ -58,6 +62,8 @@ function setup(opts: Setup = {}) {
       uploads.push({ path: p, mime, bytes: audio.length });
       return Promise.resolve(ok(null));
     },
+    // WAV 快取命中會下載整個物件檢查（§4.12.6）。
+    download: () => Promise.resolve(ok(CACHED_WAV)),
     signedUrl: (p) => {
       signed.push(p);
       return Promise.resolve(ok(SIGNED));
@@ -105,20 +111,20 @@ describe('T-021 QA POST /tts route', () => {
     expect(s.synthesize).not.toHaveBeenCalled();
   });
 
-  it('(QA-20) (AC-T21-2) (AC-T21-5) text is normalized before hashing and synthesis; the path is <user>/<sha256(voice\\ntext)>.mp3', async () => {
+  it('(QA-20) (AC-T21-2) (AC-T21-5) text is normalized before hashing and synthesis; the path is <user>/<sha256(voice\\ntext)>.wav', async () => {
     const s = setup();
     const res = await s.post(JSON.stringify({ text: '  Hello /\n  world  ' }));
     expect(res.status).toBe(200);
     // T-064-fix1（AC-T64-5、ARCH §4.12.1 ⑤）：主路徑不存在時合成並 insert 後，會重新 find 同一主路徑一次。
-    expect(s.found).toEqual([HELLO_AVA, HELLO_AVA]);
+    expect(s.found).toEqual([HELLO_KORE, HELLO_KORE]);
     expect(s.synthesize.mock.calls[0]?.[0]).toBe('Hello world');
     expect(s.synthesize.mock.calls[0]?.[1]).toBe(DEFAULT_TTS_VOICE);
     expect(s.synthesize.mock.calls[0]?.[2]).toEqual({ timeoutMs: TTS_TIMEOUT_MS });
     expect(TTS_TIMEOUT_MS).toBe(8000);
-    expect(s.uploads).toEqual([{ path: HELLO_AVA, mime: 'audio/mpeg', bytes: 3 }]);
-    expect(s.signed).toEqual([HELLO_AVA]);
+    expect(s.uploads).toEqual([{ path: HELLO_KORE, mime: 'audio/wav', bytes: AUDIO.audio.length }]);
+    expect(s.signed).toEqual([HELLO_KORE]);
     const body = TtsResponseSchema.parse(await res.json());
-    expect(body).toEqual({ audioUrl: SIGNED, path: HELLO_AVA, durationMs: 1234, cached: false, meta: { ttsProvider: 'azure-speech', voice: DEFAULT_TTS_VOICE } });
+    expect(body).toEqual({ audioUrl: SIGNED, path: HELLO_KORE, durationMs: 100, cached: false, meta: { ttsProvider: 'gemini', voice: DEFAULT_TTS_VOICE } });
   });
 
   it('(QA-21) (AC-T21-4) (AC-T21-2) a custom voice changes the path, meta.voice and the voice passed to synthesize', async () => {
@@ -137,9 +143,9 @@ describe('T-021 QA POST /tts route', () => {
     expect(res.status).toBe(200);
     const body = TtsResponseSchema.parse(await res.json());
     expect(body.cached).toBe(true);
-    expect(body.durationMs).toBe(8);
+    expect(body.durationMs).toBe(100);
     expect(body.meta.ttsProvider).toBe(DEFAULT_SETTINGS.tts.provider);
-    expect(s.signed).toEqual([HELLO_AVA]);
+    expect(s.signed).toEqual([HELLO_KORE]);
     expect(s.resolve).not.toHaveBeenCalled();
     expect(s.synthesize).not.toHaveBeenCalled();
     expect(s.uploads).toEqual([]);
@@ -148,12 +154,12 @@ describe('T-021 QA POST /tts route', () => {
 
   it('(QA-23) (AC-T21-15) a synthesize failure writes one provider_call with tier, errorKind and latency from now(), and no upload', async () => {
     const s = setup({
-      synth: () => Promise.resolve(err<ProviderError>({ kind: 'invalid_response', provider: 'azure-speech', capability: 'tts', message: 'bad audio' })),
+      synth: () => Promise.resolve(err<ProviderError>({ kind: 'invalid_response', provider: 'gemini', capability: 'tts', message: 'bad audio' })),
     });
     const res = await s.post(JSON.stringify({ text: 'Hello world' }));
     expect(res.status).toBe(502);
     expect((await errorBody(res)).kind).toBe('invalid_response');
-    expect(s.calls).toEqual([{ capability: 'tts', provider: 'azure-speech', model: null, tier: 'free', errorKind: 'invalid_response', latencyMs: 250 }]);
+    expect(s.calls).toEqual([{ capability: 'tts', provider: 'gemini', model: null, tier: 'free', errorKind: 'invalid_response', latencyMs: 250 }]);
     expect(s.uploads).toEqual([]);
     expect(s.signed).toEqual([]);
   });
@@ -182,6 +188,7 @@ describe('T-021 QA POST /tts route', () => {
       expect(text).not.toContain('Hello');
       expect(text).not.toContain(SUB);
       expect(text).not.toContain('.mp3');
+      expect(text).not.toContain('.wav');
     }
   });
 
@@ -190,6 +197,6 @@ describe('T-021 QA POST /tts route', () => {
     const res = await s.post(JSON.stringify({ text: 'Hello world' }));
     expect(res.status).toBe(200);
     expect(TtsResponseSchema.parse(await res.json()).cached).toBe(false);
-    expect(StoragePathSchema.safeParse(HELLO_AVA).success).toBe(true);
+    expect(StoragePathSchema.safeParse(HELLO_KORE).success).toBe(true);
   });
 });

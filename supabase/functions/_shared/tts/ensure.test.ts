@@ -7,6 +7,7 @@ import type { TtsStore } from '../db/tts-store.ts';
 import { createRegistry, DEFAULT_SETTINGS } from '../providers/registry.ts';
 import { ttsRepairPath } from './cache.ts';
 import { ensureTtsAudio } from './ensure.ts';
+import { makeWav } from './test/wav-fixture.ts';
 
 const USER = UserIdSchema.parse('3f2b8c1e-5a4d-4e7b-9c1a-0d2e6f7a8b9c');
 const PATH = StoragePathSchema.parse(`${USER}/${'a'.repeat(64)}.mp3`);
@@ -34,7 +35,8 @@ function setup(find: TtsStore['find'], synth: TtsProvider['synthesize'] = () => 
         store,
         settingsStore: makeTestSettingsStore({ paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(0))) }),
         providers: createRegistry({ providers: [provider], env: () => undefined }),
-        settings: DEFAULT_SETTINGS,
+        // v1.33：預設朗讀改為 gemini；這裡的假供應商是 azure-speech，所以明確指定 Azure 設定（MP3 路徑不變）。
+        settings: { ...DEFAULT_SETTINGS, tts: { provider: 'azure-speech' } },
         log: (l) => logs.push(l),
       },
       { path: PATH, text: 'hello', voice: VOICE },
@@ -242,5 +244,111 @@ describe('ensureTtsAudio (AC-T30-3)', () => {
     expect(expectErr(await h.run()).kind).toBe('timeout');
     expect(h.calls).toEqual([expect.objectContaining({ errorKind: 'timeout' })]);
     expect(h.upload).not.toHaveBeenCalled();
+  });
+});
+
+// ---- T-067：Gemini（WAV）路徑 ----
+const WAV_VOICE: VoiceId = 'gemini:Kore';
+const WAV_PATH = StoragePathSchema.parse(`${USER}/${'c'.repeat(64)}.wav`);
+const WAV_REPAIR = ttsRepairPath(WAV_PATH);
+const GOOD = makeWav();
+const WAV_AUDIO: TtsResult = { audio: makeWav({ dataBytes: 9600 }), mime: 'audio/wav', durationMs: 200 };
+const storageDown = () => err({ kind: 'storage_failed' as const, op: 'download' as const, message: 'x' });
+
+/** 記憶體裡的 WAV Storage：`objects` 是路徑 → 內容；`find` 回大小、`download` 回內容。 */
+function setupWav(objects: Map<string, Uint8Array>, opts: { readonly downloadFails?: boolean } = {}) {
+  const synthesize = vi.fn<TtsProvider['synthesize']>(() => Promise.resolve(ok(WAV_AUDIO)));
+  const provider: TtsProvider = { id: 'gemini', capability: 'tts', tier: 'free', displayName: 'T', synthesize };
+  const writes: string[] = [];
+  const downloads: string[] = [];
+  const calls: ProviderCallRecord[] = [];
+  const store = makeTestTtsStore({
+    find: (p) => Promise.resolve(ok(objects.has(p) ? { bytes: objects.get(p)?.length ?? 0 } : null)),
+    download: (p) => {
+      downloads.push(p);
+      const body = objects.get(p);
+      return Promise.resolve(opts.downloadFails === true || body === undefined ? storageDown() : ok(body));
+    },
+    upload: (p, audio) => {
+      writes.push(p);
+      if (!objects.has(p)) objects.set(p, audio);
+      return Promise.resolve(ok(null));
+    },
+    recordCall: (r) => {
+      calls.push(r);
+      return Promise.resolve(ok(null));
+    },
+  });
+  const run = () =>
+    ensureTtsAudio(
+      {
+        now: () => new Date('2026-12-22T00:00:00Z'),
+        store,
+        settingsStore: makeTestSettingsStore({ paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(0))) }),
+        providers: createRegistry({ providers: [provider], env: () => undefined }),
+        settings: DEFAULT_SETTINGS,
+        log: () => undefined,
+      },
+      { path: WAV_PATH, text: 'hello', voice: WAV_VOICE },
+    );
+  return { run, synthesize, writes, downloads, calls };
+}
+
+describe('ensureTtsAudio with WAV (AC-T67-6)', () => {
+  it('(AC-T67-6) (TC-7) a healthy cached WAV is downloaded and parsed: duration comes from the data chunk, no synthesis', async () => {
+    const h = setupWav(new Map([[WAV_PATH, GOOD]]));
+    expect(expectOk(await h.run())).toEqual({ durationMs: 100, cached: true, ttsProvider: 'gemini', path: WAV_PATH });
+    expect(h.downloads).toEqual([WAV_PATH]);
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('(AC-T67-6) (TC-7) a missing WAV is synthesized once, inserted on the main path, duration from the adapter, no download', async () => {
+    const h = setupWav(new Map());
+    expect(expectOk(await h.run())).toEqual({ durationMs: 200, cached: false, ttsProvider: 'gemini', path: WAV_PATH });
+    expect(h.writes).toEqual([WAV_PATH]);
+    expect(h.downloads).toEqual([]);
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it('(AC-T67-6) (TC-7) a damaged WAV (0 bytes or unparsable) with no repair copy goes to .r1.wav and leaves the main path alone', async () => {
+    for (const bad of [new Uint8Array(0), makeWav({ rate: 16000 }), GOOD.slice(0, 20)]) {
+      const objects = new Map([[WAV_PATH, bad]]);
+      const h = setupWav(objects);
+      expect(expectOk(await h.run())).toMatchObject({ cached: false, path: WAV_REPAIR, durationMs: 200 });
+      expect(h.writes).toEqual([WAV_REPAIR]);
+      expect(objects.get(WAV_PATH)).toBe(bad);
+    }
+  });
+
+  it('(AC-T67-6) (TC-7) a damaged main WAV with a healthy repair copy uses it: no synthesis, no call record, duration from parseTtsWav', async () => {
+    const h = setupWav(new Map([[WAV_PATH, new Uint8Array(0)], [WAV_REPAIR, GOOD]]));
+    expect(expectOk(await h.run())).toEqual({ durationMs: 100, cached: true, ttsProvider: 'gemini', path: WAV_REPAIR });
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
+  });
+
+  it('(AC-T67-6) (TC-7) both main and repair WAV damaged: synthesize once, write nothing, main path with the synthesized duration', async () => {
+    const h = setupWav(new Map([[WAV_PATH, makeWav({ bits: 8 })], [WAV_REPAIR, new Uint8Array(0)]]));
+    expect(expectOk(await h.run())).toEqual({ durationMs: 200, cached: false, ttsProvider: 'gemini', path: WAV_PATH });
+    expect(h.writes).toEqual([]);
+  });
+
+  it('(AC-T67-6) (TC-7) a download failure is 502 storage_failed (download): nothing is synthesized and the object is not treated as damaged', async () => {
+    const h = setupWav(new Map([[WAV_PATH, GOOD]]), { downloadFails: true });
+    expect(expectErr(await h.run())).toMatchObject({ kind: 'storage_failed', op: 'download' });
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
+  });
+
+  it('(AC-T67-6) (TC-7) after uploading a WAV only the size is re-checked: no download', async () => {
+    const fresh = setupWav(new Map());
+    expectOk(await fresh.run());
+    expect(fresh.downloads).toEqual([]);
+  });
+
+  it('(AC-T67-6) (TC-8) an MP3 cache hit still uses the size: the unstubbed download of the test store is never reached', async () => {
+    const h = setup(() => Promise.resolve(ok({ bytes: 30_000 })));
+    expect(expectOk(await h.run())).toMatchObject({ durationMs: 5000, cached: true });
   });
 });

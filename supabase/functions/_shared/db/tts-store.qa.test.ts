@@ -99,7 +99,7 @@ describe('T-021 QA TtsStore', () => {
   it('(QA-32) (AC-T21-4) settings null, settings without tts, and tts {} give the default voice; tts null is internal', async () => {
     for (const settings of [null, { other: 1 }, { tts: {} }]) {
       const f = fake({ profile: { data: { settings }, error: null } });
-      expect(expectOk(await f.store.readVoice())).toBe('azure:en-US-AvaNeural');
+      expect(expectOk(await f.store.readVoice())).toBe('gemini:Kore');
     }
     const bad = fake({ profile: { data: { settings: { tts: null } }, error: null } });
     expect(expectErr(await bad.store.readVoice()).kind).toBe('internal');

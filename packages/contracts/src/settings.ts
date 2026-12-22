@@ -73,7 +73,7 @@ export type NewsSettings = z.infer<typeof NewsSettingsSchema>;
  * 預設值只寫在這裡；`voice` 的預設是 `DEFAULT_TTS_VOICE`。
  */
 export const TtsSettingsSchema = z.object({
-  provider: ProviderIdSchema.default('azure-speech'),
+  provider: ProviderIdSchema.default('gemini'),
   voice: VoiceIdSchema.default(DEFAULT_TTS_VOICE),
 });
 
@@ -107,7 +107,7 @@ const ProviderGroupsShape = {
     scoring: z.boolean().default(true),
   }),
   tts: z.object({
-    provider: TtsProviderIdSchema.default('azure-speech'),
+    provider: TtsProviderIdSchema.default('gemini'),
     voice: VoiceIdSchema.default(DEFAULT_TTS_VOICE),
   }),
 };

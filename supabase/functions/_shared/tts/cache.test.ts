@@ -1,7 +1,7 @@
 import { StoragePathSchema, UserIdSchema, VOICE_IDS, normalizeTtsText } from '@english-coach/contracts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isTtsObjectDamaged, mp3DurationMs, ttsObjectPath, ttsRepairPath } from './cache.ts';
+import { isTtsObjectDamaged, mp3DurationMs, ttsObjectFormat, ttsObjectPath, ttsRepairPath } from './cache.ts';
 
 const USER = UserIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
 const VOICE = VOICE_IDS[0];
@@ -29,6 +29,28 @@ describe('ttsObjectPath (AC-T21-2)', () => {
   });
 });
 
+describe('extension by voice prefix (AC-T67-4)', () => {
+  it('(AC-T67-4) (TC-5) gemini voices give .wav, azure voices give .mp3; the hash rule is unchanged', async () => {
+    const wav = await pathOf('Hello world', 'gemini:Kore');
+    const mp3 = await pathOf('Hello world', 'azure:en-US-AvaNeural');
+    expect(wav).toMatch(/^[0-9a-f-]{36}\/[0-9a-f]{64}\.wav$/);
+    expect(mp3).toMatch(/^[0-9a-f-]{36}\/[0-9a-f]{64}\.mp3$/);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('gemini:Kore\nHello world'));
+    const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    expect(wav).toBe(`${USER}/${hex}.wav`);
+    expect(StoragePathSchema.safeParse(wav).success).toBe(true);
+  });
+
+  it('(AC-T67-4) (TC-5) the repair path swaps .wav for .r1.wav and .mp3 for .r1.mp3; ttsObjectFormat follows the ending', async () => {
+    const wav = StoragePathSchema.parse(await pathOf('Hello world', 'gemini:Kore'));
+    const mp3 = StoragePathSchema.parse(await pathOf('Hello world', 'azure:en-US-AvaNeural'));
+    expect(ttsRepairPath(wav)).toBe(wav.replace(/\.wav$/, '.r1.wav'));
+    expect(ttsRepairPath(mp3)).toBe(mp3.replace(/\.mp3$/, '.r1.mp3'));
+    expect(StoragePathSchema.safeParse(ttsRepairPath(wav)).success).toBe(true);
+    expect([wav, ttsRepairPath(wav), mp3, ttsRepairPath(mp3)].map(ttsObjectFormat)).toEqual(['wav', 'wav', 'mp3', 'mp3']);
+  });
+});
+
 describe('ttsRepairPath and isTtsObjectDamaged (AC-T64-1)', () => {
   it('(AC-T64-1) (TC-1) the repair path swaps .mp3 for .r1.mp3 in the same user folder and passes StoragePathSchema', async () => {
     for (const text of ['Hello world', 'Another sentence', 'x']) {
@@ -46,6 +68,22 @@ describe('ttsRepairPath and isTtsObjectDamaged (AC-T64-1)', () => {
     expect([0, 1, 2].map(isTtsObjectDamaged)).toEqual([true, true, true]);
     expect(isTtsObjectDamaged(3)).toBe(false);
     expect(isTtsObjectDamaged(30_000)).toBe(false);
+  });
+});
+
+describe('T-067 migration boundary (AC-T67-11)', () => {
+  it('(AC-T67-11) (TC-13) the only T-067 migration raises the tts bucket limit to 5 MB and touches no policy, no profile and no settings', () => {
+    const dir = new URL('../../../migrations/', import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql'));
+    expect(files.filter((f) => f.includes('t067'))).toEqual(['20261222130000_t067_tts_bucket_limit.sql']);
+    const sql = readFileSync(new URL('20261222130000_t067_tts_bucket_limit.sql', dir), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n');
+    expect(sql).toMatch(/update storage\.buckets set file_size_limit = 5242880 where id = 'tts';/);
+    expect(sql).not.toMatch(/policy|profile|settings|create function|create or replace/i);
+    // 比 main 上最新的 20261211023717 晚的 migration 只有這一個。
+    expect(files.filter((f) => f.slice(0, 14) > '20261211023717')).toEqual(['20261222130000_t067_tts_bucket_limit.sql']);
   });
 });
 

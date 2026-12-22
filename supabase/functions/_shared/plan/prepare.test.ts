@@ -23,6 +23,7 @@ import { JUDGE_PROMPT } from '../news/rewrite.ts';
 import type { NewsSource } from '../news/types.ts';
 import { makeTestTtsStore } from '../db/test/fakes.ts';
 import { ttsObjectPath, ttsRepairPath } from '../tts/cache.ts';
+import { makeWav } from '../tts/test/wav-fixture.ts';
 import {
   claimPlan,
   CLAIM_LEASE_SECONDS,
@@ -875,6 +876,47 @@ describe('T-025b: pre-generated shadowing TTS (§4.12.1, §4.19, §4.13.4)', () 
     expect(written.every((p) => p.endsWith('.r1.mp3'))).toBe(true);
     expect(t.synthesized).toHaveLength(3); // sentences 1, 2, 3 only
     expect(t.records.filter((r) => r.capability === 'tts')).toHaveLength(3);
+  });
+
+  it('(AC-T67-6) (TC-7) Gemini WAV objects are downloaded and parsed: healthy is kept, damaged goes to .r1.wav, a download failure is null; the damaged .wav is never written', async () => {
+    const GEMINI_VOICE = 'gemini:Kore' as const;
+    const t = ttsSetup();
+    const mainOf = (text: string) => ttsObjectPath(USER, GEMINI_VOICE, normalizeTtsText(text));
+    const [m0, m1, m2, m3] = await Promise.all(SENTENCES.map(mainOf));
+    const repair1 = ttsRepairPath(StoragePathSchema.parse(m1));
+    const objects = new Map<string, Uint8Array>([
+      [m0 ?? '', makeWav()], // 正常：直接用
+      [m1 ?? '', new Uint8Array(0)], // 0 位元組：副本不存在 → 合成並寫副本
+      [m2 ?? '', makeWav({ bits: 8 })], // 內容不合格：副本也不存在 → 合成並寫副本
+      [m3 ?? '', makeWav()], // 下載失敗 → null，不合成
+    ]);
+    const written: string[] = [];
+    const store = makeTestTtsStore({
+      find: (p) => Promise.resolve(ok(objects.has(p) ? { bytes: objects.get(p)?.length ?? 0 } : null)),
+      download: (p) =>
+        p === m3 ? Promise.resolve(err({ kind: 'storage_failed', op: 'download', message: 'x' })) : Promise.resolve(ok(objects.get(p) ?? new Uint8Array(0))),
+      upload: (p, audio) => {
+        written.push(p);
+        objects.set(p, audio);
+        return Promise.resolve(ok(null));
+      },
+    });
+    const wavProvider: TtsProvider = {
+      id: 'gemini',
+      capability: 'tts',
+      tier: 'free',
+      displayName: 'Fake',
+      synthesize: () => Promise.resolve(ok({ audio: makeWav(), mime: 'audio/wav' as const, durationMs: 100 })),
+    };
+    expectOk(await preparePlan({ ...t.deps, tts: ok(wavProvider), ttsVoice: GEMINI_VOICE, ttsStore: store }, USER, PLAN_DATE));
+    const items = t.s.state.completed[0]?.shadowItems ?? [];
+    const pathOf = (text: string) => items.find((i) => i.text === text)?.tts_path;
+    expect(SENTENCES.slice(0, 4).map(pathOf)).toEqual([m0, repair1, ttsRepairPath(StoragePathSchema.parse(m2)), null]);
+    // 損壞的主路徑絕不寫；只有副本（與第 5 句原本不存在的主路徑）會被寫入。
+    expect(written).toContain(repair1);
+    expect(written).not.toContain(m1);
+    expect(written).not.toContain(m2);
+    expect(written.filter((p) => p.endsWith('.wav') && !p.endsWith('.r1.wav'))).toEqual([await mainOf(SENTENCES[4] ?? '')]);
   });
 
   it('(AC-T25-45) (TC-73) the pre-generation timeout constant is 8000 ms (M30)', () => {

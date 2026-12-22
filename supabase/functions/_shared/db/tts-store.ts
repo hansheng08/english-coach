@@ -28,6 +28,8 @@ export type TtsStore = {
   readonly readVoice: () => Res<VoiceId>;
   /** 物件存在 → 大小（bytes）；不在 → null。 */
   readonly find: (path: StoragePath) => Res<{ readonly bytes: number } | null>;
+  /** 下載整個物件（WAV 損壞判斷用，§4.12.6）；失敗 → `storage_failed`（`op: 'download'`）。 */
+  readonly download: (path: StoragePath) => Res<Uint8Array>;
   /** `upsert: false`；「已存在」（別的請求剛好先傳）也算成功。 */
   readonly upload: (path: StoragePath, audio: Uint8Array, mime: TtsResult['mime']) => Res<null>;
   readonly signedUrl: (path: StoragePath) => Res<string>;
@@ -75,6 +77,17 @@ export function ttsStoreFrom(client: TtsDbClient, userId: UserId): TtsStore {
       if (hit === undefined) return ok(null);
       const size: unknown = hit.metadata?.['size'];
       return typeof size === 'number' ? ok({ bytes: size }) : err(storageFailed('download'));
+    },
+    download: async (path) => {
+      const fetchObject = bucket().download;
+      if (fetchObject === undefined) return err(storageFailed('download'));
+      const res = await tryCatchAsync(
+        async () => await fetchObject(path),
+        (): AppError => storageFailed('download'),
+      );
+      if (!res.ok) return err(res.error);
+      if (res.value.error !== null || res.value.data === null) return err(storageFailed('download'));
+      return ok(res.value.data);
     },
     upload: async (path, audio, mime) => {
       const res = await tryCatchAsync(

@@ -81,11 +81,13 @@ describe('SettingsPage', () => {
     const saveSettings = vi.fn<ApiClient['saveSettings']>(() => Promise.resolve(ok(response())));
     renderPage({ getSettings: () => Promise.resolve(ok(response())), saveSettings });
     const voice = await waitFor(() => screen.getByLabelText<HTMLSelectElement>('聲音'));
-    expect([...voice.options].map((o) => o.text)).toEqual(['Ava（女聲）', 'Andrew（男聲）']);
+    // v1.33（ADR-024）：預設朗讀是 Gemini，下拉列 30 個 Gemini 語音，Kore 是目前選項。
+    expect(voice.options).toHaveLength(30);
+    expect(voice.value).toBe('gemini:Kore');
     fireEvent.click(screen.getByLabelText('評發音分數'));
     expect(saveSettings).toHaveBeenCalledWith({ pronunciation: { scoring: false } });
-    fireEvent.change(screen.getByLabelText('朗讀'), { target: { value: 'gemini' } });
-    expect(saveSettings).toHaveBeenLastCalledWith({ tts: { provider: 'gemini', voice: 'gemini:Kore' } });
+    fireEvent.change(screen.getByLabelText('朗讀'), { target: { value: 'azure-speech' } });
+    expect(saveSettings).toHaveBeenLastCalledWith({ tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' } });
   });
 
   it('(AC-T20-10) (TC-16) paid options are disabled until consent; turning the switch on only prefills 300; usage is shown', async () => {

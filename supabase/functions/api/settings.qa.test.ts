@@ -68,7 +68,8 @@ describe('QA T-020 POST /settings order and failure handling', () => {
 
   it('(AC-T20-3) (TC-4) a merged result that breaks a cross-field rule (provider changed, voice kept) is 400 with the path, and nothing is written', async () => {
     const t = setup({});
-    const res = await t.post({ tts: { provider: 'gemini' }, paid: { consent: true, monthly_cap_ntd: 300 } });
+    // T-067（AC-T67-1）：預設 tts 改為 gemini＋gemini:Kore，所以改供應商為 azure-speech 才會是「換供應商但保留語音」的前綴不符。
+    const res = await t.post({ tts: { provider: 'azure-speech' }, paid: { consent: true, monthly_cap_ntd: 300 } });
     expect(res.status).toBe(400);
     const e = await kindOf(res);
     expect(e.kind).toBe('validation');

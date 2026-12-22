@@ -8,20 +8,27 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export type TtsObjectFormat = 'mp3' | 'wav';
+
 /**
- * `<user_id>/<sha256(voice + "\n" + ttsText) 小寫 hex>.mp3`。`ttsText` 必須已經過 `normalizeTtsText`。
- * user_id 轉小寫：Storage policy 比對的是 `auth.uid()::text`（小寫）。
+ * `<user_id>/<sha256(voice + "\n" + ttsText) 小寫 hex>.<wav|mp3>`（§4.12.6：`gemini:` → `.wav`，其餘（`azure:`）→ `.mp3`）。
+ * `ttsText` 必須已經過 `normalizeTtsText`。user_id 轉小寫：Storage policy 比對的是 `auth.uid()::text`（小寫）。
  */
 export async function ttsObjectPath(userId: UserId, voice: VoiceId, ttsText: string): Promise<StoragePath> {
   const hash = await sha256Hex(`${voice}\n${ttsText}`);
-  return StoragePathSchema.parse(`${userId.toLowerCase()}/${hash}.mp3`);
+  const ext = voice.startsWith('gemini:') ? 'wav' : 'mp3';
+  return StoragePathSchema.parse(`${userId.toLowerCase()}/${hash}.${ext}`);
 }
 
-/** 修復副本路徑（§4.12.1）：主路徑的 `.mp3` 換成 `.r1.mp3`，同一個 `<user_id>/` 資料夾。 */
+/** 修復副本路徑（§4.12.1、§4.12.6）：`.mp3` 換成 `.r1.mp3`、`.wav` 換成 `.r1.wav`，同一個 `<user_id>/` 資料夾。 */
 export function ttsRepairPath(path: StoragePath): StoragePath {
-  return StoragePathSchema.parse(path.replace(/\.mp3$/, '.r1.mp3'));
+  return StoragePathSchema.parse(path.replace(/\.(mp3|wav)$/, '.r1.$1'));
 }
 
+/** 依路徑結尾判斷格式（§4.12.6）；`ensureTtsAudio` 與 daily-prep 共用。 */
+export function ttsObjectFormat(path: StoragePath): TtsObjectFormat {
+  return path.endsWith('.wav') ? 'wav' : 'mp3';
+}
 /** 損壞判斷（§4.12.1）：0 位元組，或換算出的長度不是正整數（1、2 位元組也算）。 */
 export function isTtsObjectDamaged(bytes: number): boolean {
   const durationMs = mp3DurationMs(bytes);

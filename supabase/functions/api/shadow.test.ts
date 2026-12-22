@@ -183,7 +183,9 @@ function setup(o: Setup = {}) {
     },
   });
   const usage = vi.fn(() => Promise.resolve(ok(o.usage ?? NtdSchema.parse(0))));
-  const rawSettings = o.settings ?? (o.scoring === false ? { pronunciation: { scoring: false } } : {});
+  // v1.33（ADR-024）：預設朗讀改為 gemini；這個檔的假 TTS 是 azure-speech（MP3），所以預設明確存 Azure 設定。
+  const azureTts = { tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' } };
+  const rawSettings = { ...azureTts, ...(o.settings ?? (o.scoring === false ? { pronunciation: { scoring: false } } : {})) };
   const settingsStore = makeTestSettingsStore({
     read: () => Promise.resolve(ok({ settings: rawSettings, slotStart: {} })),
     paidUsageThisMonthNtd: usage,
