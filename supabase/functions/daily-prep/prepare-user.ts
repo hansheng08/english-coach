@@ -33,6 +33,7 @@ const unwired = (): Promise<Result<never, AppError>> => Promise.resolve(err({ ki
 const UNWIRED_TTS_STORE: TtsStore = {
   readVoice: unwired,
   find: unwired,
+  download: unwired,
   upload: unwired,
   signedUrl: unwired,
   recordCall: unwired,

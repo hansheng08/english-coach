@@ -51,7 +51,13 @@ expectTypeOf<ProviderId>().toEqualTypeOf<
 expectTypeOf<LlmModelId>().toEqualTypeOf<'gemini-3.5-flash-lite' | 'gemini-3.8-flash' | 'gemini-3.1-flash-lite'>();
 expectTypeOf<SttModelId>().toEqualTypeOf<'whisper-large-v3-turbo' | 'gemini-3.5-transcribe' | 'azure-stt-short'>();
 expectTypeOf<VoiceId>().toEqualTypeOf<
-  'azure:en-US-AvaNeural' | 'azure:en-US-AndrewNeural' | 'gemini:Kore' | 'gemini:Puck'
+  | 'azure:en-US-AvaNeural' | 'azure:en-US-AndrewNeural'
+  | 'gemini:Zephyr' | 'gemini:Puck' | 'gemini:Charon' | 'gemini:Kore' | 'gemini:Fenrir' | 'gemini:Leda'
+  | 'gemini:Orus' | 'gemini:Aoede' | 'gemini:Callirrhoe' | 'gemini:Autonoe' | 'gemini:Enceladus'
+  | 'gemini:Iapetus' | 'gemini:Umbriel' | 'gemini:Algieba' | 'gemini:Despina' | 'gemini:Erinome'
+  | 'gemini:Algenib' | 'gemini:Rasalgethi' | 'gemini:Laomedeia' | 'gemini:Achernar' | 'gemini:Alnilam'
+  | 'gemini:Schedar' | 'gemini:Gacrux' | 'gemini:Pulcherrima' | 'gemini:Achird' | 'gemini:Zubenelgenubi'
+  | 'gemini:Vindemiatrix' | 'gemini:Sadachbia' | 'gemini:Sadaltager' | 'gemini:Sulafat'
 >();
 expectTypeOf<NewsCategory>().toEqualTypeOf<'ai' | 'software' | 'semiconductor'>();
 expectTypeOf<AppErrorKind>().toEqualTypeOf<

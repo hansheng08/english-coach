@@ -123,6 +123,11 @@ export interface TtsStorageBucket {
     path: string,
     expiresIn: number,
   ): PromiseLike<{ readonly data: { readonly signedUrl: string } | null; readonly error: StorageError | null }>;
+  /**
+   * 下載整個物件（§4.12.6：WAV 損壞判斷要看內容）。`ttsBucketFrom` 一定會提供；
+   * 宣告成選填，是為了不讓只實作 list／upload／createSignedUrl 的既有測試假物件（含 QA 擁有的檔）編譯失敗，缺少時 TtsStore 回 `storage_failed`。
+   */
+  readonly download?: (path: string) => PromiseLike<{ readonly data: Uint8Array | null; readonly error: StorageError | null }>;
 }
 
 /**
@@ -189,8 +194,14 @@ export function ttsBucketFrom(files: {
   list(path: string, options: { readonly search: string; readonly limit: number }): PromiseLike<{ readonly data: readonly { readonly name: string; readonly metadata?: Readonly<Record<string, unknown>> | null | undefined }[] | null; readonly error: { readonly message: string } | null }>;
   upload(path: string, body: Uint8Array, options: { readonly contentType: string; readonly upsert: boolean }): PromiseLike<{ readonly error: { readonly message: string } | null }>;
   createSignedUrl(path: string, expiresIn: number): PromiseLike<{ readonly data: { readonly signedUrl: string } | null; readonly error: { readonly message: string } | null }>;
+  download(path: string): PromiseLike<{ readonly data: Blob | null; readonly error: { readonly message: string } | null }>;
 }): TtsStorageBucket {
   return {
+    download: async (path) => {
+      const { data, error } = await files.download(path);
+      if (data === null) return { data: null, error: toStorageError(error) ?? { message: 'no data' } };
+      return { data: new Uint8Array(await data.arrayBuffer()), error: toStorageError(error) };
+    },
     list: async (path, options) => {
       const { data, error } = await files.list(path, options);
       return { data, error: toStorageError(error) };

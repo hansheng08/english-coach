@@ -523,10 +523,10 @@ export function createMockApi(search: string): ApiRuntime {
       Promise.resolve(
         ok({
           audioUrl: MOCK_TTS_URL,
-          path: StoragePathSchema.parse(`${DEMO_USER_ID}/${'0'.repeat(64)}.mp3`),
+          path: StoragePathSchema.parse(`${DEMO_USER_ID}/${'0'.repeat(64)}.wav`),
           durationMs: MOCK_TTS_DURATION_MS,
           cached: true,
-          meta: { ttsProvider: 'azure-speech' as const, voice: DEFAULT_TTS_VOICE },
+          meta: { ttsProvider: 'gemini' as const, voice: DEFAULT_TTS_VOICE },
         }),
       ),
     ttsSignedUrl: () => Promise.resolve(ok(MOCK_TTS_URL)),

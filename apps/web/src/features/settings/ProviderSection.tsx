@@ -22,7 +22,13 @@ const llmModelLabel = (id: LlmModelId): string => (id === 'gemini-3.8-flash' ? `
 
 const voicePrefix = (provider: string): 'azure:' | 'gemini:' => (provider.startsWith('azure-speech') ? 'azure:' : 'gemini:');
 
-const voicesOf = (provider: string): readonly VoiceId[] => VOICE_IDS.filter((v) => v.startsWith(voicePrefix(provider)));
+/** 換供應商時，目前聲音不屬於新供應商就改成這個（ARCH §5.9.4、ADR-024；不是清單第一個）。 */
+const DEFAULT_VOICE_BY_PREFIX: Readonly<Record<'azure:' | 'gemini:', VoiceId>> = {
+  'azure:': 'azure:en-US-AvaNeural',
+  'gemini:': 'gemini:Kore',
+};
+
+const voicesOf =(provider: string): readonly VoiceId[] => VOICE_IDS.filter((v) => v.startsWith(voicePrefix(provider)));
 
 /** 一組選項：選了就送出；失敗時值仍來自伺服器的設定（等於退回原選項），並在下方顯示原因（AC-T20-9）。 */
 function SelectGroup(props: {
@@ -210,8 +216,8 @@ export function ProviderSection({ settings, save }: { readonly settings: Setting
           if (provider === undefined) return null;
           // 換供應商時聲音也要換成同一家的（伺服器會檢查前綴，§4.15.1）。
           const keep = voicesOf(provider).find((x) => x === settings.tts.voice);
-          const voice = keep ?? voicesOf(provider)[0];
-          return voice === undefined ? { tts: { provider } } : { tts: { provider, voice } };
+          const voice = keep ?? DEFAULT_VOICE_BY_PREFIX[voicePrefix(provider)];
+          return { tts: { provider, voice } };
         }}
         save={save}
       />

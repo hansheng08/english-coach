@@ -64,6 +64,7 @@ export function makeTestTtsStore(overrides?: Partial<TtsStore>): TtsStore {
   return {
     readVoice: () => notStubbed('readVoice'),
     find: () => notStubbed('find'),
+    download: () => notStubbed('download'),
     upload: () => notStubbed('upload'),
     signedUrl: () => notStubbed('signedUrl'),
     recordCall: () => notStubbed('recordCall'),

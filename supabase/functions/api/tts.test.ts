@@ -19,6 +19,7 @@ import { makeTestSettingsStore, makeTestTtsStore } from '../_shared/db/test/fake
 import type { TtsStore } from '../_shared/db/tts-store.ts';
 import { createRegistry } from '../_shared/providers/registry.ts';
 import { ttsObjectPath, ttsRepairPath } from '../_shared/tts/cache.ts';
+import { makeWav } from '../_shared/tts/test/wav-fixture.ts';
 import { createRouter } from './router.ts';
 import { makeTestRouteDeps, makeTestRouterDeps } from './test/route-deps.ts';
 import { UserIdSchema } from '@english-coach/contracts';
@@ -35,6 +36,10 @@ const providerError = (kind: 'timeout' | 'rate_limited'): ProviderError =>
   kind === 'rate_limited'
     ? { kind, provider: 'azure-speech', capability: 'tts', message: 'slow down', retryAfterSec: 5 }
     : { kind, provider: 'azure-speech', capability: 'tts', message: 'too slow' };
+
+/** v1.33（ADR-024）：預設朗讀改為 gemini；這個檔的假供應商是 azure-speech（MP3），所以明確存 Azure 設定。 */
+const AZURE_TTS_SETTINGS = { tts: { provider: 'azure-speech', voice: AVA } } as const;
+const azureRead = (): ReturnType<SettingsStore['read']> => Promise.resolve(ok({ settings: AZURE_TTS_SETTINGS, slotStart: {} }));
 
 type Opts = {
   readonly store?: Partial<TtsStore>;
@@ -71,6 +76,7 @@ function setup(opts: Opts = {}) {
           now: () => new Date(1_000_000 + 250 * tick++),
           providers: registry,
           ttsStore: () => store,
+          settingsStore: () => makeTestSettingsStore({ read: azureRead }),
           log: (line) => logs.push(line),
         }),
       ),
@@ -289,7 +295,7 @@ describe('POST /tts usage wiring (AC-T20-6)', () => {
           makeTestRouteDeps({
             providers,
             ttsStore: () => store,
-            settingsStore: () => makeTestSettingsStore({ paidUsageThisMonthNtd: paidUsage }),
+            settingsStore: () => makeTestSettingsStore({ read: azureRead, paidUsageThisMonthNtd: paidUsage }),
           }),
         ),
       }),
@@ -340,6 +346,8 @@ describe('POST /tts reads the user provider settings (T-055)', () => {
     const store = makeTestTtsStore({
       readVoice: () => Promise.resolve(ok(opts.voice === undefined ? AVA : opts.voice())),
       find: () => Promise.resolve(ok(opts.cached === true ? { bytes: 4200 } : null)),
+      // Gemini 語音的快取是 .wav，命中時會下載檢查（§4.12.6）。
+      download: () => Promise.resolve(ok(makeWav())),
       upload: () => Promise.resolve(ok(null)),
       signedUrl: () => Promise.resolve(ok(SIGNED)),
       recordCall: () => Promise.resolve(ok(null)),
@@ -356,7 +364,7 @@ describe('POST /tts reads the user provider settings (T-055)', () => {
             ttsStore: () => store,
             settingsStore: () =>
               makeTestSettingsStore({
-                ...(opts.read === undefined ? {} : { read: opts.read }),
+                read: opts.read ?? azureRead,
                 paidUsageThisMonthNtd: () => Promise.resolve(ok(NtdSchema.parse(opts.usage ?? 0))),
               }),
           }),
@@ -369,7 +377,7 @@ describe('POST /tts reads the user provider settings (T-055)', () => {
   }
 
   it('(AC-T55-4) (TC-7) the provider and the voice come from settings; a change between two requests is used by the second one', async () => {
-    let settings: unknown = {};
+    let settings: unknown = AZURE_TTS_SETTINGS;
     let voice: VoiceId = AVA;
     const h = harness({ read: () => settingsOf(settings)(), voice: () => voice });
     const first = TtsResponseSchema.parse(await (await h.post()).json());
@@ -431,6 +439,81 @@ describe('POST /tts reads the user provider settings (T-055)', () => {
       expect(h.upload).not.toHaveBeenCalled();
       expect(h.recordCall).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('POST /tts with the default Gemini WAV voice (AC-T67-4, AC-T67-6)', () => {
+  const KORE: VoiceId = 'gemini:Kore';
+  const WAV_AUDIO: TtsResult = { audio: makeWav({ dataBytes: 9600 }), mime: 'audio/wav', durationMs: 200 };
+
+  async function wavSetup(objects: Map<string, Uint8Array>, opts: { readonly downloadFails?: boolean } = {}) {
+    const main = await ttsObjectPath(USER, KORE, 'Hello world');
+    const synthesize = vi.fn<TtsProvider['synthesize']>(() => Promise.resolve(ok(WAV_AUDIO)));
+    const fake: TtsProvider = { id: 'gemini', capability: 'tts', tier: 'free', displayName: 'Fake', synthesize };
+    const writes: string[] = [];
+    const store = makeTestTtsStore({
+      readVoice: () => Promise.resolve(ok(KORE)),
+      find: (p) => Promise.resolve(ok(objects.has(p) ? { bytes: objects.get(p)?.length ?? 0 } : null)),
+      download: (p) =>
+        Promise.resolve(opts.downloadFails === true ? err({ kind: 'storage_failed', op: 'download', message: 'x' }) : ok(objects.get(p) ?? new Uint8Array(0))),
+      upload: (p, audio) => {
+        writes.push(p);
+        objects.set(p, audio);
+        return Promise.resolve(ok(null));
+      },
+      signedUrl: (p) => Promise.resolve(ok(`${SIGNED}&p=${p}`)),
+      recordCall: () => Promise.resolve(ok(null)),
+    });
+    const handle = createRouter(
+      makeTestRouterDeps({
+        auth: ok({ verifyToken: () => Promise.resolve(ok(GOOD)) }),
+        routeDeps: ok(
+          makeTestRouteDeps({
+            providers: createRegistry({ providers: [fake], env: () => undefined }),
+            ttsStore: () => store,
+            settingsStore: () => makeTestSettingsStore({ read: () => Promise.resolve(ok({ settings: {}, slotStart: {} })) }),
+          }),
+        ),
+      }),
+    );
+    const post = () =>
+      handle(new Request('https://example.test/functions/v1/api/tts', { method: 'POST', headers: bearer, body: JSON.stringify({ text: 'Hello world' }) }));
+    return { post, main, synthesize, writes };
+  }
+
+  it('(AC-T67-4) (TC-5) a miss uses the default settings: .wav path, audio/wav upload, meta gemini and gemini:Kore, adapter duration', async () => {
+    const h = await wavSetup(new Map());
+    const res = await h.post();
+    expect(res.status).toBe(200);
+    const body = TtsResponseSchema.parse(await res.json());
+    expect(body).toMatchObject({ cached: false, durationMs: 200, path: h.main, meta: { ttsProvider: 'gemini', voice: KORE } });
+    expect(body.path.endsWith('.wav')).toBe(true);
+    expect(h.writes).toEqual([h.main]);
+  });
+
+  it('(AC-T67-6) (TC-7) a cached healthy WAV is downloaded for its duration (data chunk only), no synthesis', async () => {
+    const h = await wavSetup(new Map([[await ttsObjectPath(USER, KORE, 'Hello world'), makeWav()]]));
+    const body = TtsResponseSchema.parse(await (await h.post()).json());
+    expect(body).toMatchObject({ cached: true, durationMs: 100, path: h.main });
+    expect(h.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('(AC-T67-6) (TC-7) a damaged cached WAV is repaired into .r1.wav and the response path is the copy', async () => {
+    const main = await ttsObjectPath(USER, KORE, 'Hello world');
+    const h = await wavSetup(new Map([[main, makeWav({ channels: 2 })]]));
+    const body = TtsResponseSchema.parse(await (await h.post()).json());
+    expect(body).toMatchObject({ cached: false, path: ttsRepairPath(main), durationMs: 200 });
+    expect(h.writes).toEqual([ttsRepairPath(main)]);
+  });
+
+  it('(AC-T67-6) (TC-7) a download failure is 502 storage_failed (download): nothing is synthesized or written', async () => {
+    const main = await ttsObjectPath(USER, KORE, 'Hello world');
+    const h = await wavSetup(new Map([[main, makeWav()]]), { downloadFails: true });
+    const res = await h.post();
+    expect(res.status).toBe(502);
+    expect((await errorOf(res)).kind).toBe('storage_failed');
+    expect(h.synthesize).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
   });
 });
 

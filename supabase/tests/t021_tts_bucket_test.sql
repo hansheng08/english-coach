@@ -5,7 +5,7 @@ select plan(6);
 
 select is((select count(*)::int from storage.buckets where id = 'tts'), 1, '(AC-T21-10) (TC-13) tts bucket exists');
 select is((select public from storage.buckets where id = 'tts'), false, '(AC-T21-10) (TC-13) tts bucket is private');
-select is((select file_size_limit from storage.buckets where id = 'tts'), 2097152::bigint, '(AC-T21-10) (TC-13) tts bucket limit is 2 MB');
+select is((select file_size_limit from storage.buckets where id = 'tts'), 5242880::bigint, '(AC-T21-10) (AC-T67-7) (TC-9) tts bucket limit is 5 MB (T-067)');
 
 select is(
   (select cmd from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'tts_select_own'),

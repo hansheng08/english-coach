@@ -64,6 +64,10 @@ export const SttModelIdSchema = z.enum(STT_MODEL_IDS);
 export type SttModelId = z.infer<typeof SttModelIdSchema>;
 
 /** 語音 ID 帶供應商前綴，adapter 可以用 Extract<VoiceId, `azure:${string}`> 只接受自家語音。語音名稱未驗證，由 TTS adapter 單驗證後才能改。 */
-export const VOICE_IDS = ['azure:en-US-AvaNeural', 'azure:en-US-AndrewNeural', 'gemini:Kore', 'gemini:Puck'] as const;
+export const VOICE_IDS = [
+  'azure:en-US-AvaNeural', 'azure:en-US-AndrewNeural',
+  // v1.33：Gemini 官方 30 個內建語音（順序照官方語音表；ADR-024）
+  'gemini:Zephyr', 'gemini:Puck', 'gemini:Charon', 'gemini:Kore', 'gemini:Fenrir', 'gemini:Leda', 'gemini:Orus', 'gemini:Aoede', 'gemini:Callirrhoe', 'gemini:Autonoe', 'gemini:Enceladus', 'gemini:Iapetus', 'gemini:Umbriel', 'gemini:Algieba', 'gemini:Despina', 'gemini:Erinome', 'gemini:Algenib', 'gemini:Rasalgethi', 'gemini:Laomedeia', 'gemini:Achernar', 'gemini:Alnilam', 'gemini:Schedar', 'gemini:Gacrux', 'gemini:Pulcherrima', 'gemini:Achird', 'gemini:Zubenelgenubi', 'gemini:Vindemiatrix', 'gemini:Sadachbia', 'gemini:Sadaltager', 'gemini:Sulafat',
+] as const;
 export const VoiceIdSchema = z.enum(VOICE_IDS);
 export type VoiceId = z.infer<typeof VoiceIdSchema>;

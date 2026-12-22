@@ -7,7 +7,7 @@ import { stripBreaks } from './news.ts';
 export const TTS_TEXT_MAX_CHARS = 1000;
 
 /** 預設語音：全專案只寫這一次；`settings.tts.voice` 的預設值用它（§4.19，PM 可以改）。語音名稱未驗證（A-004）。 */
-export const DEFAULT_TTS_VOICE: VoiceId = 'azure:en-US-AvaNeural';
+export const DEFAULT_TTS_VOICE: VoiceId = 'gemini:Kore';
 
 /** 快取鍵與請求共用：去掉「/」→ NFC → 連續空白（含換行）換成一個空白 → trim。 */
 export function normalizeTtsText(text: string): string {

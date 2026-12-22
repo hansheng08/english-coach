@@ -18,8 +18,8 @@ describe('normalizeTtsText (AC-T21-1)', () => {
     expect(normalizeTtsText(' x ')).toBe('x');
   });
 
-  it('(AC-T21-1) (TC-1) DEFAULT_TTS_VOICE is the documented Azure voice', () => {
-    expect(DEFAULT_TTS_VOICE).toBe('azure:en-US-AvaNeural');
+  it('(AC-T21-1) (AC-T67-1) (TC-1) DEFAULT_TTS_VOICE is the documented Gemini voice', () => {
+    expect(DEFAULT_TTS_VOICE).toBe('gemini:Kore');
   });
 });
 

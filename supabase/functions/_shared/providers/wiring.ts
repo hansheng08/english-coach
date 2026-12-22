@@ -3,7 +3,7 @@
 import type { EnvGetter } from '../config/env.ts';
 import { loadAzureSpeechConfig, loadGeminiKey, loadGroqKey } from '../config/provider-keys.ts';
 import { createAzureSpeechProviders } from './azure-speech/index.ts';
-import { createGeminiProvider } from './gemini/index.ts';
+import { createGeminiProvider, createGeminiTtsProvider } from './gemini/index.ts';
 import { createGroqProvider } from './groq/index.ts';
 import { createRegistry, type AnyProvider, type Registry } from './registry.ts';
 
@@ -16,7 +16,13 @@ export const realFetch = (input: string | URL | Request, init?: RequestInit): Pr
 export function createProviders(deps: { readonly env: EnvGetter; readonly fetch: typeof fetch }): Registry {
   const key = loadGeminiKey(deps.env);
   const azure = loadAzureSpeechConfig(deps.env);
-  const gemini: readonly AnyProvider[] = key.ok ? [createGeminiProvider({ id: 'gemini', apiKey: key.value, fetch: deps.fetch })] : [];
+  // Gemini LLM 與 Gemini TTS 共用同一把金鑰（§5.4.7）：有金鑰兩者都放，沒有就都不放。
+  const gemini: readonly AnyProvider[] = key.ok
+    ? [
+        createGeminiProvider({ id: 'gemini', apiKey: key.value, fetch: deps.fetch }),
+        createGeminiTtsProvider({ apiKey: key.value, fetch: deps.fetch }),
+      ]
+    : [];
   // 缺金鑰或 region 就不放進清單，resolve 自然回 not_configured（ARCHITECTURE §5.4.1）。
   const speech: readonly AnyProvider[] = azure.ok
     ? Object.values(createAzureSpeechProviders({ key: azure.value.key, region: azure.value.region, fetch: deps.fetch }))

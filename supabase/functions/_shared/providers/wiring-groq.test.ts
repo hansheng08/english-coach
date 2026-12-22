@@ -45,7 +45,8 @@ describe('createProviders with Groq (T-037a, ARCHITECTURE §5.4.1)', () => {
     const env = envWith({ GROQ_API_KEY: GROQ_KEY, GEMINI_API_KEY: 'gemini-key-not-real', AZURE_SPEECH_KEY: 'k', AZURE_SPEECH_REGION: 'eastasia' });
     const reg = createProviders({ env, fetch: vi.fn(() => Promise.reject(new Error('no network'))) });
     expect(expectOk(reg.resolve('llm', DEFAULT_SETTINGS, ZERO)).id).toBe('gemini');
-    expect(expectOk(reg.resolve('tts', DEFAULT_SETTINGS, ZERO)).id).toBe('azure-speech');
+    expect(expectOk(reg.resolve('tts', DEFAULT_SETTINGS, ZERO)).id).toBe('gemini');
+    expect(expectOk(reg.resolve('tts', { ...DEFAULT_SETTINGS, tts: { provider: 'azure-speech' } }, ZERO)).id).toBe('azure-speech');
     expect(expectOk(reg.resolve('pronunciation', DEFAULT_SETTINGS, ZERO)).id).toBe('azure-speech');
     const without = createProviders({ env: () => undefined, fetch: vi.fn(() => Promise.reject(new Error('no network'))) });
     expect(expectErr(without.resolve('llm', DEFAULT_SETTINGS, ZERO)).kind).toBe('not_configured');

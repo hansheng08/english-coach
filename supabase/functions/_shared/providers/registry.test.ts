@@ -191,7 +191,7 @@ describe('DEFAULT_SETTINGS 與 PROVIDER_TIERS（AC-25）', () => {
     expect(DEFAULT_SETTINGS.llm).toEqual({ provider: 'gemini', model: 'gemini-3.5-flash-lite' });
     expect(DEFAULT_SETTINGS.stt).toEqual({ provider: 'groq', model: 'whisper-large-v3-turbo' });
     expect(DEFAULT_SETTINGS.pronunciation).toEqual({ provider: 'azure-speech' });
-    expect(DEFAULT_SETTINGS.tts).toEqual({ provider: 'azure-speech' });
+    expect(DEFAULT_SETTINGS.tts).toEqual({ provider: 'gemini' });
     expect(DEFAULT_SETTINGS.paid_consent_at).toBeNull();
     expect(DEFAULT_SETTINGS.monthly_paid_cap_ntd).toBeNull();
   });

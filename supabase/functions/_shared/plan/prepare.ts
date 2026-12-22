@@ -39,7 +39,8 @@ import type { TtsStore } from '../db/tts-store.ts';
 import type { FetchLike } from '../news/http.ts';
 import { findArticle, type IngestDeps, type NewsEvent } from '../news/ingest.ts';
 import { createCategoryJudge, JUDGE_TIMEOUT_MS, REWRITE_TIMEOUT_MS, rewriteArticle } from '../news/rewrite.ts';
-import { isTtsObjectDamaged, ttsObjectPath, ttsRepairPath } from '../tts/cache.ts';
+import { ttsObjectPath, ttsRepairPath } from '../tts/cache.ts';
+import { inspectTtsObject } from '../tts/inspect.ts';
 import {
   failing,
   leaseAndFreeze,
@@ -387,20 +388,29 @@ async function pregenerateTts(
       const uploaded = audio.ok ? await deps.ttsStore.upload(target, audio.value.audio, audio.value.mime) : null;
       return uploaded !== null && uploaded.ok ? target : null;
     };
-    const found = await deps.ttsStore.find(path);
-    if (found.ok && found.value !== null && !isTtsObjectDamaged(found.value.bytes)) {
+    // 損壞判斷依格式（§4.12.6）：.wav 要下載檢查；Storage 錯誤（含下載失敗）讓那句 tts_path 是 null，不合成、不寫物件。
+    const found = await inspectTtsObject(deps.ttsStore, path);
+    if (!found.ok) {
+      out.push({ ...item, tts_path: null });
+      continue;
+    }
+    if (found.value.state === 'ok') {
       out.push({ ...item, tts_path: path });
       continue;
     }
-    if (!found.ok || found.value === null) {
+    if (found.value.state === 'missing') {
       out.push({ ...item, tts_path: await synthesizeAndInsert(path) });
       continue;
     }
     // 主路徑損壞（§4.12.1）：改用修復副本，絕不寫損壞的主路徑。
     const repairPath = ttsRepairPath(path);
-    const repair = await deps.ttsStore.find(repairPath);
-    if (repair.ok && repair.value !== null) {
-      out.push({ ...item, tts_path: isTtsObjectDamaged(repair.value.bytes) ? null : repairPath });
+    const repair = await inspectTtsObject(deps.ttsStore, repairPath);
+    if (!repair.ok) {
+      out.push({ ...item, tts_path: null });
+      continue;
+    }
+    if (repair.value.state !== 'missing') {
+      out.push({ ...item, tts_path: repair.value.state === 'ok' ? repairPath : null });
       continue;
     }
     out.push({ ...item, tts_path: await synthesizeAndInsert(repairPath) });

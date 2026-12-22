@@ -15,14 +15,15 @@ import type { ProviderCallRecord } from '../db/provider-call.ts';
 import type { SettingsStore } from '../db/settings-store.ts';
 import type { TtsStore } from '../db/tts-store.ts';
 import type { ProviderSettings, Registry } from '../providers/registry.ts';
-import { isTtsObjectDamaged, mp3DurationMs, ttsRepairPath } from './cache.ts';
+import { ttsRepairPath } from './cache.ts';
+import { inspectTtsObject, stillDamagedAfterUpload } from './inspect.ts';
 
 /** synthesize 的逾時（§6 第 6 點；/tts 目標 ≤ 3 s）。 */
 export const TTS_TIMEOUT_MS = 8000;
 
 export type EnsureTtsDeps = {
   readonly now: () => Date;
-  readonly store: Pick<TtsStore, 'find' | 'upload' | 'recordCall'>;
+  readonly store: Pick<TtsStore, 'find' | 'download' | 'upload' | 'recordCall'>;
   readonly settingsStore: Pick<SettingsStore, 'paidUsageThisMonthNtd'>;
   readonly providers: Registry;
   /** 使用者的供應商設定快照；`providers.resolve('tts', …)` 用。 */
@@ -78,8 +79,8 @@ export async function ensureTtsAudio(
     return ok(made);
   };
 
-  const fromStored = (path: StoragePath, bytes: number, cached: boolean, ttsProvider: ProviderId): EnsuredTts => ({
-    durationMs: mp3DurationMs(bytes),
+  const fromStored = (path: StoragePath, durationMs: number, cached: boolean, ttsProvider: ProviderId): EnsuredTts => ({
+    durationMs,
     cached,
     ttsProvider,
     path,
@@ -91,42 +92,43 @@ export async function ensureTtsAudio(
     path,
   });
 
-  const main = await deps.store.find(input.path);
+  // 損壞判斷依格式（§4.12.6）：.mp3 只看大小，.wav 下載後用 parseTtsWav；Storage 錯誤一律往外回（502），不當成損壞。
+  const main = await inspectTtsObject(deps.store, input.path);
   if (!main.ok) return err(main.error);
-  if (main.value !== null && !isTtsObjectDamaged(main.value.bytes)) {
-    return ok(fromStored(input.path, main.value.bytes, true, deps.settings.tts.provider));
+  if (main.value.state === 'ok') {
+    return ok(fromStored(input.path, main.value.durationMs, true, deps.settings.tts.provider));
   }
 
   // 主路徑損壞時的流程（也是主路徑上傳後被別人寫成損壞物件時的出口，最多走一輪）。
   const repairFlow = async (): Promise<Result<EnsuredTts, AppError>> => {
     const repairPath = ttsRepairPath(input.path);
-    const repair = await deps.store.find(repairPath);
+    const repair = await inspectTtsObject(deps.store, repairPath);
     if (!repair.ok) return err(repair.error);
-    if (repair.value !== null && !isTtsObjectDamaged(repair.value.bytes)) {
-      return ok(fromStored(repairPath, repair.value.bytes, memo.synth === null, deps.settings.tts.provider));
+    if (repair.value.state === 'ok') {
+      return ok(fromStored(repairPath, repair.value.durationMs, memo.synth === null, deps.settings.tts.provider));
     }
 
     const s = await getSynth();
     if (!s.ok) return err(s.error);
     // 副本也損壞：只用本次合成結果，不寫任何物件，回主路徑。
-    if (repair.value !== null) return ok(fromSynth(input.path, s.value));
+    if (repair.value.state === 'damaged') return ok(fromSynth(input.path, s.value));
     const uploaded = await deps.store.upload(repairPath, s.value.audio.audio, s.value.audio.mime);
     if (!uploaded.ok) return err(uploaded.error);
     // 「已存在」也算上傳成功：重新 find，被別人寫成損壞就回主路徑（不再寫入）。
-    const again = await deps.store.find(repairPath);
-    if (!again.ok) return err(again.error);
-    if (again.value !== null && isTtsObjectDamaged(again.value.bytes)) return ok(fromSynth(input.path, s.value));
+    const damagedAgain = await stillDamagedAfterUpload(deps.store, repairPath);
+    if (!damagedAgain.ok) return err(damagedAgain.error);
+    if (damagedAgain.value) return ok(fromSynth(input.path, s.value));
     return ok(fromSynth(repairPath, s.value));
   };
 
-  if (main.value === null) {
+  if (main.value.state === 'missing') {
     const s = await getSynth();
     if (!s.ok) return err(s.error);
     const uploaded = await deps.store.upload(input.path, s.value.audio.audio, s.value.audio.mime);
     if (!uploaded.ok) return err(uploaded.error);
-    const again = await deps.store.find(input.path);
-    if (!again.ok) return err(again.error);
-    if (again.value !== null && isTtsObjectDamaged(again.value.bytes)) return repairFlow();
+    const damagedAgain = await stillDamagedAfterUpload(deps.store, input.path);
+    if (!damagedAgain.ok) return err(damagedAgain.error);
+    if (damagedAgain.value) return repairFlow();
     return ok(fromSynth(input.path, s.value));
   }
 

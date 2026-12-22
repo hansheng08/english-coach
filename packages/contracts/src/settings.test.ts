@@ -1,4 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { VOICE_IDS } from './ids.ts';
+import { DEFAULT_TTS_VOICE } from './tts.ts';
 import {
   MONTHLY_PAID_CAP_NTD_MAX,
   MonthlyPaidCapNtdSchema,
@@ -15,7 +17,7 @@ describe('SettingsSchema (AC-T20-1, AC-T20-7)', () => {
     expect(s.llm).toEqual({ provider: 'gemini', model: 'gemini-3.5-flash-lite', diagnose_model: null });
     expect(s.stt).toEqual({ provider: 'groq', model: 'whisper-large-v3-turbo' });
     expect(s.pronunciation).toEqual({ provider: 'azure-speech', scoring: true });
-    expect(s.tts).toEqual({ provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' });
+    expect(s.tts).toEqual({ provider: 'gemini', voice: 'gemini:Kore' });
     expect(s.srs.step_days).toEqual([3, 7, 14]);
     expect(s.cards.prefetch).toBe(true);
     expect(s.ui.m2_seen).toEqual([]);
@@ -47,9 +49,29 @@ function pathsOf(input: unknown): (string | number)[][] {
   return r.success ? [] : r.error.issues.map((i) => i.path.map((p) => (typeof p === 'symbol' ? String(p) : p)));
 }
 
+describe('VOICE_IDS and the Gemini default (AC-T67-1)', () => {
+  it('(AC-T67-1) (TC-1) VOICE_IDS is 2 Azure voices then 30 Gemini voices in the ARCH order, and Kore is the default', () => {
+    expect(VOICE_IDS).toHaveLength(32);
+    expect(VOICE_IDS.slice(0, 2)).toEqual(['azure:en-US-AvaNeural', 'azure:en-US-AndrewNeural']);
+    expect(VOICE_IDS.slice(2).every((v) => v.startsWith('gemini:'))).toBe(true);
+    expect(VOICE_IDS.slice(2, 6)).toEqual(['gemini:Zephyr', 'gemini:Puck', 'gemini:Charon', 'gemini:Kore']);
+    expect(VOICE_IDS.at(-1)).toBe('gemini:Sulafat');
+    expect(new Set(VOICE_IDS).size).toBe(32);
+    expect(DEFAULT_TTS_VOICE).toBe('gemini:Kore');
+  });
+
+  it('(AC-T67-1) (TC-1) every Gemini voice fits gemini and gemini-paid but not Azure; an Azure voice does not fit gemini', () => {
+    for (const voice of VOICE_IDS.filter((v) => v.startsWith('gemini:'))) {
+      for (const provider of ['gemini', 'gemini-paid'] as const) expect(SettingsSchema.safeParse({ tts: { provider, voice } }).success).toBe(true);
+      expect(SettingsSchema.safeParse({ tts: { provider: 'azure-speech', voice } }).success).toBe(false);
+    }
+    expect(SettingsSchema.safeParse({ tts: { provider: 'gemini', voice: 'azure:en-US-AndrewNeural' } }).success).toBe(false);
+  });
+});
+
 describe('TtsSettingsSchema defaults (AC-T21-4)', () => {
   it('(AC-T21-4) parse({}) gives the default provider and DEFAULT_TTS_VOICE', () => {
-    expect(TtsSettingsSchema.parse({})).toEqual({ provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' });
+    expect(TtsSettingsSchema.parse({})).toEqual({ provider: 'gemini', voice: 'gemini:Kore' });
   });
 
   it('(AC-T21-4) a custom voice is kept and a non-voice value fails', () => {
