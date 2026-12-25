@@ -52,7 +52,7 @@ export const CardScheduleSchema = z.discriminatedUnion('state', [
 ]);
 export type CardSchedule = z.infer<typeof CardScheduleSchema>;
 
-const CHUNK_WORD = /^[A-Za-z'-]+$/;
+const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;
 const HAS_LETTER = /[A-Za-z]/;
 
 /** ARCHITECTURE §4.7 chunk 文字格式：單一空白分隔的 1 個以上的字；每字只含英文字母、`'`、`-`，且至少 1 個字母。 */

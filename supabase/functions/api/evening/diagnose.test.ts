@@ -332,7 +332,7 @@ describe('POST /evening/answers/:id/diagnose model and failure (AC-T38-10)', () 
     expect((await h.post()).status).toBe(200);
     const req = h.generate.mock.calls[0]?.[0];
     expect(req?.model).toBe('gemini-3.5-flash-lite');
-    expect(req?.maxOutputTokens).toBe(4_096);
+    expect(req?.maxOutputTokens).toBe(8_192);
     expect(req?.timeoutMs).toBe(25_000);
     expect(h.paidUsage).toHaveBeenCalledTimes(1);
     expect(h.resolve).toHaveBeenCalledWith('llm', expect.anything(), 120);

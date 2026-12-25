@@ -17,7 +17,7 @@ import { checkMeaningZh, detectChunkHits, normalizeWords } from '@english-coach/
 import { z } from 'zod';
 
 export const DIAGNOSE_TIMEOUT_MS = 25_000;
-export const DIAGNOSE_MAX_OUTPUT_TOKENS = 4_096;
+export const DIAGNOSE_MAX_OUTPUT_TOKENS = 8_192;
 
 export const DIAGNOSE_START = '<<<ANSWER>>>';
 export const DIAGNOSE_END = '<<<END ANSWER>>>';

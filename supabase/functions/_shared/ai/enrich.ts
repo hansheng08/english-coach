@@ -5,7 +5,7 @@ import { err, ok, type AppError, type LlmModelId, type LlmProvider, type Provide
 import { z } from 'zod';
 
 export const ENRICH_TIMEOUT_MS = 8_000;
-export const ENRICH_MAX_OUTPUT_TOKENS = 512;
+export const ENRICH_MAX_OUTPUT_TOKENS = 4_096;
 
 export const ENRICH_START = '<<<CARD>>>';
 export const ENRICH_END = '<<<END CARD>>>';
@@ -68,7 +68,7 @@ const stripMarkers = (text: string): string => {
 };
 
 export const ENRICH_BATCH_TIMEOUT_MS = 20_000;
-export const ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096;
+export const ENRICH_BATCH_MAX_OUTPUT_TOKENS = 8_192;
 
 export const ENRICH_BATCH_PROMPT = `${ENRICH_PROMPT}
 You get several cards at once: a JSON array between ${ENRICH_START} and ${ENRICH_END}, each element {"i": number, "chunk": "...", "source_sentence": "..." | null, "meaning_zh": "..." | null}.

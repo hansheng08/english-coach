@@ -3,8 +3,8 @@ import { z } from 'zod';
 // ARCHITECTURE §11.3 (T-023): the stored content of a rewritten news article, the two LLM response schemas and the pure helpers.
 // Issue messages only carry a rule name and an index, never article text (CLAUDE.md §5 #7).
 
-export const NEWS_REWRITE_MIN_WORDS = 250;
-export const NEWS_REWRITE_MAX_WORDS = 300;
+export const NEWS_REWRITE_MIN_WORDS = 150;
+export const NEWS_REWRITE_MAX_WORDS = 400;
 export const NEWS_CHUNK_COUNT = 5;
 
 export type NewsChunk = { chunk: string; meaning_zh: string; sentence_index: number };
@@ -18,7 +18,8 @@ const FOLLOW_MIN_SENTENCES = 5;
 const CHUNK_MIN_WORDS = 2;
 const CHUNK_MAX_WORDS = 6;
 const MEANING_MAX_CHARS = 30;
-const CHUNK_FORMAT = /^[A-Za-z]+(?:['-][A-Za-z]+)*(?: [A-Za-z]+(?:['-][A-Za-z]+)*)*$/;
+const CHUNK_FORMAT = /^[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*(?: [A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*)*$/;
+const HAS_LETTER = /[A-Za-z]/;
 
 /** Split on whitespace; drops empty strings and a lone "/" (same as html.ts `wordCount` otherwise). */
 export function newsWords(text: string): string[] {
@@ -45,7 +46,12 @@ export const NewsChunkSchema: z.ZodType<NewsChunk> = z
   .object({ chunk: z.string(), meaning_zh: z.string(), sentence_index: z.number() })
   .superRefine((c, ctx) => {
     const n = c.chunk.split(' ').length;
-    if (!CHUNK_FORMAT.test(c.chunk) || n < CHUNK_MIN_WORDS || n > CHUNK_MAX_WORDS) {
+    if (
+      !CHUNK_FORMAT.test(c.chunk) ||
+      !c.chunk.split(' ').every((w) => HAS_LETTER.test(w)) ||
+      n < CHUNK_MIN_WORDS ||
+      n > CHUNK_MAX_WORDS
+    ) {
       ctx.addIssue({ code: 'custom', message: 'C2 chunk format', path: ['chunk'] });
     }
     const meaning = c.meaning_zh.trim();
@@ -57,7 +63,7 @@ export const NewsChunkSchema: z.ZodType<NewsChunk> = z
 
 type Issue = (message: string, path: (string | number)[]) => void;
 
-function checkSentence(s: string, i: number, issue: Issue): number {
+function checkSentence(s: string, i: number, issue: Issue): { w: number; slashes: number } {
   const w = newsWords(s).length;
   if (s.trim() === '' || /[\r\n]/.test(s) || w < 1 || w > MAX_SENTENCE_WORDS) {
     issue(`S1 sentence ${String(i)}`, ['sentences', i]);
@@ -70,10 +76,10 @@ function checkSentence(s: string, i: number, issue: Issue): number {
     tokens[tokens.length - 1] === '/' ||
     tokens.some((t, k) => t === '/' && tokens[k + 1] === '/');
   if (bad) issue(`S2 sentence ${String(i)}`, ['sentences', i]);
-  if (slashes > Math.floor(w / 3) || (w >= FOLLOW_MIN_WORDS && slashes < 1)) {
+  if (slashes > Math.floor(w / 2)) {
     issue(`S3 sentence ${String(i)}`, ['sentences', i]);
   }
-  return w;
+  return { w, slashes };
 }
 
 export const NewsArticleContentSchema: z.ZodType<NewsArticleContent> = z
@@ -87,7 +93,9 @@ export const NewsArticleContentSchema: z.ZodType<NewsArticleContent> = z
       ctx.addIssue({ code: 'custom', message, path });
     };
     if (a.sentences.length < 1 || a.sentences.length > MAX_SENTENCES) issue('S1 sentence count', ['sentences']);
-    const widths = a.sentences.map((s, i) => checkSentence(s, i, issue));
+    const checked = a.sentences.map((s, i) => checkSentence(s, i, issue));
+    if (checked.reduce((n, c) => n + c.slashes, 0) < 1) issue('S3 no pause in article', ['sentences']);
+    const widths = checked.map((c) => c.w);
     if (widths.filter((w) => w >= FOLLOW_MIN_WORDS && w <= FOLLOW_MAX_WORDS).length < FOLLOW_MIN_SENTENCES) {
       issue('S4 follow-up sentences', ['sentences']);
     }

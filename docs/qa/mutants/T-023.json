@@ -170,8 +170,8 @@
     {
       "id": "M19",
       "file": "packages/contracts/src/news.ts",
-      "before": "slashes > Math.floor(w / 3)",
-      "after": "slashes > Math.ceil(w / 3)",
+      "before": "slashes > Math.floor(w / 2)",
+      "after": "slashes > Math.ceil(w / 2)",
       "expectFail": [
         "(QA-4)"
       ]
@@ -179,10 +179,10 @@
     {
       "id": "M20",
       "file": "packages/contracts/src/news.ts",
-      "before": "w >= FOLLOW_MIN_WORDS && slashes < 1",
-      "after": "w > FOLLOW_MIN_WORDS && slashes < 1",
+      "before": "checked.reduce((n, c) => n + c.slashes, 0) < 1",
+      "after": "checked.reduce((n, c) => n + c.slashes, 0) < 0",
       "expectFail": [
-        "(TC-6)"
+        "(TC-5)"
       ]
     },
     {
@@ -216,7 +216,7 @@
       "id": "M24",
       "file": "packages/contracts/src/news.ts",
       "before": "total < NEWS_REWRITE_MIN_WORDS",
-      "after": "total < 249",
+      "after": "total < 149",
       "expectFail": [
         "(TC-8)"
       ]
@@ -225,7 +225,7 @@
       "id": "M25",
       "file": "packages/contracts/src/news.ts",
       "before": "total > NEWS_REWRITE_MAX_WORDS",
-      "after": "total > 301",
+      "after": "total > 401",
       "expectFail": [
         "(TC-8)"
       ]
@@ -342,8 +342,8 @@
     {
       "id": "M38",
       "file": "supabase/functions/_shared/news/rewrite.ts",
-      "before": "maxOutputTokens: 2_048,",
-      "after": "maxOutputTokens: 4_096,",
+      "before": "maxOutputTokens: 8_192,",
+      "after": "maxOutputTokens: 2_048,",
       "expectFail": [
         "(TC-19)"
       ]
@@ -360,8 +360,8 @@
     {
       "id": "M40",
       "file": "supabase/functions/_shared/news/rewrite.ts",
-      "before": "model: deps.model,\n      system: JUDGE_PROMPT,",
-      "after": "model: 'gemini-3.5-flash-lite',\n      system: JUDGE_PROMPT,",
+      "before": "model: NEWS_JUDGE_MODEL,\n      system: JUDGE_PROMPT,",
+      "after": "model: deps.model,\n      system: JUDGE_PROMPT,",
       "expectFail": [
         "(TC-15)"
       ]

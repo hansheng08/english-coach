@@ -45,12 +45,12 @@ const item = (i: number) => ({ i, plain_en: 'p', distractors: ['a', 'b', 'c'], c
 describe('generateNoonMaterial (ARCHITECTURE §4.14.3)', () => {
   it('(AC-T25-22) (TC-34) one generate call: maxOutputTokens 8192, timeoutMs 30000, i is the 0-based index, the prompt carries only the marker-wrapped data', async () => {
     const f = fakeLlm(ok({ items: [] }));
-    expect(NOON_MATERIAL_MAX_OUTPUT_TOKENS).toBe(8192);
+    expect(NOON_MATERIAL_MAX_OUTPUT_TOKENS).toBe(16_384);
     expect(NOON_MATERIAL_TIMEOUT_MS).toBe(30_000);
     expectOk(await generateNoonMaterial(f.llm, MODEL, inputs(25)));
     expect(f.calls).toHaveLength(1);
     const req = f.calls[0];
-    expect(req).toMatchObject({ model: MODEL, system: NOON_MATERIAL_PROMPT, maxOutputTokens: 8192, timeoutMs: 30_000 });
+    expect(req).toMatchObject({ model: MODEL, system: NOON_MATERIAL_PROMPT, maxOutputTokens: 16_384, timeoutMs: 30_000 });
     const body = req?.prompt ?? '';
     expect(body.startsWith(`${NOON_MATERIAL_START}\n`) && body.endsWith(`\n${NOON_MATERIAL_END}`)).toBe(true);
     const sent = JSON.parse(body.slice(NOON_MATERIAL_START.length + 1, body.length - NOON_MATERIAL_END.length - 1)) as { i: number; chunk: string }[];

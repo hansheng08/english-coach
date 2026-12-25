@@ -12,7 +12,7 @@ import {
 
 export const NOON_MATERIAL_TIMEOUT_MS = 30_000;
 /** v1.13：一次呼叫、不分批（`gemini-3.5-flash-lite` 輸出上限 65,536）。 */
-export const NOON_MATERIAL_MAX_OUTPUT_TOKENS = 8192;
+export const NOON_MATERIAL_MAX_OUTPUT_TOKENS = 16_384;
 
 export const NOON_MATERIAL_START = '<<<CARDS>>>';
 export const NOON_MATERIAL_END = '<<<END CARDS>>>';

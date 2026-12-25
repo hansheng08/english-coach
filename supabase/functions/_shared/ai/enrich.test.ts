@@ -52,9 +52,9 @@ describe('enrichBatch (AC-T25-45)', () => {
     expect(r.ok ? r.value.map((x) => x.i) : null).toEqual([0]);
     expect(fake.calls()).toBe(1);
     expect(fake.requests[0]?.timeoutMs).toBe(20_000);
-    expect(fake.requests[0]?.maxOutputTokens).toBe(4_096);
+    expect(fake.requests[0]?.maxOutputTokens).toBe(8_192);
     expect(ENRICH_BATCH_TIMEOUT_MS).toBe(20_000);
-    expect(ENRICH_BATCH_MAX_OUTPUT_TOKENS).toBe(4_096);
+    expect(ENRICH_BATCH_MAX_OUTPUT_TOKENS).toBe(8_192);
   });
 
   it('(AC-T25-45) (TC-71) a repeated i keeps only the first item, an unsent i is absent (M24)', async () => {

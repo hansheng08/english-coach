@@ -256,13 +256,15 @@ describe('POST /plan/today reads the user provider settings (T-055)', () => {
 
   const planOf = async (res: Response) => DailyPlanSchema.parse(await res.json());
 
-  it('(AC-T55-2) (TC-3) the LLM request uses settings.llm.model and resolve gets the user settings', async () => {
+  it('(AC-T55-2) (AC-T70-1) (TC-3) (TC-10) the LLM request uses settings.llm.model and resolve gets the user settings', async () => {
     const h = harness({ read: () => settingsOf({ llm: { model: 'gemini-3.8-flash' } }) });
     const res = await h.handle(post());
     expect(res.status).toBe(200);
     expect((await planOf(res)).status).toBe('ready');
     expect(h.free.models.length).toBeGreaterThan(0);
-    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash']));
+    // T-070 (AC-T70-1): the news judge is pinned to flash-lite; every other request uses settings.llm.model.
+    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite']));
+    expect(h.free.models).toContain('gemini-3.8-flash');
     expect(h.resolve.mock.calls[0]?.[1].llm.model).toBe('gemini-3.8-flash');
   });
 
@@ -276,7 +278,8 @@ describe('POST /plan/today reads the user provider settings (T-055)', () => {
     h.fresh();
     await h.handle(post());
     expect([...first]).toEqual(['gemini-3.5-flash-lite']);
-    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash']));
+    expect(new Set(h.free.models)).toEqual(new Set(['gemini-3.8-flash', 'gemini-3.5-flash-lite']));
+    expect(h.free.models).toContain('gemini-3.8-flash');
     expect(h.read).toHaveBeenCalledTimes(2);
   });
 

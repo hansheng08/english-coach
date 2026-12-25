@@ -17,6 +17,9 @@ import type { Candidate } from './types.ts';
 
 export type RewriteDeps = { readonly llm: LlmProvider; readonly model: LlmModelId };
 
+/** ADR-025 決定 1：新聞分類固定用這個模型，不跟 `settings.llm.model`（§11.3.1 第 2 步）。 */
+export const NEWS_JUDGE_MODEL: LlmModelId = 'gemini-3.5-flash-lite';
+
 export const ARTICLE_START = '<<<ARTICLE>>>';
 export const ARTICLE_END = '<<<END ARTICLE>>>';
 
@@ -64,7 +67,7 @@ const excerpt = (body: string, n: number): string => {
 export function createCategoryJudge(deps: RewriteDeps): IngestDeps['judge'] {
   return async (candidate: Candidate): Promise<Result<boolean, AppError>> => {
     const r = await deps.llm.generate({
-      model: deps.model,
+      model: NEWS_JUDGE_MODEL,
       system: JUDGE_PROMPT,
       prompt: `Category: ${candidate.category}\nTitle: ${candidate.title}\n${wrap(excerpt(candidate.body, JUDGE_BODY_WORDS))}`,
       schema: NewsJudgeResponseSchema,
@@ -81,7 +84,7 @@ export async function rewriteArticle(deps: RewriteDeps, candidate: Candidate): P
     system: REWRITE_PROMPT,
     prompt: `Title: ${candidate.title}\n${wrap(excerpt(candidate.body, REWRITE_BODY_WORDS))}`,
     schema: NewsRewriteResponseSchema,
-    maxOutputTokens: 2_048,
+    maxOutputTokens: 8_192,
     timeoutMs: REWRITE_TIMEOUT_MS,
   });
   return r.ok ? ok(r.value) : err(r.error);

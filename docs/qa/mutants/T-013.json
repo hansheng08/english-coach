@@ -586,7 +586,7 @@
     {
       "id": "M65",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
       "after": "const CHUNK_WORD = /^[A-Za-z'’-]+$/;",
       "expectFail": [
         "(TC-2)"
@@ -595,8 +595,8 @@
     {
       "id": "M66",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
-      "after": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
+      "after": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
       "expectFail": [
         "(QA-15)"
       ]
@@ -604,7 +604,7 @@
     {
       "id": "M67",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
       "after": "const CHUNK_WORD = /^[A-Za-z-]+$/;",
       "expectFail": [
         "(TC-1)"
@@ -613,7 +613,7 @@
     {
       "id": "M68",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
       "after": "const CHUNK_WORD = /^[A-Za-z']+$/;",
       "expectFail": [
         "(TC-1)"
@@ -622,7 +622,7 @@
     {
       "id": "M69",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
       "after": "const CHUNK_WORD = /[A-Za-z'-]+/;",
       "expectFail": [
         "(TC-2)"
@@ -631,7 +631,7 @@
     {
       "id": "M70",
       "file": "packages/contracts/src/card.ts",
-      "before": "const CHUNK_WORD = /^[A-Za-z'-]+$/;",
+      "before": "const CHUNK_WORD = /^[A-Za-z0-9'-]+$/;",
       "after": "const CHUNK_WORD = /^[A-Za-z'\\s-]+$/;",
       "expectFail": [
         "(TC-3)"

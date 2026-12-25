@@ -350,7 +350,7 @@ describe('prepareNoon (T-025b: enrich and the material request)', () => {
     const llm = scripted({});
     expectOk(await run({ cards }, llm.llm).result);
     expect(llm.sent('material')).toHaveLength(1);
-    expect(llm.sent('material')[0]).toMatchObject({ maxOutputTokens: 8192, timeoutMs: 30_000 });
+    expect(llm.sent('material')[0]).toMatchObject({ maxOutputTokens: 16_384, timeoutMs: 30_000 });
     expect(sentItems(llm.sent('material')[0]).map((c) => c.i)).toEqual(Array.from({ length: 25 }, (_, i) => i));
 
     const withGap = [...Array.from({ length: 24 }, (_, i) => withExample(i + 1)), newCard(99, { exampleEn: null, meaningZh: null }), withExample(100)];

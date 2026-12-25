@@ -57,12 +57,22 @@ describe('QA probes: chunkAppearsIn boundaries (AC-T23-2)', () => {
 });
 
 describe('QA probes: sentence rules on exact boundaries (AC-T23-3)', () => {
-  it('(QA-4) (AC-T23-3) S3 at small w: w=2 allows no "/", w=3 allows one, w=5 allows one but not two', () => {
-    expect(has(content({ sentences: ['one / two'] }), 'S3')).toBe(true);
+  it('(QA-4) (AC-T23-3) (AC-T70-3) S3 at small w: each sentence allows at most floor(w / 2) "/", the article needs at least one', () => {
+    // T-070 (ADR-025 decision 4): w=2 with one "/" and w=5 with two "/" are now allowed.
+    expect(has(content({ sentences: ['one / two'] }), 'S3')).toBe(false);
     expect(has(content({ sentences: ['one two / three'] }), 'S3')).toBe(false);
-    expect(has(content({ sentences: ['one / two / three'] }), 'S3')).toBe(true);
+    expect(has(content({ sentences: ['one / two / three'] }), 'S3 sentence')).toBe(true);
     expect(has(content({ sentences: ['one two / three four five'] }), 'S3')).toBe(false);
-    expect(has(content({ sentences: ['one / two three / four five'] }), 'S3')).toBe(true);
+    expect(has(content({ sentences: ['one / two three / four five'] }), 'S3')).toBe(false);
+    // floor(w / 2) is still the per-sentence cap: w=2 with two "/", w=4 with three "/", w=5 with three "/".
+    expect(has(content({ sentences: ['one / / two'] }), 'S3 sentence')).toBe(true);
+    expect(has(content({ sentences: ['one / two / three / four'] }), 'S3 sentence')).toBe(true);
+    expect(has(content({ sentences: ['one / two / three / four five'] }), 'S3 sentence')).toBe(true);
+    // Article level: no lone "/" anywhere fails; a long sentence without "/" passes when another sentence has one.
+    const noPause = Array.from({ length: 18 }, (_, i) => 'Team ' + String(i + 1) + ' tested the new tool and shared clear results with every partner today');
+    expect(messages(content({ sentences: noPause }))).toContain('S3 no pause in article');
+    const onePause = [...noPause.slice(0, 17), 'Team 18 tested the new tool / and shared clear results with every partner today'];
+    expect(has(content({ sentences: onePause }), 'S3')).toBe(false);
   });
 
   it('(QA-5) (AC-T23-3) S1 rejects a carriage return and a 41-word sentence; 40 words with breaks passes', () => {

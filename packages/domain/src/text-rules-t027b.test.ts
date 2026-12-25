@@ -14,16 +14,21 @@ const VECTORS: readonly (readonly [string, string | null])[] = [
   ['- ', null],
   ['‘quoted’', "'quoted'"],
   ['(get) buy-in!', 'get buy-in'],
-  ['3rd party', null],
-  ['COVID-19', null],
+  ['3rd party', '3rd party'],
+  ['COVID-19', 'COVID-19'],
   ['a/b testing', null],
   ["'--'", null],
   ['take off', 'take off'],
   ['“Hello”', 'Hello'],
+  // T-070 (AC-T70-6, ADR-025 決定 3)
+  ['5G network', '5G network'],
+  ['H200 chip,', 'H200 chip'],
+  ['2026', null],
+  ['100 200', null],
 ];
 
 describe('toChunkText (AC-T27-20)', () => {
-  it.each(VECTORS)('(AC-T27-20) (TC-6) vector %j → %j', (input, expected) => {
+  it.each(VECTORS)('(AC-T27-20) (AC-T70-6) (TC-6) (TC-8) vector %j → %j', (input, expected) => {
     expect(toChunkText(input)).toBe(expected);
   });
 

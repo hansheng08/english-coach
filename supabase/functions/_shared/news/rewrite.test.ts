@@ -7,6 +7,7 @@ import {
   ARTICLE_START,
   JUDGE_PROMPT,
   JUDGE_TIMEOUT_MS,
+  NEWS_JUDGE_MODEL,
   REWRITE_PROMPT,
   REWRITE_TIMEOUT_MS,
   createCategoryJudge,
@@ -46,7 +47,7 @@ describe('createCategoryJudge', () => {
     const fake = createFakeLlm({ raw: { category_match: true } });
     await createCategoryJudge({ llm: fake.llm, model: MODEL })(candidate(numberedBody(400), { category: 'semiconductor' }));
     const req = fake.requests[0];
-    expect(req).toMatchObject({ model: MODEL, system: JUDGE_PROMPT, maxOutputTokens: 64, timeoutMs: 8_000 });
+    expect(req).toMatchObject({ model: NEWS_JUDGE_MODEL, system: JUDGE_PROMPT, maxOutputTokens: 64, timeoutMs: 8_000 });
     expect(req?.schema).toBe(NewsJudgeResponseSchema);
     const prompt = req?.prompt ?? '';
     expect(prompt).toContain('w300x');
@@ -83,13 +84,30 @@ describe('createCategoryJudge', () => {
   });
 });
 
+describe('news judge model (T-070)', () => {
+  it('(AC-T70-1) (TC-1) the judge always sends gemini-3.5-flash-lite, whatever model the caller passes', async () => {
+    expect(NEWS_JUDGE_MODEL).toBe('gemini-3.5-flash-lite');
+    for (const model of ['gemini-3.1-flash-lite', 'gemini-3.8-flash'] as const) {
+      const fake = createFakeLlm({ raw: { category_match: true } });
+      await createCategoryJudge({ llm: fake.llm, model })(candidate('some body text'));
+      expect(fake.requests[0]).toMatchObject({ model: 'gemini-3.5-flash-lite', maxOutputTokens: 64, timeoutMs: 8_000 });
+    }
+  });
+
+  it('(AC-T70-1) (TC-2) the rewrite still uses the model the caller passes', async () => {
+    const fake = createFakeLlm({ raw: goodRaw() });
+    expectOk(await rewriteArticle({ llm: fake.llm, model: MODEL }, candidate(numberedBody(300))));
+    expect(fake.requests[0]?.model).toBe(MODEL);
+  });
+});
+
 describe('rewriteArticle', () => {
   it('(AC-T23-8) (TC-19) sends the documented request: first 2,000 words inside the markers', async () => {
     const fake = createFakeLlm({ raw: goodRaw() });
     const c = candidate(numberedBody(2_100));
     expectOk(await rewriteArticle({ llm: fake.llm, model: MODEL }, c));
     const req = fake.requests[0];
-    expect(req).toMatchObject({ model: MODEL, system: REWRITE_PROMPT, maxOutputTokens: 2_048, timeoutMs: 30_000 });
+    expect(req).toMatchObject({ model: MODEL, system: REWRITE_PROMPT, maxOutputTokens: 8_192, timeoutMs: 30_000 });
     expect(req?.schema).toBe(NewsRewriteResponseSchema);
     const prompt = req?.prompt ?? '';
     expect(prompt).toContain('w2000x');
