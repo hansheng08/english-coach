@@ -1,5 +1,5 @@
 # ARCHITECTURE：english-coach（英文學習 PWA）
-- 版本：**v1.33**（v1.33 為預設 TTS 改為 Gemini（gemini-3.8-flash-tts，WAV，預設語音 gemini:Kore，30 個內建語音）、tts bucket 上限改 5 MB、tts 快取 30 天清除（Hansheng 核准設計；ADR-024）：新增 §4.12.6、§4.12.7、§5.4.7；§4.16.4 拿掉「待 Hansheng 決定」，對齊 TASKS v1.61／T-042b 已採用的「不再出現」。**改了預設供應商、設定預設值與 Storage 規則，走 G2。** 前一版：v1.32（v1.32 為 T-041 寫單前定案 `POST /evening/answers/:id/chunks` 的未決事項（幕僚長轉達；§4.16.0 第 1534 行的「不確定」）：新增 §4.16.6。無稿重答的「勾選的升級語塊」由 T-040 的 `POST /evening/upgrade` 記在首答列既有的 `diagnosis jsonb` 鍵 `selected_upgrade_indexes`；`no_script` 列對應的首答＝同一使用者、同一 `question_id`、在它之前建立的最近一筆 `first`；找不到或首答沒診斷時目標只剩 Reviewing 卡；定義回應 `ChunkHits`；定出 `/chunks` 接受的狀態與重送行為。**定義了 `/chunks` 的回應形狀，走 G2。** 不新增資料表、欄位、約束或端點，不改請求形狀。§4.16.2 的檔名 `chunk-hits.ts` 改為 main 上實際的 `chunk-hit.ts`。v1.31 為v1.31 為 TTS 損壞快取的「覆寫」矛盾修正（ARC-29）：`tts` bucket 沒有 `update` policy，§4.18.1 卻要求覆寫；改成損壞時不覆寫、不刪除，v1.31 不加任何 policy 或 migration，後續單（延後項）用「修復副本」路徑解決，見 §4.12.1、§4.18.1。不走 G2。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。同版另補：§4.23.7 兩處測試文字（`filler` 標記數上限 30、`evening_answer` 無 `updated_at`）、§4.21 `POST /resume` 不會回 502 `storage_failed`、新增 §4.22.11 `toChunkText`（方案 A，與 TechLead 議定，不走 G2）。v1.30 為 PRD v1.7（PR #273，AC-15 釐清哪些語助詞算贅詞，Q-45）要 Architect 回答的三題：新增 §4.23 與 ADR-023——①看上下文的 11 個字用 `domain` 純函式規則判斷、不用 LLM（`filler-rules-v1`，規則表與向量寫死，`computeSpeechMetrics` 新增一個多載）；②STT 能否保留 um／uh、逗號與 0.5 秒停頓是「未驗證」，定出 A-002 的可量測門檻與失敗分支（`docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）；③候選存進既有 `diagnosis jsonb` 的 `stats.filler_candidates`，API 回應不帶，不新增欄位或約束，不走 G2。（同版修訂：TechLead 交叉檢查後補 `/diagnose` 重送與狀態處理、`durationMs` 來源、標點對不上的退路、標記數量規則，A-002 已同意；詳見 Changelog v1.30，仍不走 G2。） v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
+- 版本：**v1.34**（v1.34 為 H-13 正式環境 `daily_plan` `invalid_response` 的修正定案（Hansheng 2026-12-25 授權；ADR-025）：第 2 步新聞分類固定用 `gemini-3.5-flash-lite`（Hansheng 2026-12-25 21:55 決定）；第 3 步改寫字數驗收改為 150～400 字（prompt 仍請 AI 寫 250～300 字）；詞組允許數字，`ChunkTextSchema`、新聞 C2、`toChunkText` 統一為「每字只含 `[A-Za-z0-9'-]` 且至少 1 個 ASCII 字母」；S3 改為全篇至少 1 個「/」、每句上限 ⌊w ÷ 2⌋；不送 `thinkingConfig`，提高可能用到 `gemini-3.8-flash` 的 LLM 呼叫的 `maxOutputTokens`（新增 §5.8.0）。**改了驗收規則與 LLM 呼叫契約，走 G2。** 前一版：v1.33（v1.33 為預設 TTS 改為 Gemini（gemini-3.8-flash-tts，WAV，預設語音 gemini:Kore，30 個內建語音）、tts bucket 上限改 5 MB、tts 快取 30 天清除（Hansheng 核准設計；ADR-024）：新增 §4.12.6、§4.12.7、§5.4.7；§4.16.4 拿掉「待 Hansheng 決定」，對齊 TASKS v1.61／T-042b 已採用的「不再出現」。**改了預設供應商、設定預設值與 Storage 規則，走 G2。** 前一版：v1.32（v1.32 為 T-041 寫單前定案 `POST /evening/answers/:id/chunks` 的未決事項（幕僚長轉達；§4.16.0 第 1534 行的「不確定」）：新增 §4.16.6。無稿重答的「勾選的升級語塊」由 T-040 的 `POST /evening/upgrade` 記在首答列既有的 `diagnosis jsonb` 鍵 `selected_upgrade_indexes`；`no_script` 列對應的首答＝同一使用者、同一 `question_id`、在它之前建立的最近一筆 `first`；找不到或首答沒診斷時目標只剩 Reviewing 卡；定義回應 `ChunkHits`；定出 `/chunks` 接受的狀態與重送行為。**定義了 `/chunks` 的回應形狀，走 G2。** 不新增資料表、欄位、約束或端點，不改請求形狀。§4.16.2 的檔名 `chunk-hits.ts` 改為 main 上實際的 `chunk-hit.ts`。v1.31 為v1.31 為 TTS 損壞快取的「覆寫」矛盾修正（ARC-29）：`tts` bucket 沒有 `update` policy，§4.18.1 卻要求覆寫；改成損壞時不覆寫、不刪除，v1.31 不加任何 policy 或 migration，後續單（延後項）用「修復副本」路徑解決，見 §4.12.1、§4.18.1。不走 G2。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。同版另補：§4.23.7 兩處測試文字（`filler` 標記數上限 30、`evening_answer` 無 `updated_at`）、§4.21 `POST /resume` 不會回 502 `storage_failed`、新增 §4.22.11 `toChunkText`（方案 A，與 TechLead 議定，不走 G2）。v1.30 為 PRD v1.7（PR #273，AC-15 釐清哪些語助詞算贅詞，Q-45）要 Architect 回答的三題：新增 §4.23 與 ADR-023——①看上下文的 11 個字用 `domain` 純函式規則判斷、不用 LLM（`filler-rules-v1`，規則表與向量寫死，`computeSpeechMetrics` 新增一個多載）；②STT 能否保留 um／uh、逗號與 0.5 秒停頓是「未驗證」，定出 A-002 的可量測門檻與失敗分支（`docs/tasks/A-002.md`；Hansheng 已同意 2026-12-08，PR #274 合併後派工；`task/A-002` 永不合併進 main）；③候選存進既有 `diagnosis jsonb` 的 `stats.filler_candidates`，API 回應不帶，不新增欄位或約束，不走 G2。（同版修訂：TechLead 交叉檢查後補 `/diagnose` 重送與狀態處理、`durationMs` 來源、標點對不上的退路、標記數量規則，A-002 已同意；詳見 Changelog v1.30，仍不走 G2。） v1.29 為釐清 `DELETE /resume` 的步驟順序與重試：先刪 Storage 原檔、再刪 `resume` 列，物件已不存在視為成功；不改 HTTP 形狀（沒有列仍 404，第 2 步失敗仍 502）。不走 G2。v1.28 為種子補位改走 SQL 函式 `public.top_up_seed_cards`（另有唯讀 `public.count_unused_seeds`）：不改表、欄位或約束，不改 HTTP 回應或錯誤形狀，比照 v1.26 只新增函式的 migration、不走 G2；ADR-022 狀態改為已核准（G2 #250，2026-12-06）；§4.21 補上 `file_name`／`pii_removed` 的實際 default 與既有 check。v1.27 為新增 §4.22 重複收藏：`card.chunk_key` 資料庫生成欄位＋`unique (user_id, chunk_key)`（新增欄位與 unique 約束）、正規化算法（字元集合寫死，PG 函式 `card_chunk_key` 為權威，TS 對照實作以同一批向量測試）、新端點 `POST /cards` 回 `{card, alreadyCollected}`（一律 200，重複時回原卡、不更新）、`create_card` 函式（含 `p_priority_new`；upgrade 重複且仍是新卡時只標優先）、migration 規格與 backfill 兩種情況、`create_card` 完整宣告與 PostgREST 回傳形狀（未驗證）、向量檔與 drift 測試、`sourceSentence` 在 `sourceType = 'news'` 時必填（其餘選填）、chunk_key 一組切成前置子單 T-063、ADR-022；v1.26 為新增 §9.1.8 前端路由表：本版導覽只有「今天／紀錄／設定」三個分頁（不設「字卡」分頁，`/cards` 不是分頁根路徑）；列出各路徑的分頁歸屬、是否需登入（`RequireSession`）、建立的任務單與狀態（已建／待建／停用）。未知路徑導回 `/`（main 上 `apps/web/src/App.tsx` 已如此）。`/records/*` 在 T-044 完成前停用，規格引用 `docs/design/screens/nav.md` §4（分頁留在原位、`aria-disabled="true"`、說明句「紀錄頁還沒開放。」點按或聚焦時才顯示；該檔在分支 `design/nav-spec`，尚待合併），並補過渡契約：T-044 前不登錄 `/records*` 路由，直接打網址由 catch-all 導回 `/`，點按停用的分頁不推路由。並補 §4.17 的 `public.apply_card_enrichment` 函式簽名、回傳、權限與 `where` 條件，以及 §5.1.1 的路徑參數比對規則（`:參數` 只比一段 UUID；形狀不對沿用 unknown route 的 400 `validation`，卡或作答不存在由 handler 回 404）。§4.16.3 `/retry/:answerId` 補 404／409 的分界（列不存在或不是本人的回 404 `not_found`，兩者回應相同），§4.16.1、§4.16.2 交叉引用 §5.1.1。不改表、欄位；新增一個函式的 migration（`apply_card_enrichment`）；不新增 API 端點、不改錯誤形狀。v1.25 為 `POST /evening/answers` 的流程矛盾修正（TechLead 寫 T-037 時發現）：錄音先上傳 Storage、端點收 JSON `{uploadId, questionId, kind}`（`uploadId` 只當檔名，列的 id 由資料庫產生，回應帶 `answerId`），不是隨請求送音檔；路徑為 `<user_id>/evening/<upload_id>.webm`；新增 §4.16.0（請求形狀、處理順序、何時寫列、5 MB 在哪裡檢查與錯誤碼、`questionId` 與 `kind` 的檢查；同路徑已有 failed 列的 409 帶 `error.answerId`，第 4 步 400 是永久錯誤）；§5.1、§5.7.2、§6 第 3 點、§4.12.1、§4.12.2.1、§4.16.3 的文字對齊（§4.16.3 把付費同意的錯誤 kind 改為既有的 `paid_not_allowed`）。不改表結構、不改 ADR、不改 PRD。v1.24 為 `packages/domain/src/slots.ts` 改由 T-062 依 §4.15.3 簽名建立，T-026、T-047 重用（T-044 的判定也用）；並更正 `apps/web/src/ui/error-messages.ts` 並非已存在、由第一張需要它的任務單新增（目前是 T-062）。函式簽名、回傳語意、錯誤處理、資料表與 API 不變，非行為契約變更。v1.23 為中午「沒有 LLM」降級的原因欄 `noonFallbackReason`（PM 接受單向凍結後的兩項條件）：API 必須回傳降級原因，已凍結的簡化版顯示一句說明、不放「重試」；「重試」只出現在名單從未產生的「沒備好」卡。欄位併進尚未派工的 T-061a migration `20261202184117`（`daily_plan` 19→23）。v1.22 為計畫 meta 的 TTS 名稱規則（PM 於 #158 確認：TTS 全部來自快取時名稱為 null）、混合快取存本次實際呼叫的供應商、`meta`／`fallbackReason` 的 parse 預設與輸出必填、`PlanMetaSchema` 用 `z.object`，以及計畫 failed 時中午複習仍可用（`POST /noon/today`）；v1.21 為 T-026 寫單前的三題資料欄位（Q3～Q5）：§4.13.1 `DailyPlan.tonightQuestion` 加 `citedExperience`（來源是 `question.cited_experience`，不加 `daily_plan` 欄位、不需要 migration）、§11.3.3 語塊 sheet 只用 `meaning_zh`（不加說明欄，交 Designer 拿掉 `morning.md` 的說明列）、§11.2 與 §4 `news_article` 表寫明 `read_at` 由閱讀頁開啟時寫；v1.20 為夜間備料依使用者設定（PM 選項 B）：§4.8.5 新欄位（四個 check）、§4.10 已保留的 migration 時間戳記、§4.12.5 設定讀取路徑、§4.13.1～§4.13.4 契約與規則（`PlanDeps` 錯誤型別、認領後才用 resolve 結果、付費被擋寫 `failed`、`meta`、`fallbackReason`）、§4.15.6 備料呼叫計入用量、§4.19 預先產生 TTS、§5.0.4／§5.1／§5.1.1（兩個測試工廠例外）／§5.9.1／§5.9.2／§5.9.4／§11.2／§11.3、ADR-013 修訂 1；v1.19 為 T-020 補寫與 migration 時間戳記規則：§4.12.5 daily-prep 用量路徑與 `.secretKey` 檔案清單、§4.12.1 `paid-consent` 自建 secret client、§5.0.4 `op` 不跨網路、§4.10 時間戳記由任務單固定；v1.18 為孤兒清理狀態碼與 WAV 參數驗證補充（QA v4）：§4.12.2 HTTP 一律依 `toApiErrorBody`、§4.18.1 參數先於解析、§4.12.2.1 滿批後的空呼叫計入上限；v1.17 為 T-030 錄音與孤兒清理規則補充（QA v3）：§4.18.1 `0xFFFFFFFF` 後的位元組、§4.12.2.1 毒丸批次與複查失敗、pgTAP 權限測試、ADR-021 修訂 3；v1.16 為 T-030 錄音規則修正：§4.12.2.1 列出函式改在 SQL 排除有列物件並更名、§4.18.1 chunk id 與時長門檻、ADR-021 修訂 2；v1.15 為 T-030 錄音驗證與孤兒清理規則，以及 T-021 工廠／SW 快取補充：§4.18.1、§4.12.2.1、§5.0.5、§5.0.4、§9、§9.1.7、ADR-021；v1.14 為 PRD v1.6 對齊與寫單契約補充（三）：§4.15.4 中午 0 張、§5.9.3 Azure 用字、§5.9.4 語音顯示名稱、ApiClient 工廠、T-030 multipart 與孤兒錄音、T-021 必寫 `provider_call`、`storage_failed`、T-036 履歷欄位、ADR-020；v1.13 為寫單契約補充（二）：§4.2 錯誤種類、§4.14 輸出上限、月上限與付費用量（當時編號 §4.15.4～§4.15.5，v1.14 改為 §4.15.5～§4.15.6）、ADR-019；v1.12 為寫單契約補充：§4.10.1、§4.12.4、§4.12.5、§4.19、§4.20、ADR-018；v1.11 為產品契約第二批：§4.15～§4.18、§5.8、§5.9、§9.3、ADR-017；v1.0 於 2026-11-22 18:46 G2 通過；v1.1 為 ADR-008 修訂 1；v1.2 補 contracts 型別、ADR-009、ADR-008 修訂 2；v1.2.1 補 `news_unavailable` 的 HTTP 狀態；v1.3 為 T-003 的 Supabase 補充：ADR-010、§7.1（PR #11）；v1.4 補 domain 規則 §4.3～§4.7、ADR-011；v1.5 補 T-006 資料模型 §4.8（Q-28～Q-30）與寫入權限 §4.9、ADR-008 修訂 4、ADR-009 修訂 2、ADR-010 修訂 1；v1.6 補 T-022 新聞擷取規格 §11.1.1（Q-31～Q-33）、ADR-006 修訂 1；v1.7 補 T-015 Gemini adapter 契約 §5.4、ADR-012、ADR-008 修訂 5；v1.7.1 依 PoC A-003 實測修訂 §5.4、樣本放 `docs/poc/A-003/`；v1.8 補 T-023 新聞判定與改寫 §11.3、ADR-013、ADR-006 修訂 2、ADR-008 修訂 6；v1.9 補前端設計基礎 §9.1、ADR-014，§4.6 字數改用 `newsWords`；v1.9.1 登入只用 email＋密碼、測試列補 ADR-001 修訂 1；v1.10 補產品單契約缺口第一批：route 形狀 §5.1.1，語音 adapter §5.5～§5.7、ADR-015，種子庫、`POST /reviews`、Storage／排程、`DailyPlan`、並發、中午題目內容 §4.10～§4.14，錄音與更新 §9.2、ADR-016）｜日期：2026-11-29｜擁有者：Architect｜派工：ARCH-001｜路線：完整
 - 輸入：`docs/PRD.md` v1.0、`docs/OPEN_QUESTIONS.md` v1.0（commit `0276440`）
 - 技術棧與供應商已在 G2 依建議核准（ADR-001～008 皆「已接受」；ADR-009 於 v1.2 由 Architect 新增並接受；ADR-010 於 v1.3 隨 G2 PR 送審）；Q-14～Q-20 已決定（見 `docs/OPEN_QUESTIONS.md`）。本文件自 v1.0 起凍結，之後的修改依憲章 §0、§10。
 - 標記規則：「未驗證」＝有公開資料但沒有在本專案實測；「不確定」＝沒有可靠資料，不猜。
@@ -91,7 +91,7 @@
 |---|---|---|
 | `profile` | `user_id` PK、`timezone`（固定 `Asia/Taipei`）、`slot_start`（早中晚開始時間，Q-08）、`settings jsonb`（選用的 LLM 模型、STT、發音、TTS 供應商；`paid_consent_at`；`monthly_paid_cap_ntd`；`srs`（複習間隔，§4.2）；`news`（輪替設定，§11.2）；完整形狀見 §4.15.1）。`settings` 經 `POST /settings` 寫入，伺服器用 `SettingsSchema`（zod）驗證；其中 `paid_consent_at`、`monthly_paid_cap_ntd` 只能由 `set_paid_consent()`（secret 金鑰）改，其他身分改這兩個鍵會被 trigger 擋下（§4.9） | AC-09、AC-19、AC-24、AC-25、NFR-03、Q-18 |
 | `news_source` | `id`、`name`、`feed_url`、`category`（`ai`／`software`／`semiconductor`）、`priority`（1＝主要，2、3＝備用）、`fetch_mode`（`rss_full`：RSS 內有全文／`rss_then_page`：RSS 只有摘要，正文抓原文頁面）、`include_url_pattern`（選填；目前 9 個來源都是 `null`，The New Stack 全站的類別改由 LLM `category_match` 判定，§11.1.1）、`enabled`、`terms_checked_at` | AC-01、AC-02、Q-11、Q-16 |
-| `news_article` | `id`、`source_id`、`category`、`original_url`（唯一）、`title`、`published_at`、`rewritten_text`（250～300 字，不含「/」）、`chunks jsonb[5]`（`{ chunk, meaning_zh, sentence_index }`）、`sentences jsonb`（`string[]`，含「/」斷句）——三欄的 schema 是 contracts 的 `NewsArticleContentSchema`（§11.3.3）；`title` 是原文標題、`read_at`（v1.21：使用者**開啟早上閱讀頁、文章顯示出來時**由前端寫入，只在還是 null 時寫；§11.2）。**不存原文全文**，只存原文的 SHA-256 以便去重 | AC-01、AC-02、AC-05 |
+| `news_article` | `id`、`source_id`、`category`、`original_url`（唯一）、`title`、`published_at`、`rewritten_text`（驗收 150～400 字，v1.34；prompt 仍請 AI 寫 250～300 字；不含「/」）、`chunks jsonb[5]`（`{ chunk, meaning_zh, sentence_index }`）、`sentences jsonb`（`string[]`，含「/」斷句）——三欄的 schema 是 contracts 的 `NewsArticleContentSchema`（§11.3.3）；`title` 是原文標題、`read_at`（v1.21：使用者**開啟早上閱讀頁、文章顯示出來時**由前端寫入，只在還是 null 時寫；§11.2）。**不存原文全文**，只存原文的 SHA-256 以便去重 | AC-01、AC-02、AC-05 |
 | `daily_plan` | `user_id`＋`plan_date` 唯一；`planned_category`（當天輪到的類別）、`actual_category`（實際用的類別）、`category_skipped text[]`（沒有新聞而跳過的類別）、`article_id`、`is_fallback_article`（三類都沒新文章、改用最近未讀）、`shadow_items jsonb[5]`、`card_ids uuid[25]`（只能是該使用者的卡，由 T-025a 保證，§4.9）、`tonight_question_id`、`status`（pending／ready／failed）、`error`、`failure jsonb`（失敗原因，§5.9.2；v1.11）、`provider_meta jsonb null`（本次備料實際用的供應商、模型、語音，§4.8.5；v1.20）、`fallback_reason jsonb null`（改用舊文章是因為供應商錯誤時的原因，§4.8.5；v1.20）、`noon_prepared_at`／`noon_claimed_at`（timestamptz null）、`noon_failure jsonb null`（v1.22：中午名單的凍結、租約與最近一次算失敗的原因，§4.14.6）、`noon_fallback_reason text null`（v1.23：已凍結且走了「沒有 LLM」路徑的原因，§4.14.6） | AC-01、AC-05、AC-07、AC-13、AC-24、AC-25、AC-26 |
 | `card` | `id`、`chunk`、`meaning_zh`、`example_en`、`synonyms text[]`、`source_sentence`、`source_type`（news／manual／evening／seed／shadowing）、`state`（collected／learning／reviewing／mastered）、`correct_count`（累計答對次數，只增不減，§4.3）、`interval_step`（0＝未進間隔、1／2／3＝第幾階、4＝第 3 階之後）、`due_date`（可為 null：剛收錄還沒出現過、或 Mastered）、`priority_new`（晚上勾選）、`seed_chunk_id`（可為 null；從種子庫轉來的卡指向 `seed_chunk.id`，唯一外鍵；v1.27 起補位是否還能用某顆種子改看 `chunk_key`，§4.4、§4.22.6）、`tts_path`、`generated_by`（模型名稱）、`mastered_at`（`state = 'mastered'` 若且唯若不是 null；只在 reviewing → mastered 時由 trigger 寫 `now()`，不能重設，§4.8.1）、`chunk_key`（v1.27；資料庫生成欄位 `text not null`，由 `chunk` 經 `public.card_chunk_key` 算出，任何角色都不能直接寫；`unique (user_id, chunk_key)` 保證同一使用者同一語塊只有一張卡，§4.22） | AC-03、AC-07～10、AC-16、AC-19、AC-20、AC-22、M2 |
 | `card_review` | `card_id`、`reviewed_at`、`mode`（A／B）、`rating`（fast／hesitant／forgot）、`state_before`、`state_after`、`interval_days_applied`（這次排程實際用的天數，設定改了也查得到當時的值） | AC-09、AC-19、AC-22 |
@@ -233,7 +233,7 @@ export function markMastered(card: CardSchedule): { readonly schedule: CardSched
 - **部分命中（`partial`）**：不是完整命中，但 chunk 有 ≥ 2 個非佔位詞，而且逐字稿中有一段長度 ≤（非佔位詞數＋2）的範圍，依序出現其中 ≥ ⌈非佔位詞數 ÷ 2⌉ 個。單字 chunk 只有 `full`／`none`。
 - **計分**：`full` 每個 1 分，`partial` 0 分；`scoreChunkHits` ＝完整命中數。講出率＝完整命中數 ÷ 目標數，`weekly_metric` 用同一個定義（M4）。部分命中只在畫面顯示「差一點」（**需要 Hansheng 確認**）。
 - **Mastered（AC-20）**：只有 `full` 才能讓 Reviewing 卡轉 Mastered（呼叫 `markMastered`）；首答時目標＝該使用者所有 Reviewing 卡的 chunk，無稿重答時目標＝勾選的升級語塊加上所有 Reviewing 卡的 chunk（Q-13：兩種作答都算）。
-- **chunk 文字格式**（資料端保證，由 contracts 的 schema 檢查，T-024 種子匯入與 AI 產生字卡都要用）：只含英文字母、撇號、連字號、空白與上述佔位詞；不含括號、斜線、`…`。
+- **chunk 文字格式**（資料端保證，由 contracts 的 schema 檢查，T-024 種子匯入與 AI 產生字卡都要用）：只含英文字母、撇號、連字號、空白與上述佔位詞；不含括號、斜線、`…`。**v1.34（ADR-025 決定 3）**：另外允許 ASCII 數字，規則是每個字只含 `[A-Za-z0-9'-]`，且**每個字至少 1 個 ASCII 字母**（例如 `5G network`、`H200 chip` 合格；`2026`、`100 200` 不合格）。`ChunkTextSchema` 以 `split(' ')` 切字，每個字符合 `/^[A-Za-z0-9'-]+$/` 且符合 `/[A-Za-z]/`。種子庫 R1 沿用同一條 K1。
 - 測試（T-013）：大小寫與標點；`um`／`umbrella`；`buy-in`／`buy in`；規則變化每一種各一筆；不規則（`take`→`took`／`taken`、`be`→`was`）；佔位詞（`get buy-in from sb` 命中 `get buy-in from the whole team`）；部分命中門檻邊界；計分＝完整命中數。
 
 ### 4.8 T-006 資料模型補充（Q-28～Q-30；ARCHITECTURE v1.5）
@@ -1190,7 +1190,7 @@ export const NoonItemsSchema = z.array(NoonItemSchema).max(25);
 
 #### 4.14.3 LLM 呼叫（T-025b；其他 LLM 呼叫見 §5.8）
 - **一天一次、批次**：`preparePlan` 選完卡、批次 enrich 寫回之後（§4.17），把選中而且有例句的卡一次送出（最多 25 張）。沒有例句的卡不送（沒有句子可以照著做素材）。
-  - 不和 §11.3 的改寫合併：改寫的輸出上限是 2,048 tokens，合併後會超過；而且一個失敗會拖累另一個。
+  - 不和 §11.3 的改寫合併：改寫的輸出上限是 2,048 tokens（v1.34 起為 8,192，§5.8.0），合併後會超過；而且一個失敗會拖累另一個。
   - 順延後的補位卡**不再呼叫**（4.14.5）。
 - **模型**：和 §11.3 相同，透過 registry 拿使用者選的 `LlmProvider`（預設 `gemini-3.5-flash-lite`），呼叫 `generate`。
 - **檔案**：`supabase/functions/_shared/plan/noon-material.ts`：
@@ -1207,7 +1207,7 @@ export const NoonItemsSchema = z.array(NoonItemSchema).max(25);
   - schema **只檢查形狀**（JSON 壞掉、缺欄位、型別錯）。形狀不合格時，adapter 照 ADR-012 重試 1 次；第 2 次仍不合格就回 `invalid_response`。
   - 內容規則（4.14.2）**不放進 schema**，備料後逐張檢查，不合格的欄位設成 null。這是 CLAUDE.md §5 第 18 條的例外，理由：放進 schema 的話，25 張裡只要 1 張不合格就整批重試，再失敗就整批沒有。這裡也不加任何重試，只是逐張降級。
   - 沒回到的 `i`、重複的 `i`（第二個以後丟掉）、沒送出的 `i`：都當成那張卡沒有 LLM 素材。
-- `maxOutputTokens: 8192`，`timeoutMs: 30_000`。
+- `maxOutputTokens: 8192`，`timeoutMs: 30_000`。**v1.34（ADR-025 決定 5）改為 `maxOutputTokens: 16384`**，`timeoutMs` 不變；見 §5.8.0。
 - **token 與額度（全部未驗證；英文 1.3 token／字，依 §11.3.6；中文 1 字約 1 token，不確定）**：
 
 | 部分 | 每張卡的輸出 token | 25 張 |
@@ -2207,7 +2207,7 @@ PM 決定：同一使用者收藏同一語塊不建第二張卡，畫面顯示�
 - **§4.7／§4.4／§4.13**：本節新增的是 `chunk_key` 規則，不改命中判斷。
 
 #### 4.22.11 反白文字整理成收錄用的 chunk：`toChunkText`（v1.31；方案 A，與 TechLead 議定；T-027b）
-- **背景**：lookup 的 `selection` 是 1～80 字元、不限字元種類（§5.8.2、`CardLookupRequestSchema`）；`POST /cards` 的 `chunk` 用 K1＝`ChunkTextSchema`（`packages/contracts/src/card.ts`：以 `split(' ')` 切字，每個字符合 `/^[A-Za-z'-]+$/` 且至少含 1 個字母），沒有字數或長度上限。2～6 個字的限制只適用種子庫 R1（§4.10）與新聞語塊 C2（§11.3.3）。所以反白文字帶逗號、句點、彎撇號、數字或非 ASCII 字元時，lookup 會過，`POST /cards` 卻回 400 `validation`。
+- **背景**：lookup 的 `selection` 是 1～80 字元、不限字元種類（§5.8.2、`CardLookupRequestSchema`）；`POST /cards` 的 `chunk` 用 K1＝`ChunkTextSchema`（`packages/contracts/src/card.ts`：以 `split(' ')` 切字，每個字符合 `/^[A-Za-z'-]+$/` 且至少含 1 個字母），沒有字數或長度上限。**v1.34（ADR-025 決定 3）**：K1 改為每個字符合 `/^[A-Za-z0-9'-]+$/` 且至少含 1 個 ASCII 字母；本節步驟同步修改，見下方「v1.34」段。2～6 個字的限制只適用種子庫 R1（§4.10）與新聞語塊 C2（§11.3.3）。所以反白文字帶逗號、句點、彎撇號、數字或非 ASCII 字元時，lookup 會過，`POST /cards` 卻回 400 `validation`。
 - **決定（方案 A）**：不加字數限制。前端在送 `POST /cards` 之前，用下面的純函式把反白文字整理成 K1 格式；整理不出來就停用「＋ 收錄」並顯示提示。AC-03（「反白任一詞句」）與 contracts 不變，不加錯誤碼，**不走 G2**。另兩個方案不採用：B（`POST /cards` 加 2～6 個字限制）要改 PRD 與契約；C（lookup 也限 2～6 個字）要改契約且與 AC-03 衝突。
 - **函式**（`packages/domain`，確定性純函式；建議放 `packages/domain/src/text-rules.ts`，由 T-027b 建並從 `index.ts` 匯出）：
   ```ts
@@ -2223,6 +2223,12 @@ PM 決定：同一使用者收藏同一語塊不建第二張卡，畫面顯示�
   7. 沒有剩下的字 → 回 `null`。
   8. 其餘用單一 U+0020 接回。結果保證通過 `ChunkTextSchema`（每個留下的字只含 `[A-Za-z'-]` 且有字母，字之間恰一個空白）；測試要斷言每一筆非 null 的結果 `ChunkTextSchema.safeParse` 成功。
 - **與字面規則的差異（已與 TechLead 確認，2026-12-10）**：原本議定的字面寫法是「去掉每個字頭尾不在 `[A-Za-z'-]` 的字元」。照字面，數字與非 ASCII 字母在頭尾會被去掉，`café` 會變成 `caf`、`3 times` 會變成 `times`，和議定的測試向量（兩者都是 `null`）矛盾，也違反「字中有無效字元不默默刪掉」的精神。本節第 3 步因此改成只去掉頭尾的標點與符號，數字與非 ASCII 字母不去掉；這樣 8 筆議定向量全部符合（已用一次性 node 腳本逐筆驗過，腳本不提交）。
+- **v1.34（ADR-025 決定 3）：允許數字**
+  - 第 5 步改為：剩下的字若含任何不在 `[A-Za-z0-9'-]` 的字元（非 ASCII 字母、字中的 `.`、`/`、零寬字元等）→ 回 `null`。
+  - 新增第 5a 步：剩下的字若含數字、但沒有 ASCII 字母（例如 `3`、`2026`、`100`）→ 回 `null`，**不默默丟掉**該字。所以向量 3 `3 times` 仍是 `null`。
+  - 第 6 步不變：只由 `'`、`-` 組成的字丟掉。
+  - 第 8 步的保證改為：結果通過 v1.34 的 `ChunkTextSchema`（每個留下的字只含 `[A-Za-z0-9'-]` 且有 ASCII 字母）。
+  - 新增測試向量（可加不可刪）：`5G network` → `5G network`；`H200 chip,` → `H200 chip`；`2026` → `null`；`100 200` → `null`。
 - **不另設 80 字元上限**：`selection` 已 ≤ 80 字元，整理只會變短或等長。
 - **前端**：T-027b 在送 `POST /cards` 之前呼叫 `toChunkText(selection)`，送出的 `chunk` 用回傳值。回 `null` 時停用「＋ 收錄」並顯示提示。收錄膠囊何時顯示、提示文案是 Designer 的 D2（`noon.md` §3a，在 Designer 的 `design/prep-meta-line` 分支，尚未進 main）；本節不定文案。伺服器端 `POST /cards` 的驗證不變（仍用 K1），所以直接呼叫 API 的用戶端仍會得到 400。
 - **測試向量**（T-027b 的單元測試最少包含；可加不可刪）：
@@ -2927,7 +2933,7 @@ export function createGeminiProvider(deps: GeminiDeps): LlmProvider;
   - `generationConfig: { maxOutputTokens }`；`generate` 另外加 `responseMimeType: 'application/json'`
 - 不送 `temperature`／`topP`／`topK`：官方說 3.6 以後的模型會忽略，較早的 3.x 建議維持預設。
 - 不送 `responseJsonSchema`：zod 轉出的 JSON Schema 有哪些關鍵字 Gemini 接受，**未驗證**。格式由 prompt 說明，回來後用 zod 驗證。
-- **思考等級**：不送 `thinkingConfig`，用模型預設值（見 ADR-012 決定 4）。**已實測**：對 `gemini-3.8-flash` 送 `minimal` 會回 400 `INVALID_ARGUMENT`（`04-think-minimal-gemini-3.8-flash.body`）。
+- **思考等級**：不送 `thinkingConfig`，用模型預設值（見 ADR-012 決定 4；v1.34 維持不變，改以提高 `maxOutputTokens` 處理思考 token，見 §5.8.0、ADR-025 決定 5）。**已實測**：對 `gemini-3.8-flash` 送 `minimal` 會回 400 `INVALID_ARGUMENT`（`04-think-minimal-gemini-3.8-flash.body`）。
 - **逾時（必要條件）**：adapter **一定要**自己用 `AbortController` 在 `timeoutMs` 時中止請求，被自己中止時回 `timeout`。`timeoutMs` 從送出請求算到 `generate` 回傳，或 `stream` 產生 `done`，是整段時間，連接、等標頭、讀內容都算在內。
   - 不能依賴 Gemini 或 `fetch` 自己結束：A-003 中 `gemini-3.8-flash` 有一次 20.9 秒才回 503，另外兩次在 40 秒和 60 秒內一個位元組都沒回（`requests.log` 第 4、15、29 行）。
   - 沒有這個中止，8 秒（生卡）和 25 秒（診斷）的預算都會失效。
@@ -3215,6 +3221,27 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 - **沒有 `bad_request` 這個 kind**：contracts 沒有，也不新增（同 Gemini 決定 1）。我們自己請求寫錯的 4xx 一律 `unavailable`；「Groq 回了但內容不能用」才是 `invalid_response`。
 
 ### 5.8 LLM 呼叫契約（S6；T-027、T-034、T-036、T-038；ADR-017 決定 4、7、12）
+#### 5.8.0 LLM 呼叫的模型與 `maxOutputTokens`（v1.34；ADR-025）
+- **背景**：H-13 實測 `gemini-3.8-flash` 不送 `thinkingConfig` 時，思考 token 計入 `maxOutputTokens`：分類送 64，回 `MAX_TOKENS`、`thoughtsTokenCount: 61`、輸出 0 字元。
+- **`thinkingConfig`**：所有 LLM 呼叫都不送，`LlmRequest` 不加欄位（ADR-012 決定 4 不變）。2026-12-25 實測 `gemini-3.8-flash` 送 `MINIMAL` 回 400；`LOW`、`thinkingBudget: 0`、`thinkingBudget: 256` 因當日免費層額度用完回 429，是否支援與思考量**未驗證**（ADR-025「實測」）。
+- **規則**：每個呼叫的 `maxOutputTokens` 固定如下，不依模型改變。`timeoutMs` 全部不變。
+
+| 呼叫 | 程式位置 | 模型 | `maxOutputTokens`（v1.34） | 原值 |
+|---|---|---|---|---|
+| 新聞分類（第 2 步） | `_shared/news/rewrite.ts` `createCategoryJudge` | **固定 `gemini-3.5-flash-lite`**（§11.3.1） | 64 | 64 |
+| 新聞改寫（第 3 步） | `_shared/news/rewrite.ts` `rewriteArticle` | `settings.llm.model` | 8,192 | 2,048 |
+| lookup | `_shared/ai/lookup.ts` | `settings.llm.model` | 2,048 | 128 |
+| enrich 單張 | `_shared/ai/enrich.ts` | `settings.llm.model` | 4,096 | 512 |
+| enrich 批次 | `_shared/ai/enrich.ts`（`daily-prep`） | `settings.llm.model` | 8,192 | 4,096 |
+| generate 串流 | `_shared/ai/generate-card.ts` | `settings.llm.model` | 4,096 | 512 |
+| diagnose | `_shared/ai/diagnose.ts` | `settings.llm.diagnose_model ?? settings.llm.model` | 8,192 | 4,096 |
+| resume questions | `_shared/ai/resume-questions.ts` | `settings.llm.model` | 8,192 | 4,096 |
+| 中午素材 | `_shared/plan/noon-material.ts` | `settings.llm.model` | 16,384 | 8,192 |
+
+- 供應商仍由 `registry.resolve('llm', …)` 決定，本表只定模型與上限。
+- 三個 LLM 模型的 `outputTokenLimit` 都是 65,536（2026-12-25 `GET /v1beta/models/{model}`）。
+- 新上限是否足以容納 `gemini-3.8-flash` 的思考加輸出：**未驗證**。
+
 #### 5.8.1 共用規則（所有呼叫都照這些，下面各節只寫不同的地方）
 - **檔案**：每個呼叫一個檔案，放在 `supabase/functions/_shared/ai/`（新模組）：`lookup.ts`、`enrich.ts`、`generate-card.ts`、`diagnose.ts`、`resume-questions.ts`。每個檔案匯出 prompt 常數、輸出 schema、一個函式 `(llm: LlmProvider, input) => Promise<Result<…, ProviderError>>`。
   - **依賴方向**（和 `_shared/news/rewrite.ts`、`_shared/plan/noon-material.ts` 相同）：只 import `contracts`、`domain`、`zod`；**不** import `providers/**`、`db/**`、`config/**`。`LlmProvider` 由 route 透過 registry 拿到後傳進來。dependency-cruiser 規則由 T-027（第一個用到的單）加。
@@ -3229,6 +3256,8 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
   - **K1 chunk**：`ChunkTextSchema`（§4.7 的格式）。
 - **不送的東西**：錄音不送 LLM（Q-15）；履歷只送去個資後的文字（T-035）。
 - **記錄**：每次呼叫照 §13 寫 `provider_call`（不存內容）。
+
+**v1.34（ADR-025 決定 5）**：下表的 `maxOutputTokens` 是 v1.33 以前的值；v1.34 起的值見 §5.8.0。
 
 | 呼叫 | 端點 | 輸入 | `maxOutputTokens` | `timeoutMs` | 失敗時（§5.0.4 的錯誤照常回） |
 |---|---|---|---|---|---|
@@ -3420,7 +3449,7 @@ z.object({ status: z.literal('failed'), planDate: PlanDateSchema, failure: PlanF
 4. **絕不自動改用其他供應商或付費**：registry 沒有備援清單（ADR-003）；`quota_exhausted` 直接回給使用者。
 5. **降級模式**（不花錢、不換供應商）：發音評估失敗（含 Azure 回應缺 `PronScore` 的 `invalid_response`）→ 回錯誤、保留錄音，使用者可以重送或手動改用「不評分」；「不評分」模式只用 STT 算正確率與語速、發音分數「無」，不擋關（AC-06：發音分數不影響解鎖；§4.18，v1.12 修正）；當天新聞抓不到 → 用最近一篇未讀文章並在頁面註明（AC-01）；`daily-prep` 整體失敗 → 開 App 時重試一次，再失敗就顯示「今天的素材沒備好」＋原因（§5.9.2）＋重試按鈕，字卡複習（不需 AI）照常可用。
 6. **逾時**：每次外部呼叫都設 `timeoutMs`（生卡 8 s、STT 25 s、診斷 25 s、新聞判定 8 s、新聞改寫 30 s；其他 LLM 呼叫見 §5.8.1 的表），逾時回 `timeout`，不自動重試到別家。
-7. **AI 輸出不合格**：zod 驗證失敗、字數不在 250～300、chunk 不是 5 個 → 同模型重試 1 次，再失敗記錄 `failed` 並走降級。這「1 次」就是 adapter 的自動重試（§5.4.4）：所有可以機械檢查的條件都寫進傳給 `generate` 的 schema，呼叫端**不再自己重試**（v1.8，ADR-013 決定 4；新聞見 §11.3.5）。
+7. **AI 輸出不合格**：zod 驗證失敗、字數不在 150～400（v1.34；原 250～300）、chunk 不是 5 個 → 同模型重試 1 次，再失敗記錄 `failed` 並走降級。這「1 次」就是 adapter 的自動重試（§5.4.4）：所有可以機械檢查的條件都寫進傳給 `generate` 的 schema，呼叫端**不再自己重試**（v1.8，ADR-013 決定 4；新聞見 §11.3.5）。
 
 ## 7. 安全
 - **金鑰不進 repo、不進前端**（NFR-05）：Gemini、Groq、Azure 金鑰只存在 Supabase Edge Function secrets（用 `supabase secrets set` 由 Hansheng 本人在自己電腦輸入），程式只在 `config/` 讀 `Deno.env`。`.env*` 全部列在 `.gitignore`；repo 只放 `.env.example`（只有變數名稱）。變數名稱見 §7.1。
@@ -3876,8 +3905,8 @@ RSS 都在 2026-11-22 18:5x（台北時間）實測回 200；robots.txt 以 Pyth
 #### 11.3.1 流程與檔案
 - `daily-prep`（T-025a）的流程：
   1. 用 `registry.resolve('llm', settings, usedThisMonthNtd)` 取得 `LlmProvider`（v1.20：`settings` 是該使用者的設定快照 `ProviderPick`，`usedThisMonthNtd` 是 `sumPaidUsageThisMonthNtd`，兩個入口相同，§4.13.4）。
-  2. 建立 `judge = createCategoryJudge({ llm, model: settings.llm.model })`，傳給 T-022 的 `findArticle`（`IngestDeps.judge`）。
-  3. `findArticle` 回傳 `Candidate` 後，呼叫 `rewriteArticle({ llm, model }, candidate)`。
+  2. 建立 `judge = createCategoryJudge({ llm, model: NEWS_JUDGE_MODEL })`，傳給 T-022 的 `findArticle`（`IngestDeps.judge`）。**v1.34（ADR-025 決定 1）**：`NEWS_JUDGE_MODEL = 'gemini-3.5-flash-lite'`（`rewrite.ts` 匯出的常數），分類**固定**用這個模型，不用 `settings.llm.model`（Hansheng 2026-12-25 21:55 決定）。`llm` 仍是 registry 解析出的 LLM 供應商。
+  3. `findArticle` 回傳 `Candidate` 後，呼叫 `rewriteArticle({ llm, model }, candidate)`。這裡的 `model` 仍是 `settings.llm.model`。設定頁選的模型用於改寫、中午素材與 enrich 批次、晚上診斷回饋（診斷用 `diagnose_model ?? model`）及其他 LLM 呼叫。
   4. 用 `Candidate` 的 `sourceId`、`category`、`url`、`title`、`publishedAt`、`sha256`，加上改寫結果，組成 `news_article` 一列寫入（T-025a）。
 - 每個 `Candidate` 最多 1 次判定請求；只有通過的那篇，再做 1 次改寫請求。每個請求在 adapter 內最多呼叫 2 次（ADR-012）。T-023 **不自己重試**（ADR-013 決定 4）。
 
@@ -3889,8 +3918,8 @@ RSS 都在 2026-11-22 18:5x（台北時間）實測回 200；robots.txt 以 Pyth
 #### 11.3.2 介面
 ```ts
 // packages/contracts/src/news.ts
-export const NEWS_REWRITE_MIN_WORDS = 250;
-export const NEWS_REWRITE_MAX_WORDS = 300;
+export const NEWS_REWRITE_MIN_WORDS = 150;   // v1.34（原 250）
+export const NEWS_REWRITE_MAX_WORDS = 400;   // v1.34（原 300）
 export const NEWS_CHUNK_COUNT = 5;
 export type NewsChunk = { chunk: string; meaning_zh: string; sentence_index: number };
 export type NewsArticleContent = { rewritten_text: string; sentences: string[]; chunks: NewsChunk[] };
@@ -3920,12 +3949,12 @@ export function rewriteArticle(deps: RewriteDeps, candidate: Candidate): Promise
 |---|---|---|
 | S1 | `sentences` | 1～40 句。每句：trim 後不是空字串、不含換行、去掉「/」後 1～40 字 |
 | S2 | `sentences[i]` 的「/」 | 只能當單獨的 token（含「/」的 token 必須剛好是「/」，所以 `TCP/IP`、`and/or` 不合格）；第一個和最後一個 token 不能是「/」；不能連續 2 個「/」 |
-| S3 | `sentences[i]` 的「/」數量 | 設 w＝去掉「/」後的字數：「/」數量 ≤ ⌊w ÷ 3⌋；w ≥ 6 時至少 1 個 |
+| S3 | `sentences[i]` 的「/」數量 | 設 w＝去掉「/」後的字數：「/」數量 ≤ ⌊w ÷ 3⌋；w ≥ 6 時至少 1 個。**v1.34（ADR-025 決定 4）改為**：每句「/」數量 ≤ ⌊w ÷ 2⌋；不再逐句要求至少 1 個；改為**全篇**所有句子的單獨「/」token 合計至少 1 個，否則 issue `S3 no pause in article`（path `['sentences']`） |
 | S4 | `sentences` 的跟讀句 | 至少 5 句的 w 在 6～25 之間（§4.6 的跟讀句範圍；AC-05 沒有前一晚作答時要 5 句新聞句） |
 | T1 | `rewritten_text` | 等於 `sentences.map(stripBreaks).join(' ')`，所以不含「/」 |
-| T2 | `rewritten_text` 字數 | `newsWords(rewritten_text).length` 在 250～300（含兩端） |
+| T2 | `rewritten_text` 字數 | `newsWords(rewritten_text).length` 在 250～300（含兩端）。**v1.34 改為 150～400（含兩端）**（ADR-025 決定 2） |
 | C1 | `chunks` | 剛好 5 個；`chunk` 轉小寫、空白壓成一個後不可重複 |
-| C2 | `chunks[i].chunk` | 2～6 個字，符合 `^[A-Za-z]+(?:['-][A-Za-z]+)*(?: [A-Za-z]+(?:['-][A-Za-z]+)*)*$`（§4.7 格式的子集：不含數字、斜線、括號） |
+| C2 | `chunks[i].chunk` | 2～6 個字，符合 `^[A-Za-z]+(?:['-][A-Za-z]+)*(?: [A-Za-z]+(?:['-][A-Za-z]+)*)*$`（§4.7 格式的子集：不含數字、斜線、括號）。**v1.34（ADR-025 決定 3）改為**：2～6 個字，符合 `^[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*(?: [A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*)*$`，且每個字至少 1 個 `[A-Za-z]`。仍是 v1.34 K1 的子集 |
 | C3 | `chunks[i].meaning_zh` | trim 後 1～30 字元，至少含 1 個漢字（`\p{Script=Han}`）；要求繁體中文只寫在 prompt，schema 不檢查 |
 | C4 | `chunks[i].sentence_index` | 整數，0 ≤ 值 < `sentences.length`，而且 `chunkAppearsIn(chunk, sentences[sentence_index])` |
 
@@ -3939,7 +3968,7 @@ export function rewriteArticle(deps: RewriteDeps, candidate: Candidate): Promise
     - `semiconductor`：晶片、晶圓廠、EDA、封裝、半導體產業與供應鏈。
   - `prompt` 依序放類別代號、標題、`newsWords(body).slice(0, 300).join(' ')`（正文前 300 字），正文前後用固定的分隔標記包住。
   - `schema`：`NewsJudgeResponseSchema`＝`z.object({ category_match: z.boolean() })`，回傳 `.category_match`。
-  - `maxOutputTokens: 64`，`timeoutMs: 8_000`。
+  - `maxOutputTokens: 64`，`timeoutMs: 8_000`。v1.34 不變；模型固定 `gemini-3.5-flash-lite`（§11.3.1）。
 - **改寫**（`rewriteArticle`）：
   - `system` 是常數 `REWRITE_PROMPT`，要求：
     - 依原文事實改寫成 250～300 字、適合 B2 學習者的英文，不加入原文沒有的事實
@@ -3956,7 +3985,7 @@ export function rewriteArticle(deps: RewriteDeps, candidate: Candidate): Promise
       3. `rewritten_text` 依 T1 產生。
       4. 結果要通過 `NewsArticleContentSchema`，失敗的 issue 都併進 schema 的錯誤。
     - 所以任何一條規則不合格，adapter 都會自動重試 1 次（ADR-012）；第 2 次仍不合格就回 `invalid_response`。
-  - `maxOutputTokens: 2048`，`timeoutMs: 30_000`（兩次呼叫合計）。
+  - `maxOutputTokens: 2048`，`timeoutMs: 30_000`（兩次呼叫合計）。**v1.34 改為 `maxOutputTokens: 8192`**（§5.8.0）。
 - **標題**：沿用 `Candidate.title`（RSS 原文標題），LLM 不改寫（ADR-013 決定 2）。
 - **不記內容**：`rewrite.ts` 不寫 log，錯誤訊息不含正文、句子或 chunk（CLAUDE.md §5 第 7 條）。
 
@@ -3994,6 +4023,7 @@ token 一律**未驗證**。推算依據：
 
 #### 11.3.7 測試重點（給 TechLead 寫測試案例；樣本自己寫，不用真的新聞原文）
 - `NewsArticleContentSchema`：S1～C4 每條各一筆不合格、一筆剛好在邊界上（249／250／300／301 字、w＝5／6、「/」數量 ⌊w÷3⌋ 和 ⌊w÷3⌋＋1、`TCP/IP`、chunk 重複只差大小寫、`AI` 和 `said`）。
+- **v1.34**：T2 邊界改為 149／150／400／401 字；S3 邊界改為每句「/」數量 ⌊w÷2⌋ 和 ⌊w÷2⌋＋1、全篇 0 個「/」（不合格）、全篇只有 1 句有「/」（合格）、w ≥ 6 的句子沒有「/」但全篇有（合格）；C2 加 `5G network`、`H200 chip`（合格）與 `2026 chip`、`100 200 chips`（不合格：有一個字沒有 ASCII 字母）。`ChunkTextSchema` 與 `toChunkText` 用同一組數字案例（§4.22.11）。
 - `newsWords` 和 `html.ts` 的 `wordCount` 在同一份沒有「/」的文字上算出相同數字。
 - 判定：`true`／`false` 各一筆，`false` 時只呼叫 1 次；壞 JSON 時由假 provider 回 `invalid_response`，T-023 不再呼叫第 2 次。
 - 改寫：
@@ -4054,7 +4084,7 @@ english-coach/
 | 編號 | 主要模組 | 備註 |
 |---|---|---|
 | AC-01 | `daily-prep`、`/plan/today`、`domain/plan`、`domain/news-rotation`、`news` | 冪等；類別輪替＋跳下一類；三類都沒有才用最近未讀並註明；「未讀」＝`read_at` 為 null，由閱讀頁開啟時寫（§11.2、v1.21） |
-| AC-02 | `news`、`providers/gemini`、`features/morning` | 250～300 字由 zod＋字數驗證；附原文連結；固定來源見 §11.1（Q-16） |
+| AC-02 | `news`、`providers/gemini`、`features/morning` | 250～300 字由 zod＋字數驗證（v1.34：驗收改為 150～400 字，prompt 仍請 AI 寫 250～300 字；PRD AC-02 文字是否同步由 PM 決定）；附原文連結；固定來源見 §11.1（Q-16） |
 | AC-03 | `features/morning`、`/cards`、`/cards/lookup`、`/cards/:id/enrich` | 見 §8.1 |
 | AC-04 | `features/morning`、`audio/player`、`audio/vad`、`slot_checkin` | 計次用 VAD，失敗時可手動 +1（未驗證 VAD 準確度） |
 | AC-05 | `domain/plan`（選句）、`features/shadowing`、`/tts` | 「/」斷句由備料時 LLM 產生；選句與 3＋2 規則見 §4.6 |
@@ -4146,6 +4176,7 @@ Q-14～Q-20 已於 2026-11-22 G2 由 Hansheng 決定（答案見 `docs/OPEN_QUES
 | v1.9.1 | 2026-11-26 | TechLead 寫 T-018 時的兩點：<br>• §7 登入只用 email＋密碼，刪掉「或 magic link」。理由：內建寄信每小時 2 封、沒有 SLA；Android 上信裡的連結開在 PWA 還是瀏覽器未驗證；E2E 不用收信；PRD 沒有要求<br>• §2 測試列補上前端元件測試用 `jsdom`＋Testing Library（ADR-001 修訂 1）；根目錄 `engines.node` 由 T-018 收緊到 jsdom 的要求（`^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0`，幕僚長 2026-11-26 20:24 決定） |
 | v1.10 | 2026-11-27 | 產品單契約缺口第一批（TechLead 9 項＋2026-11-27 契約缺口稽核）：新增 ADR-015、ADR-016。<br>• §5.5～§5.7：Azure Speech（發音評估＋TTS，T-017）與 Groq Whisper（T-016）的請求、回應欄位、錯誤對應；不開 PoC、照官方文件實作、測試標「未驗證」；A-002 不再是 T-016 的前提，Azure 實測編為 A-004，兩者都改成之後的驗證<br>• §4.10 種子庫匯入規則（T-024）與第 1 批抽查樣本（T-050，`mulberry32` 固定種子）<br>• §4.11 `POST /reviews`：`card_review.review_date`＋unique、`record_card_review` SQL 函式（T-032）<br>• §4.12 bucket（`audio`、`tts`、`resume`）、Storage RLS、signed URL 有效期、TTS 快取鍵、secret 金鑰 client、`purge-audio`（T-046）與 `daily-prep` 排程<br>• §4.13 contracts `plan.ts`（`DailyPlan`、`shadow_items` 元素、`failure`）與備料並發（主鍵認領＋租約，T-025a）；§4.13.3 T-025 拆成 T-025a（不做預先產生 TTS、種子補位、中午素材 LLM）與 T-025b（Hansheng 2026-11-27 決定），契約在 T-025a 定好<br>• §4.14 中午題目（依 PRD v1.5（PR #90，head `4b88c04`）AC-07、AC-08、Q-39、Q-40）：題型由卡片狀態決定（`selectNoonMode`）；簡單句、干擾選項、中文情境、語塊由 `daily-prep` 一次批次 LLM 呼叫產生，逐張檢查、不合格的欄位設成 null；打散用固定種子並保證和原句不同；全部存進 `daily_plan.noon_items`，`card`／`seed_chunk` 不加欄位；卡片沒有例句或中文意思時，同一次呼叫暫時補上（不寫回卡片，永久補齊屬第二張 G2 的 T-027）；自行回想的題幹依序用簡單句 → 克漏字句 → 中文意思；兩者都沒有的卡順延到隔天，依 AC-07 補位、補位卡不再呼叫 LLM；§10 Gemini 每日呼叫數加 1<br>• §9.2 `holdUpdatePrompt`、錄音不分段寫入 IndexedDB<br>• §5.1.1 route 形狀（`RouteDeps`、`Route`、body 驗證、新依賴一律加在 `RouteDeps`；依 T-053（TechLead）、Architect 核可）<br>• §3 新增 `_shared/plan` 列；§4.3、§5.0.1、§8 AC-06、§12、§17 同步 |
 | v1.11 | 2026-11-27 | 產品契約第二批（2026-11-27 契約缺口稽核 S5、S6、S8～S10 與各單問題、D2b／PR #93 Designer 的不確定事項、TechLead 的 `VITE_` 三題、BOARD 的 §9.1.5 候選）：新增 ADR-017。<br>• §4.15：完整 `SettingsSchema`（含「不評分」`pronunciation.scoring`、預取開關 `cards.prefetch`、`llm.diagnose_model`、`tts.voice`、`ui.m2_seen`）與 patch 合併規則；`slot_start` 照 PRD v1.5 Q-36～Q-38，「不重新判定」做在 `POST /checkins` 的寫入端；`SLOT_STEPS.noon` 依 Q-41 維持 `['cards']`。<br>• §4.16：`Diagnosis` 形狀（字序號標記、Senior 逐句對照、3～5 升級語塊）；chunk 命中不用 LLM、引號與重複字的規則（PR #51 QA）；`/retry` 的條件與重做步驟；M2 里程碑存 `settings.ui.m2_seen`。<br>• §4.17：enrich 建卡時由前端呼叫、只補空欄位、不產生 TTS；舊卡由 T-025b 備料時批次補齊並寫回；`NoonItemSchema` 刪 `temp_example_en`、`temp_meaning_zh`（取代 ADR-016 決定 13 的暫時補例句）。<br>• §4.18：Azure 整個失敗時回錯誤、不自動改用 Groq；「不評分」用 STT 算正確率與語速；修正 §6 第 5 點。<br>• §5.8：lookup、enrich（單張＋批次）、手動生卡串流（逐行驗證、確認後才建卡：`CardStreamEvent.done` 拿掉 `cardId`、`POST /cards` 加 `exampleEn`／`synonyms`）、診斷、履歷出題的契約；A-001 在 T-034 合併後才開。<br>• §5.9：「準備中」與「沒備好」的條件、輪詢改成等到 180 秒；`daily_plan.failure jsonb`（`PlanFailureSchema`，`DailyPlan.failed` 改帶 `failure`）與原因分支表；沒有 `retryAfterSec` 時前端照供應商重置規則算；顯示名稱與「付費」標籤。<br>• §9.3：跟唸計次（音量數列純函式＋手動 +1，門檻未驗證）。§9.1.5：tokens 解析規則 8～10。§3.2 第 8 點：bundle 加變數名稱掃描（SRE O 單）、原始碼改三個名稱的精確白名單並擴大掃描範圍。<br>• §1、§10：chunk 命中不用 Gemini，重算 Gemini 每日次數。§5.1、§12 同步。Groq、Azure 帳號還沒開，A-002、A-004 之後再做，這次的語音相關數字仍是未驗證。 |
+| v1.34 | 2026-12-25 | H-13 `daily_plan` `invalid_response` 修正定案（Hansheng 2026-12-25 授權；新增 ADR-025）。走 G2。<br>• §11.3.1：第 2 步新聞分類固定 `gemini-3.5-flash-lite`（常數 `NEWS_JUDGE_MODEL`）；改寫與其他 LLM 呼叫仍用設定的模型。<br>• §4、§6 第 7 點、§11.3.2、§11.3.3 T2、§11.3.7、§14 AC-02：改寫字數驗收 150～400；prompt 仍要求 250～300。<br>• §4.7、§4.22.11、§11.3.3 C2：詞組允許數字，每字只含 `[A-Za-z0-9'-]` 且至少 1 個 ASCII 字母。<br>• §11.3.3 S3：全篇至少 1 個「/」，每句上限 ⌊w ÷ 2⌋。<br>• 新增 §5.8.0：各 LLM 呼叫的模型與 `maxOutputTokens`；不送 `thinkingConfig`。§4.14、§5.4.3、§5.8.1、§11.3.4 加註。 |
 | v1.33 | 2026-12-22 | 預設 TTS 改為 Gemini（Hansheng 核准設計；新增 ADR-024）。走 G2。<br>• §5.3、§4.15.1、§4.19：預設 TTS 供應商 `gemini`、模型 `gemini-3.8-flash-tts`（共用 `GEMINI_API_KEY`）、預設語音 `gemini:Kore`；Azure Neural TTS 保留為手動切回選項。<br>• §5.0.3、§5.9.4：`VOICE_IDS` 加入 Gemini 30 個內建語音與顯示名稱。<br>• §5.4.7（新增）：Gemini TTS REST 契約、WAV 回應、錯誤對應。<br>• §4.12.6（新增）：`.wav`／`.r1.wav` 路徑、RIFF `data` 區塊算時長、WAV 快取命中下載後判斷損壞、`tts` bucket 上限 5 MB、migration 規格。<br>• §4.12.7（新增）：`purge-audio` 增加 tts 階段，清除建立超過 30 天的 tts 物件，先清 `daily_plan.shadow_items[*].tts_path` 與 `card.tts_path`。<br>• §4.12.1、§4.13.4、§5.1、§7.1、§10 同步。<br>• §4.16.4：拿掉「待 Hansheng 決定」，對齊 TASKS v1.61／T-042b 的「不再出現」。<br>• ADR-004、ADR-015、ADR-018 補修訂紀錄。 |
 | v1.32 | 2026-12-16 | T-041 寫單前定案 `/chunks`（幕僚長轉達；走 G2）。<br>• 新增 §4.16.6：勾選的升級語塊由 T-040 `POST /evening/upgrade` 記在首答列 `diagnosis jsonb` 的 `selected_upgrade_indexes`；`no_script` 對應首答＝同一使用者、同一 `question_id`、之前最近一筆 `first`；找不到時目標只剩 Reviewing 卡；定義 `ChunkHitsSchema`；定出接受的狀態與重送重算。<br>• §4.16.0 的「不確定」標為已定。§4.16.2 檔名改為 `chunk-hit.ts`。<br>• 更正 §4.16.3 重送表 `chunks` 列：重送成功後恢復失敗前的狀態（`no_script` → `transcribed`；`first` 依 `diagnosis` 是否為 null 回到 `diagnosed` 或 `transcribed`），不再一律寫 `diagnosed`（§4.16.6 第 5 點步驟 8）。`docs/tasks/T-043.md` AC-T43-3 要跟著改。§5.1 補上 upgrade 請求 `chunkIndexes` 的元素型別與規則。<br>• 不新增資料表、欄位、約束或端點，不改請求形狀。 |
 | v1.31 | 2026-12-08 | TTS 損壞快取的「覆寫」矛盾修正（Hansheng 2026-12-08 14:54 同意 T-030 AC-T30-3「覆寫 0 位元組的 TTS 快取」延後到後續單；幕僚長 ARC-29）。不新增表、欄位、約束或 policy，不改 HTTP 回應或錯誤形狀，**不走 G2**。依賴 #274（ARCH v1.30）已合併，本版以它為基礎。<br>• 查證：`tts` 的寫入端 `/tts`、`POST /shadow/attempts` 用使用者身分（受 RLS，只有 `select`、`insert`）；`daily-prep` 用 secret 金鑰（繞過 RLS），但 `TtsStore.upload` 固定 `upsert: false`，已存在時當成成功。三個寫入端都不會覆寫。<br>• §4.18.1 順序 3：刪掉「成功後覆寫該物件」，改為不覆寫、不刪除；本次參考時長用合成結果。<br>• §4.12.1：`tts` policy 列補註；新增「損壞的 TTS 快取」：三選項比較（(a) 加 `update` policy＝權限模型變更、視為 G2，不採用；(b) 修復副本路徑＝採用；(c) 不寫快取只作過渡）與後續單「TTS 修復副本」的路徑、解析順序、驗收條件 9 條。<br>• 給 TechLead（我不改任務單）：T-030 AC-T30-3、TC-21 的「覆寫」字樣與 QA `docs/qa/T-030-test-cases.md` X-3.2 需對齊本版；後續單編號由 TechLead 定。<br>• **v1.31 追加**：①§4.23.7 `diagnose` 整合測試：「`filler` 標記數 ＝ `fillerSpans.length`」改為「＝ `min(fillerSpans.length, 30)`」（§4.16.1 已定 domain 的 `filler` 標記最多 30 個）。②§4.23.7 `diagnose` 狀態與重送測試 ①：「`updated_at` 之外的欄位不變」改為「該列所有欄位不變」（`evening_answer` 沒有 `updated_at` 欄）。③§4.21 補一句：新的履歷檔由瀏覽器直接上傳，`POST /resume` 不讀、不寫新檔；換新履歷時刪舊原檔失敗只記 log，所以 `POST /resume` 不會回 502 `storage_failed`。④新增 §4.22.11：反白文字整理成收錄用 chunk 的 domain 純函式 `toChunkText(selection): string | null`，方案 A（與 TechLead 議定：不加字數限制，AC-03 與 contracts 不變，不走 G2），含 16 筆測試向量，供 T-027b 引用；§3 `domain` 列同步。頭尾只去掉標點與符號（不確定：與原本字面「去掉頭尾不在 `[A-Za-z'-]` 的字元」不同，理由見 §4.22.11）。 |

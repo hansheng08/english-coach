@@ -34,3 +34,5 @@
 ## 參考（2026-11-28 讀取）
 - Gemini 3.5 Flash-Lite（Gemini API 模型頁）：https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite
 - Gemini 3.5 Flash-Lite（Vertex AI／Agent Platform 模型頁）：https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-5-flash-lite
+
+3. **2026-12-25（ARCHITECTURE v1.34；ADR-025 決定 5）**：決定 2 的「中午素材 `maxOutputTokens: 8192`、不分批」改為 **`maxOutputTokens: 16384`**，仍一次呼叫、不分批。理由：使用者可選 `gemini-3.8-flash`，其思考 token 會計入 `maxOutputTokens`（H-13 實測）。三個 LLM 模型的輸出上限都是 65,536（2026-12-25 `GET /v1beta/models/{model}`）。

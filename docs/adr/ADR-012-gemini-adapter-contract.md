@@ -122,3 +122,7 @@ TechLead 寫 T-015（Gemini adapter）前列了一份草案，涵蓋六件事：
   - ADR-010 決定 1 表中 `GEMINI_API_KEY` 的「讀取位置」改為 `_shared/config/provider-keys.ts`（只有 `wiring.ts` 呼叫）。
   - ARCHITECTURE §3.1 adapter 列不再允許依賴 `config`。
   - CLAUDE.md §4、§5 同步更新。
+
+## 修訂註記（ARCHITECTURE v1.34；ADR-025）
+- 決定 4「adapter 不送 `thinkingConfig`，`LlmRequest` 不加欄位」**維持不變**。
+- H-13 實測：`gemini-3.8-flash` 不送 `thinkingConfig` 時，思考 token 會計入 `maxOutputTokens`，分類的 64 被思考用掉而回 `MAX_TOKENS`。v1.34 的處理方式是提高各 LLM 呼叫的 `maxOutputTokens`，不送 `thinkingConfig`。各呼叫的數值見 ARCHITECTURE §5.8.0，理由與 2026-12-25 實測見 ADR-025 決定 5。
