@@ -167,6 +167,7 @@ export function ProviderSection({ settings, save }: { readonly settings: Setting
         }}
         save={save}
       />
+      <p className={styles['hint']}>Gemini 3.8 Flash：尖峰時段可能無法使用</p>
       <SelectGroup
         label="AI 供應商"
         value={settings.llm.provider}
