@@ -134,9 +134,12 @@ describe('T-013 QA word forms', () => {
 
 describe('T-013 QA schema and purity', () => {
   it('(QA-15) ChunkTextSchema edge cases', () => {
-    for (const v of ['A', "sb's call", 'x', 'Get Buy-In']) expect(ChunkTextSchema.safeParse(v).success).toBe(true);
-    for (const v of ["'", 'a1', 'a\nb', 'a\u00a0b', 'a\u3000b', 'take, ownership', 'a.b', ' ', "''", '-a1']) {
-      expect(ChunkTextSchema.safeParse(v).success).toBe(false);
+    // T-070 (ADR-025 decision 3): digits are allowed in a word that also has an ASCII letter.
+    for (const v of ['A', "sb's call", 'x', 'Get Buy-In', 'a1', '-a1', '5G network', 'H200 chip']) {
+      expect(ChunkTextSchema.safeParse(v).success, v).toBe(true);
+    }
+    for (const v of ["'", 'a\nb', 'a\u00a0b', 'a\u3000b', 'take, ownership', 'a.b', ' ', "''", '2026', '100 200', '2 cents', '3']) {
+      expect(ChunkTextSchema.safeParse(v).success, v).toBe(false);
     }
     expect(ChunkTextSchema.safeParse(42).success).toBe(false);
   });

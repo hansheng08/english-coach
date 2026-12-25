@@ -168,8 +168,8 @@
     {
       "id": "M19",
       "file": "supabase/functions/_shared/plan/noon-material.ts",
-      "before": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 8192",
-      "after": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 4096",
+      "before": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 16_384",
+      "after": "NOON_MATERIAL_MAX_OUTPUT_TOKENS = 8192",
       "expectFail": [
         "(AC-T25-22) (TC-34)"
       ]
@@ -204,8 +204,8 @@
     {
       "id": "M23",
       "file": "supabase/functions/_shared/ai/enrich.ts",
-      "before": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096",
-      "after": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 2_048",
+      "before": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 8_192",
+      "after": "ENRICH_BATCH_MAX_OUTPUT_TOKENS = 4_096",
       "expectFail": [
         "(AC-T25-45) (TC-71) one call with the 20-second and 4096-token limits"
       ]
