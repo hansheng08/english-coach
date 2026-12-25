@@ -70,7 +70,8 @@ export function checkSynonyms(list: readonly string[], chunk: string): Result<re
   return ok(out);
 }
 
-const KEEP_CHARS = /^[A-Za-z'-]+$/;
+const KEEP_CHARS = /^[A-Za-z0-9'-]+$/;
+const HAS_DIGIT = /[0-9]/;
 const HAS_LETTER = /[A-Za-z]/;
 const PUNCT_OR_SYMBOL = /^[\p{P}\p{S}]$/u;
 
@@ -88,7 +89,7 @@ function trimEdges(word: string): string {
 /**
  * 反白文字 → 收錄用的 chunk（ARCHITECTURE §4.22.11，方案 A）。整理不出符合 K1 的結果時回 `null`。
  * 步驟：彎撇號換 `'`；以空白切字；去字頭尾標點與符號（`'`、`-` 保留）；
- * 剩下的字若含 `[A-Za-z'-]` 以外的字元 → `null`；沒有字母的字丟掉；沒有字 → `null`；以單一空白接回。
+ * 剩下的字若含 `[A-Za-z0-9'-]` 以外的字元 → `null`；含數字但沒有字母的字 → `null`（ADR-025，第 5a 步）；只由 `'`、`-` 組成的字丟掉；沒有字 → `null`；以單一空白接回。
  */
 export function toChunkText(selection: string): string | null {
   const words: string[] = [];
@@ -97,7 +98,10 @@ export function toChunkText(selection: string): string | null {
     const word = trimEdges(raw);
     if (word === '') continue;
     if (!KEEP_CHARS.test(word)) return null;
-    if (!HAS_LETTER.test(word)) continue;
+    if (!HAS_LETTER.test(word)) {
+      if (HAS_DIGIT.test(word)) return null;
+      continue;
+    }
     words.push(word);
   }
   return words.length === 0 ? null : words.join(' ');

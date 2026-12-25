@@ -13,7 +13,7 @@ import {
 
 export const RESUME_TEXT_MAX_CHARS = 6000;
 export const RESUME_QUESTIONS_TIMEOUT_MS = 45_000;
-export const RESUME_QUESTIONS_MAX_OUTPUT_TOKENS = 4096;
+export const RESUME_QUESTIONS_MAX_OUTPUT_TOKENS = 8192;
 
 export const RESUME_START = '<<<RESUME>>>';
 export const RESUME_END = '<<<END RESUME>>>';

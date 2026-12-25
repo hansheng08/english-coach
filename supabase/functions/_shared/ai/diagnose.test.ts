@@ -134,9 +134,9 @@ describe('diagnoseAnswer (AC-T38-9, AC-T38-10)', () => {
     expect(requests).toHaveLength(1);
     const req = requests[0];
     expect(req?.model).toBe('gemini-3.8-flash');
-    expect(req?.maxOutputTokens).toBe(4_096);
+    expect(req?.maxOutputTokens).toBe(8_192);
     expect(req?.timeoutMs).toBe(25_000);
-    expect(DIAGNOSE_MAX_OUTPUT_TOKENS).toBe(4_096);
+    expect(DIAGNOSE_MAX_OUTPUT_TOKENS).toBe(8_192);
     expect(DIAGNOSE_TIMEOUT_MS).toBe(25_000);
   });
 

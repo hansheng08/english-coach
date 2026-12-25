@@ -133,7 +133,7 @@ describe('POST /cards/generate', () => {
     const evs = await events(res);
     expect(evs.map((e) => e.type)).toEqual(['chunk', 'example', 'synonyms', 'done']);
     expect(t.requests).toHaveLength(1);
-    expect(t.requests[0]?.maxOutputTokens).toBe(512);
+    expect(t.requests[0]?.maxOutputTokens).toBe(4_096);
     expect(t.requests[0]?.timeoutMs).toBe(8000);
     expect(t.createCard).not.toHaveBeenCalled();
     expect(t.calls).toHaveLength(1);

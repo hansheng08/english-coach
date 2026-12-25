@@ -38,8 +38,8 @@ describe('news.ts helpers', () => {
   it('(AC-T23-1) (TC-1) newsWords drops empty strings and lone "/", keeps a lone dash; stripBreaks joins with one space', () => {
     expect(newsWords('  a  b\n/ c —  d /  ')).toEqual(['a', 'b', 'c', '—', 'd']);
     expect(stripBreaks('Rising costs / drive  adoption /\nof chiplets')).toBe('Rising costs drive adoption of chiplets');
-    expect(NEWS_REWRITE_MIN_WORDS).toBe(250);
-    expect(NEWS_REWRITE_MAX_WORDS).toBe(300);
+    expect(NEWS_REWRITE_MIN_WORDS).toBe(150);
+    expect(NEWS_REWRITE_MAX_WORDS).toBe(400);
     expect(NEWS_CHUNK_COUNT).toBe(5);
   });
 
@@ -80,11 +80,23 @@ describe('NewsArticleContentSchema', () => {
     expect(has(content({ sentences: [sent(1)] }), 'S2')).toBe(false);
   });
 
-  it('(AC-T23-3) (TC-6) S3: slash count between 1 (when w >= 6) and floor(w / 3)', () => {
-    expect(has(content({ sentences: ['one two three four five'] }), 'S3')).toBe(false);
-    expect(has(content({ sentences: ['one two three four five six'] }), 'S3')).toBe(true);
-    expect(has(content({ sentences: ['a b / c d / e f / g h i'] }), 'S3')).toBe(false);
-    expect(has(content({ sentences: ['a / b / c d / e f / g h i'] }), 'S3')).toBe(true);
+  it('(AC-T23-3) (AC-T70-3) (TC-6) (TC-4) S3: slash count per sentence is at most floor(w / 2)', () => {
+    // w = 9: 4 slashes pass, 5 fail
+    expect(has(content({ sentences: ['a / b / c / d / e f g h i'] }), 'S3 sentence')).toBe(false);
+    expect(has(content({ sentences: ['a / b / c / d / e / f g h i'] }), 'S3 sentence')).toBe(true);
+    // w = 2: 1 slash passes, 2 fail
+    expect(has(content({ sentences: ['a / b'] }), 'S3 sentence')).toBe(false);
+    expect(has(content({ sentences: ['a / / b'] }), 'S3 sentence')).toBe(true);
+    // a long sentence with no slash is no longer an S3 sentence issue
+    expect(has(content({ sentences: ['one two three four five six'] }), 'S3 sentence')).toBe(false);
+  });
+
+  it('(AC-T70-3) (TC-5) S3: at least one lone "/" in the whole article', () => {
+    const none = Array.from({ length: 18 }, () => 'Team tested the new tool and shared clear results with every partner today');
+    expect(messages(content({ sentences: none }))).toContain('S3 no pause in article');
+    const one = [...none.slice(0, 17), 'Team tested the new tool / and shared clear results with every partner today'];
+    expect(messages(content({ sentences: one }))).not.toContain('S3 no pause in article');
+    expect(has(content({ sentences: one }), 'S3')).toBe(false);
   });
 
   it('(AC-T23-3) (TC-7) S4: at least 5 sentences with 6 to 25 words', () => {
@@ -100,9 +112,9 @@ describe('NewsArticleContentSchema', () => {
     expect(has(c, 'T1')).toBe(false);
   });
 
-  it('(AC-T23-4) (TC-8) T2: 250 to 300 words, both ends included', () => {
+  it('(AC-T23-4) (AC-T70-2) (TC-8) (TC-3) T2: 150 to 400 words, both ends included', () => {
     const t2 = (n: number): boolean => has(content({ rewritten_text: words(n) }), 'T2');
-    expect([t2(249), t2(250), t2(300), t2(301)]).toEqual([true, false, false, true]);
+    expect([t2(149), t2(150), t2(400), t2(401)]).toEqual([true, false, false, true]);
   });
 
   it('(AC-T23-5) (TC-9) C1: exactly 5 chunks, unique after lower-casing and squeezing spaces', () => {
@@ -114,10 +126,10 @@ describe('NewsArticleContentSchema', () => {
     expect(has(c, 'C1')).toBe(false);
   });
 
-  it('(AC-T23-5) (TC-10) C2: 2 to 6 letter words in the allowed format', () => {
+  it('(AC-T23-5) (AC-T70-4) (TC-10) (TC-6) C2: 2 to 6 words in the allowed format, digits allowed next to a letter', () => {
     const ok = (chunk: string): boolean => NewsChunkSchema.safeParse({ chunk, meaning_zh: '意思', sentence_index: 0 }).success;
-    for (const bad of ['tool', 'a b c d e f g', 'web 3 tool', 'a/b tool', 'new (tool)']) expect(ok(bad), bad).toBe(false);
-    for (const good of ['new tool', 'a b c d e f', "don't stop", 'well-known tool']) expect(ok(good), good).toBe(true);
+    for (const bad of ['tool', 'a b c d e f g', 'web 3 tool', 'a/b tool', 'new (tool)', '2026 chip', '100 200 chips']) expect(ok(bad), bad).toBe(false);
+    for (const good of ['new tool', 'a b c d e f', "don't stop", 'well-known tool', '5G network', 'H200 chip']) expect(ok(good), good).toBe(true);
   });
 
   it('(AC-T23-5) (TC-11) C3: meaning_zh is 1 to 30 characters with a Han character', () => {

@@ -15,7 +15,7 @@ import {
 import { checkChunk, checkExampleEn, checkMeaningZh, checkSynonyms } from '@english-coach/domain';
 
 export const GENERATE_CARD_TIMEOUT_MS = 8000;
-export const GENERATE_CARD_MAX_OUTPUT_TOKENS = 512;
+export const GENERATE_CARD_MAX_OUTPUT_TOKENS = 4_096;
 
 export const GENERATE_INPUT_START = '<<<INPUT>>>';
 export const GENERATE_INPUT_END = '<<<END INPUT>>>';

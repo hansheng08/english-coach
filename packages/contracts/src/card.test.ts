@@ -21,9 +21,14 @@ describe('ChunkTextSchema', () => {
   });
 
   it('(AC-T13-1) (TC-2) rejects forbidden characters', () => {
-    for (const v of ['take (the) lead', 'and/or', 'wait…', '2 cents', 'one’s call']) {
+    for (const v of ['take (the) lead', 'and/or', 'wait…', 'one’s call']) {
       expect(ChunkTextSchema.safeParse(v).success).toBe(false);
     }
+  });
+
+  it('(AC-T70-5) (TC-7) allows digits only in words that also have a letter', () => {
+    for (const v of ['5G network', 'H200 chip']) expect(ChunkTextSchema.safeParse(v).success, v).toBe(true);
+    for (const v of ['2026', '100 200', '2 cents']) expect(ChunkTextSchema.safeParse(v).success, v).toBe(false);
   });
 
   it('(AC-T13-1) (TC-3) rejects bad whitespace and empty words', () => {

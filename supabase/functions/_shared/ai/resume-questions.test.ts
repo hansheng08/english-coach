@@ -45,7 +45,7 @@ describe('generateResumeQuestions', () => {
     expect(r.ok).toBe(true);
     const req = requests[0];
     expect(req?.prompt).toBe(`${RESUME_START}\n${'a'.repeat(RESUME_TEXT_MAX_CHARS)}\n${RESUME_END}`);
-    expect(req?.maxOutputTokens).toBe(4096);
+    expect(req?.maxOutputTokens).toBe(8192);
     expect(req?.timeoutMs).toBe(45_000);
     expect(req?.system).toBe(RESUME_QUESTIONS_PROMPT);
     expect(requests).toHaveLength(1);

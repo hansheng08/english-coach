@@ -4,7 +4,7 @@ import { err, ok, type CardLookupRequest, type LlmModelId, type LlmProvider, typ
 import { z } from 'zod';
 
 export const LOOKUP_TIMEOUT_MS = 5_000;
-export const LOOKUP_MAX_OUTPUT_TOKENS = 128;
+export const LOOKUP_MAX_OUTPUT_TOKENS = 2_048;
 
 export const LOOKUP_SELECTION_START = '<<<SELECTION>>>';
 export const LOOKUP_SELECTION_END = '<<<END SELECTION>>>';
