@@ -3223,7 +3223,7 @@ export function createGroqProvider(deps: GroqDeps): SttProvider;
 ### 5.8 LLM 呼叫契約（S6；T-027、T-034、T-036、T-038；ADR-017 決定 4、7、12）
 #### 5.8.0 LLM 呼叫的模型與 `maxOutputTokens`（v1.34；ADR-025）
 - **背景**：H-13 實測 `gemini-3.8-flash` 不送 `thinkingConfig` 時，思考 token 計入 `maxOutputTokens`：分類送 64，回 `MAX_TOKENS`、`thoughtsTokenCount: 61`、輸出 0 字元。
-- **`thinkingConfig`**：所有 LLM 呼叫都不送，`LlmRequest` 不加欄位（ADR-012 決定 4 不變）。2026-12-25 實測 `gemini-3.8-flash` 送 `MINIMAL` 回 400；`LOW`、`thinkingBudget: 0`、`thinkingBudget: 256` 因當日免費層額度用完回 429，是否支援與思考量**未驗證**（ADR-025「實測」）。
+- **`thinkingConfig`**：所有 LLM 呼叫都不送，`LlmRequest` 不加欄位（ADR-012 決定 4 不變）。2026-12-25 實測 `gemini-3.8-flash` 送 `MINIMAL` 回 400；`thinkingBudget: 256` 有 1 次 200（151.4 秒，沒有回報 `thoughtsTokenCount`）；`LOW`、`thinkingBudget: 0` 多為 429，是否支援與思考量**未驗證**（ADR-025「實測」）。
 - **規則**：每個呼叫的 `maxOutputTokens` 固定如下，不依模型改變。`timeoutMs` 全部不變。
 
 | 呼叫 | 程式位置 | 模型 | `maxOutputTokens`（v1.34） | 原值 |

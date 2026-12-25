@@ -11,7 +11,7 @@ H-13 的兩個實證根因：
 另外交辦要求：詞組允許含數字（例如 `5G network`、`H200 chip`）、放寬 S3 斷句斜線檢查、處理 `gemini-3.8-flash` 的思考 token。
 
 ## 實測（2026-12-25 約 22:10 台北，REST `v1beta`，`gemini-3.8-flash:generateContent`）
-當天這個金鑰對 `gemini-3.8-flash` 的免費層每日請求額度已用完（HTTP 429，`generate_content_free_tier_requests`，每日上限 20），約 17.8 小時後才重置。所以**這次拿不到任何成功回應，也拿不到 `thoughtsTokenCount`**。
+當天這個金鑰對 `gemini-3.8-flash` 的免費層每日請求額度已用完（HTTP 429，`generate_content_free_tier_requests`，每日上限 20），約 17.8 小時後才重置。大多數請求回 429。但有一個 `thinkingBudget: 256` 的請求在約 151 秒後回 200（見下表第 6 列）；另有兩個請求等了約 270 秒仍沒有收到任何 HTTP 狀態（記為 000）。不送 `thinkingConfig` 的預設情況今天沒有成功回應，所以預設的 `thoughtsTokenCount` 仍只能引用 H-13 的 61。
 
 觀察到請求內容的檢查發生在額度檢查之前：格式錯誤的請求回 400，不會回 429。
 - `thinkingLevel: "BOGUS"` → 400 `Invalid value at 'generation_config.thinking_config.thinking_level'`
@@ -22,11 +22,11 @@ H-13 的兩個實證根因：
 | # | `thinkingConfig` | HTTP | 判讀 |
 |---|---|---|---|
 | 1 | 不送 | 429 | 額度用完，沒有生成 |
-| 2 | `{"thinkingLevel":"LOW"}` | 429 | 格式被接受；模型是否支援、思考量多少：**未驗證** |
+| 2 | `{"thinkingLevel":"LOW"}` | 429；另一次 000（約 270 秒無回應） | 格式被接受；模型是否支援、思考量多少：**未驗證** |
 | 3 | `{"thinkingLevel":"low"}` | 429 | 小寫也通過格式檢查 |
 | 4 | `{"thinkingLevel":"MINIMAL"}` | 400 | `Thinking level MINIMAL is not supported for this model.`（與 A-003 相同） |
-| 5 | `{"thinkingBudget":0}` | 429 | 格式被接受；是否真的關閉思考：**未驗證** |
-| 6 | `{"thinkingBudget":256}` | 429 | 格式被接受；是否支援：**未驗證** |
+| 5 | `{"thinkingBudget":0}` | 429；另一次 503 high demand | 格式被接受；是否真的關閉思考：**未驗證** |
+| 6 | `{"thinkingBudget":256}` | 429；另一次 000；另一次 **200**（151.4 秒） | 200 那次：`finishReason: "STOP"`，輸出 `{"category": "Technology"}`，`promptTokenCount: 36`、`candidatesTokenCount: 6`、`totalTokenCount: 42`，**沒有 `thoughtsTokenCount`**。`maxOutputTokens: 64`。模型接受 `thinkingBudget: 256`；這次沒有回報思考 token。只有 1 次成功樣本 |
 | 7 | `{"thinkingBudget":-1}` | 429 | 負數沒有在格式檢查被擋；意義**不確定** |
 
 `GET /v1beta/models/{model}`（不計入生成額度）：`gemini-3.8-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-flash-lite` 的 `outputTokenLimit` 都是 65,536，三者都標 `thinking: true`。
@@ -66,7 +66,7 @@ TTS（`gemini-3.8-flash-tts`）與 STT 不是這裡的 LLM `generate`／`stream`
    - 這個門檻沒有用正式環境的失敗樣本驗證，**未驗證**。
 5. **思考 token：不送 `thinkingConfig`，改為提高每個可能用到 `gemini-3.8-flash` 的呼叫的 `maxOutputTokens`**（數字見上表）。
    - 維持 ADR-012 決定 4 的「adapter 不送 `thinkingConfig`、`LlmRequest` 不加欄位」。
-   - 不採用送 `thinkingLevel: "LOW"` 或 `thinkingBudget`：今天因額度用完無法確認 `gemini-3.8-flash` 是否支援，也無法量思考量；而且 `thinkingConfig` 是否被兩個 flash-lite 接受**未驗證**，送錯會直接 400。`MINIMAL` 已實測回 400。
+   - 不採用送 `thinkingLevel: "LOW"` 或 `thinkingBudget`：`thinkingBudget: 256` 已有 1 次 200，且沒有回報思考 token，但該次回應花了 151.4 秒，遠超過分類的 8 秒與其他呼叫的逾時；`LOW` 與 `thinkingBudget: 0` 是否支援仍**未驗證**；而且 `thinkingConfig` 是否被兩個 flash-lite 接受**未驗證**，送錯會直接 400。`MINIMAL` 已實測回 400。
    - `maxOutputTokens` 是上限，不是用量；調高本身不會增加 token 用量（模型不會因為上限變高就多想，**未驗證**，但上限只限制最大值）。三個模型的輸出上限都是 65,536，16,384 在範圍內。
    - 新上限是否足以容納 `gemini-3.8-flash` 的思考加上輸出：**未驗證**。若 T-070 之後仍出現 `MAX_TOKENS`，再依實際 `thoughtsTokenCount` 調整，或重新評估 `thinkingConfig`。
    - `timeoutMs` 全部不變。思考變多可能讓回應變慢而逾時，**未驗證**。
