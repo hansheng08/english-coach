@@ -63,7 +63,8 @@ describe('QA T-020 settingsStoreFrom', () => {
     expect(args?.['p_slot_start']).toBeNull();
     const sent = args?.['p_settings'] as Record<string, unknown>;
     expect(Object.keys(sent).sort()).toEqual(['cards', 'llm', 'news', 'pronunciation', 'srs', 'stt', 'tts', 'ui']);
-    expect(sent['ui']).toEqual({ m2_seen: [15] });
+    // T-072（AC-T72-3）：舊資料沒有 ui.shadow_auto_listen 時，schema 補預設 false 一起寫入。
+    expect(sent['ui']).toEqual({ m2_seen: [15], shadow_auto_listen: false });
 
     const bad = client({ data: null, error: null }, { data: null, error: { message: 'rls denied' } });
     expect(expectErr(await settingsStoreFrom(bad.c, USER, noPaid).write(settings, null)).kind).toBe('db_failed');
