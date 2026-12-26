@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { NewsChunk } from '@english-coach/contracts';
@@ -5,11 +6,25 @@ import { AlertIcon, CheckIcon, MicIcon, MicOffIcon, PlayIcon, SpeakerIcon, StopI
 import { MicHelp } from '../../ui/MicHelp';
 import styles from './Say.module.css';
 import { SHADOW_TARGET, currentChunk } from './shadow-session';
-import type { SayPhase, ShadowView } from './shadow-session';
+import type { SayPhase, ShadowResult, ShadowView } from './shadow-session';
 import { micHasHelp, micNotice, voiceFailureMessage, voiceNeedsSettings } from './voice-failure';
 
 /** 麥克風說明裡早上的情境一句（`errors.md` §4）。 */
 const MORNING_MIC_NOTE = '不開麥克風也能完成早上：每唸完一遍，按「手動 +1」。';
+
+/**
+ * 「開始跟唸」「唸完了」的動作（T-072）。閱讀頁用 context 提供；沒有提供時（挑戰頁，播完照舊自動聽）不顯示這兩顆按鈕。
+ */
+export type ShadowActions = { readonly onStart: () => void; readonly onFinish: () => void };
+export const ShadowActionsContext = createContext<ShadowActions | null>(null);
+
+/** 收音結束後的文字反饋（AC-T72-6）。 */
+export function feedbackText(result: ShadowResult): string {
+  if (result.kind === 'missed') return '沒有收到聲音，請再試一次';
+  return result.completed
+    ? `✓ 這句完成（${String(SHADOW_TARGET)} / ${String(SHADOW_TARGET)}）`
+    : `✓ 已收到第 ${String(result.count)} 遍（${String(result.count)} / ${String(SHADOW_TARGET)}）`;
+}
 
 /** 跟唸列的三種位置：手機底部列、電腦 rail 的卡、語塊 sheet 裡（`morning.md` 增補 §4）。 */
 export type SayVariant = 'bar' | 'panel' | 'sheet';
@@ -68,15 +83,23 @@ function statusOf(phase: SayPhase, name: string, order: number, view: ShadowView
       return { icon: <Dots />, text: '語音載入中…' };
     case 'playing':
       return { icon: <SpeakerIcon />, text: `播放中・第 ${String(order)} 句・${name}` };
+    case 'ready':
+      return { icon: <MicIcon />, text: `輪到你了，按「開始跟唸」・第 ${String(order)} 句・${name}` };
     case 'listening':
       return {
         icon: (
-          <span className={styles['listen']} aria-hidden="true">
+          <span className={styles['listen']}>
             <MicIcon />
-            <span className={styles['level']}>
-              <span />
-              <span />
-              <span />
+            <span
+              className={styles['level']}
+              role="meter"
+              aria-label="音量"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(view.level * 100)}
+              data-level={view.level.toFixed(2)}
+            >
+              <span className={styles['levelFill']} style={{ transform: `scaleX(${view.level.toFixed(3)})` }} />
             </span>
           </span>
         ),
@@ -189,17 +212,51 @@ export function SayBar({
       }
     : ((phase === 'idle' ? micStatus(view, name, (idx ?? 0) + 1) : null) ?? statusOf(phase, name, (idx ?? 0) + 1, view));
 
+  const actions = useContext(ShadowActionsContext);
   const busy = phase === 'loading' || phase === 'playing' || phase === 'listening';
-  const playLabel = phase === 'failed' ? '再試一次' : isSheet ? '播放整句' : phase === 'missed' ? '再播一次' : '播放下一句';
+  const playLabel = phase === 'failed' ? '再試一次' : isSheet ? '播放整句' : phase === 'missed' || phase === 'ready' ? '再播一次' : '播放下一句';
+  const stopButton = (
+    <button
+      type="button"
+      className={phase === 'listening' && actions !== null ? `${styles['primary'] ?? ''} ${styles['secondary'] ?? ''} ${styles['compact'] ?? ''}` : styles['primary']}
+      aria-label={phase === 'listening' ? '停止聆聽' : '停止播放'}
+      onClick={onStop}
+    >
+      <StopIcon />
+      <span>停止</span>
+    </button>
+  );
   const primary = finished ? (
     <Link to="/" className={styles['primary']}>
       回今天
     </Link>
+  ) : phase === 'listening' && actions !== null ? (
+    <>
+      <button type="button" className={styles['primary']} data-say="finish" onClick={actions.onFinish}>
+        <CheckIcon />
+        <span>唸完了</span>
+      </button>
+      {stopButton}
+    </>
   ) : busy ? (
-    <button type="button" className={styles['primary']} aria-label={phase === 'listening' ? '停止聆聽' : '停止播放'} onClick={onStop}>
-      <StopIcon />
-      <span>停止</span>
-    </button>
+    stopButton
+  ) : phase === 'ready' && actions !== null && act !== null ? (
+    <>
+      <button type="button" className={styles['primary']} data-say="start" onClick={actions.onStart}>
+        <MicIcon />
+        <span>開始跟唸</span>
+      </button>
+      <button
+        type="button"
+        className={`${styles['primary'] ?? ''} ${styles['secondary'] ?? ''} ${styles['compact'] ?? ''}`}
+        onClick={() => {
+          onPlay(act);
+        }}
+      >
+        <PlayIcon />
+        <span>再播一次</span>
+      </button>
+    </>
   ) : (
     <button
       type="button"
@@ -247,6 +304,11 @@ export function SayBar({
       <div className={styles['line']}>
         <Line phase={phase} view={view} />
       </div>
+      {view.result !== null && (!isSheet || view.active === idx) ? (
+        <p className={styles['feedback']} role="status" data-say="feedback" data-result={view.result.kind}>
+          {feedbackText(view.result)}
+        </p>
+      ) : null}
       <div className={styles['actions']}>
         {primary}
         {plus}

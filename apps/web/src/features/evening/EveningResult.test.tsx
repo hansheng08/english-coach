@@ -51,7 +51,7 @@ type Options = {
 };
 
 const settingsOf = (seen: readonly (15 | 60)[]): SettingsResponse => {
-  const settings: Settings = { ...SettingsSchema.parse({}), ui: { m2_seen: [...seen] } };
+  const settings: Settings = { ...SettingsSchema.parse({}), ui: { ...SettingsSchema.parse({}).ui, m2_seen: [...seen] } };
   return { settings, slotStart: SlotStartSchema.parse({}), paidUsageThisMonthNtd: NtdSchema.parse(0) };
 };
 

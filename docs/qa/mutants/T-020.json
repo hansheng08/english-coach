@@ -218,8 +218,8 @@
     {
       "id": "M23",
       "file": "packages/contracts/src/settings.ts",
-      "before": "ui: z.object({ m2_seen: M2SeenSchema }).strict().optional(),",
-      "after": "ui: z.object({ m2_seen: M2SeenSchema }).optional(),",
+      "before": "shadow_auto_listen: z.boolean().optional() })\n      .strict()",
+      "after": "shadow_auto_listen: z.boolean().optional() })",
       "expectFail": [
         "(AC-T20-2)"
       ]
@@ -1329,8 +1329,8 @@
     {
       "id": "M142",
       "file": "apps/web/src/api/mock/index.ts",
-      "before": ".sort((a, b) => a - b) },",
-      "after": ".sort((a, b) => b - a) },",
+      "before": ".sort((a, b) => a - b),",
+      "after": ".sort((a, b) => b - a),",
       "expectFail": [
         "(AC-T20-15)",
         "(AC-T20-2)"

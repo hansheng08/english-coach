@@ -54,6 +54,8 @@ for (const { width, height } of VIEWPORTS.filter((v) => v.width < 900)) {
       await expect(page.getByText('早上｜第 1 步，共 2 步')).toBeVisible();
       const say = page.locator('[data-phase]').first();
       await say.getByRole('button', { name: '播放下一句' }).click();
+      // T-072：預設播完不自動開麥，按「開始跟唸」才要麥克風（被拒才出現麥克風提示）。
+      if (mode === 'ok') await say.getByRole('button', { name: '開始跟唸' }).click();
       await expect(say).toContainText(mode === 'fail' ? '這句的語音沒有載入。' : '麥克風沒開，改用「手動 +1」計次。');
 
       await page.evaluate(() => {
@@ -103,6 +105,7 @@ for (const scheme of SCHEMES) {
 
         const say = page.locator('[data-phase]').first();
         await say.getByRole('button', { name: '播放下一句' }).click();
+        await say.getByRole('button', { name: '開始跟唸' }).click(); // T-072：預設手動開始，按了才要麥克風
         await expect(say).toContainText('麥克風沒開，改用「手動 +1」計次。');
         await expect(page).toHaveURL(/\/morning$/u);
         await expect(page.getByRole('dialog')).toHaveCount(0);

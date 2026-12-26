@@ -79,6 +79,30 @@
   color: var(--color-ink-2);
 }
 
+/* 「怎麼練習」：原生 details，預設展開。 */
+.guide {
+  margin: 0 0 var(--space-3);
+  padding: 0 var(--space-4);
+  background: var(--color-sunken);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.guideSummary {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--space-tap-min);
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+}
+
+.guideSteps {
+  margin: 0;
+  padding: 0 0 var(--space-3) var(--space-5);
+  color: var(--color-ink-2);
+}
+
 .softNote {
   margin: 0 0 var(--space-3);
   padding: var(--space-3) var(--space-4);

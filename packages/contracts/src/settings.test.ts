@@ -4,6 +4,7 @@ import { DEFAULT_TTS_VOICE } from './tts.ts';
 import {
   MONTHLY_PAID_CAP_NTD_MAX,
   MonthlyPaidCapNtdSchema,
+  SettingsPatchSchema,
   SettingsSchema,
   SlotStartSchema,
   SrsSettingsSchema,
@@ -22,6 +23,16 @@ describe('SettingsSchema (AC-T20-1, AC-T20-7)', () => {
     expect(s.cards.prefetch).toBe(true);
     expect(s.ui.m2_seen).toEqual([]);
     expect([s.paid_consent_at, s.monthly_paid_cap_ntd]).toEqual([null, null]);
+  });
+
+  it('(AC-T72-3) (TC-4) ui.shadow_auto_listen defaults to false for old data; the patch takes a boolean only and needs at least one ui key', () => {
+    expect(SettingsSchema.parse({}).ui.shadow_auto_listen).toBe(false);
+    expect(SettingsSchema.parse({ ui: { m2_seen: [15] } }).ui.shadow_auto_listen).toBe(false);
+    expect(SettingsSchema.parse({ ui: { shadow_auto_listen: true } }).ui.shadow_auto_listen).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ ui: { shadow_auto_listen: true } }).success).toBe(true);
+    expect(SettingsPatchSchema.safeParse({ ui: { shadow_auto_listen: false } }).success).toBe(true);
+    for (const bad of ['yes', 1, null]) expect(SettingsPatchSchema.safeParse({ ui: { shadow_auto_listen: bad } }).success).toBe(false);
+    expect(SettingsPatchSchema.safeParse({ ui: {} }).success).toBe(false);
   });
 
   it('(AC-T20-1) (TC-1) a wrong provider or a voice from another provider fails with the path', () => {

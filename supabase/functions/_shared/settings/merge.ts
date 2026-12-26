@@ -16,7 +16,7 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
     cards: overlay(current.cards, patch.cards),
     srs: patch.srs ?? current.srs,
     news: patch.news ?? current.news,
-    ui: { ...current.ui, m2_seen: m2 },
+    ui: { ...current.ui, m2_seen: m2, shadow_auto_listen: patch.ui?.shadow_auto_listen ?? current.ui.shadow_auto_listen },
   };
 }
 

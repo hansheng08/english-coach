@@ -16,7 +16,8 @@ import { PrepCard } from './PrepCard';
 import { PrepMetaLine } from './PrepMetaLine';
 import { initialPlanState, startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
-import { Pips, SayBar } from './SayBar';
+import { Pips, SayBar, ShadowActionsContext } from './SayBar';
+import { ShadowGuide } from './ShadowGuide';
 import { WIDE_MIN_PX } from './selection';
 import { SHADOW_TARGET, currentChunk } from './shadow-session';
 import type { ShadowDeps } from './shadow-session';
@@ -104,7 +105,7 @@ function useIsWide(): boolean {
   return wide;
 }
 
-function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: ShadowDeps | undefined }) {
+function Reader({ plan, shadow, autoListen }: { readonly plan: ReadyPlan; readonly shadow: ShadowDeps | undefined; readonly autoListen: boolean }) {
   const { client } = useApi();
   const [open, setOpen] = useState<number | null>(null);
   const sent = useRef<string | null>(null);
@@ -135,7 +136,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
     });
     return preloadTts(client, texts);
   }, [client, chunks, article.sentences]);
-  const { session, view } = useShadowSession({ client, chunks, sentences: article.sentences, deps: shadow, onAllDone });
+  const { session, view } = useShadowSession({ client, chunks, sentences: article.sentences, deps: shadow, onAllDone, autoListen });
   const current = currentChunk(view.counts, view.active);
   const doneCount = view.counts.filter((c) => c >= SHADOW_TARGET).length;
 
@@ -244,9 +245,12 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
       layout.style.removeProperty('--say-h');
     };
   }, [sayTall, barUp]);
-  const sayHandlers ={ onPlay: play, onStop: session.stop, onPlus: session.addManual };
+  const sayHandlers = { onPlay: play, onStop: session.stop, onPlus: session.addManual };
+  // 「開始跟唸」「唸完了」經 context 給底部列、電腦 rail 與語塊 sheet 裡的跟唸列（sheet 的屬性不變）。
+  const shadowActions = useMemo(() => ({ onStart: session.startShadow, onFinish: session.finishShadow }), [session]);
 
   return (
+    <ShadowActionsContext value={shadowActions}>
     <div ref={layoutRef} className={styles['layout']} data-lifted={lookupBarUp && settled ? 'true' : undefined} data-say-tall={sayTall ? 'true' : undefined}>
       <article className={styles['article']}>
         <div className={styles['chips']}>
@@ -257,6 +261,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
         ) : plan.categorySkipped.length > 0 ? (
           <p className={styles['skip']}>{skipExplanation(plan)}</p>
         ) : null}
+        <ShadowGuide />
         <a className={styles['source']} href={article.originalUrl} target="_blank" rel="noopener noreferrer">
           {`原文：${article.sourceName}`}
         </a>
@@ -328,6 +333,7 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
         />
       )}
     </div>
+    </ShadowActionsContext>
   );
 }
 
@@ -377,7 +383,7 @@ export function MorningPage({ shadow }: { readonly shadow?: ShadowDeps } = {}) {
       </header>
       <main className={styles['main']}>
         {state.kind === 'ready' ? (
-          <Reader plan={state.plan} shadow={shadow} />
+          <Reader plan={state.plan} shadow={shadow} autoListen={settings?.settings.ui.shadow_auto_listen ?? false} />
         ) : state.kind === 'checking' ? (
           <PlanLoading />
         ) : (

@@ -90,6 +90,16 @@ describe('SettingsPage', () => {
     expect(saveSettings).toHaveBeenLastCalledWith({ tts: { provider: 'azure-speech', voice: 'azure:en-US-AvaNeural' } });
   });
 
+  it('(AC-T72-2) (TC-3) the auto-shadow switch is off by default, sends ui.shadow_auto_listen, and shows the saved value', async () => {
+    const saveSettings = vi.fn<ApiClient['saveSettings']>(() => Promise.resolve(ok(response({ ui: { shadow_auto_listen: true } }))));
+    renderPage({ getSettings: () => Promise.resolve(ok(response())), saveSettings });
+    const sw = await waitFor(() => field(/語音播完後自動開始跟唸/u));
+    expect(sw.checked).toBe(false);
+    fireEvent.click(sw);
+    expect(saveSettings).toHaveBeenCalledWith({ ui: { shadow_auto_listen: true } });
+    expect(await screen.findByText('✓ 已儲存')).toBeTruthy();
+  });
+
   it('(AC-T20-10) (TC-16) paid options are disabled until consent; turning the switch on only prefills 300; usage is shown', async () => {
     const saveSettings = vi.fn<ApiClient['saveSettings']>(() => Promise.resolve(ok(response())));
     renderPage({ getSettings: () => Promise.resolve(ok(response({}, 42))), saveSettings });

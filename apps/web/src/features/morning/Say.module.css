@@ -163,17 +163,36 @@
   height: var(--space-4);
 }
 
+/* 音量條：真實音量（0～1）用 scaleX 畫；只動 transform。 */
 .level {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+  position: relative;
+  display: inline-block;
+  width: calc(var(--space-6) * 2);
+  height: var(--space-2);
+  overflow: hidden;
+  background: var(--color-track);
+  border-radius: var(--radius-pill);
 }
 
-.level span {
-  width: var(--space-1);
-  height: var(--space-3);
+.levelFill {
+  position: absolute;
+  inset: 0;
+  display: block;
   background: currentcolor;
   border-radius: var(--radius-pill);
+  transform-origin: left center;
+}
+
+/* 收音結果：一行文字，列高不跳動。 */
+.feedback {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-callout);
+  font-weight: var(--font-weight-semibold);
+}
+
+.feedback[data-result='counted'] {
+  color: var(--color-good);
 }
 
 /* 3px 細線：一直佔著位置，列高不跳動。 */
@@ -205,6 +224,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* 減少動態時不做平滑，音量高低仍照實畫。 */
+  .levelFill {
+    transition: transform var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
   .dot {
     animation: ec-breathe var(--motion-duration-breathe) var(--motion-ease-standard) infinite alternate;
   }
@@ -283,6 +307,12 @@
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   color: var(--color-ink);
+}
+
+/* 和主按鈕並排的次要按鈕（停止、再播一次）：只佔需要的寬度。 */
+.compact {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
 }
 
 .plus {
