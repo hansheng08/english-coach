@@ -4,6 +4,7 @@ import type { CardId, CardState, PlanFailure } from '@english-coach/contracts';
 import { selectEveningHintChunks } from '@english-coach/domain';
 import { useApi } from '../../api';
 import type { ApiClient } from '../../api/client';
+import { PlanLoading } from '../../ui/LoadState';
 import { AccountMenu } from '../../ui/AccountMenu';
 import { MicIcon, StopIcon } from '../../ui/icons';
 import { MicHelp } from '../../ui/MicHelp';
@@ -23,7 +24,7 @@ import {
   RECOMMENDED_LENGTH,
 } from './EveningMessages';
 import styles from './Evening.module.css';
-import { startPlanFlow } from './EveningPlan';
+import { initialPlanState, startPlanFlow } from './EveningPlan';
 import { EveningRetryCard, EveningRetryUsage } from './EveningRetryCard';
 import type { RetryInfo } from './EveningRetry';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './EveningPlan';
@@ -37,10 +38,10 @@ const SUGGESTED_MS = 120_000;
 
 function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void } {
   const { client } = useApi();
-  const [state, setState] = useState<PlanFlowState>({ kind: 'checking' });
+  const [state, setState] = useState<PlanFlowState>(initialPlanState);
   const flowRef = useRef<PlanFlow | null>(null);
   useEffect(() => {
-    setState({ kind: 'checking' });
+    setState(initialPlanState());
     const flow = startPlanFlow(client, setState);
     flowRef.current = flow;
     return () => {
@@ -403,7 +404,7 @@ export function EveningPage({ deps }: { readonly deps?: EveningBrowserDeps } = {
       <main>
         {state.kind === 'ready' ? (
           <Runner plan={state.plan} deps={browserDeps} />
-        ) : state.kind === 'checking' ? null : (
+        ) : state.kind === 'checking' ? <PlanLoading /> : (
           <Prep state={state} onRetry={plan.retry} />
         )}
       </main>

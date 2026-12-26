@@ -1,5 +1,6 @@
 import type { AppError, DailyPlan, PlanFailure, Result } from '@english-coach/contracts';
 import type { ApiClient } from '../../api/client';
+import { peekPlan, refreshCachedPlan, rememberPlan } from '../../api/plan-cache';
 
 // 晚上頁的計畫流程：與首頁、閱讀頁相同（ARCHITECTURE §5.9.1、`prep.md` §1）。feature 之間不能互相 import（ADR-008 第 3 條），所以各放一份。
 // 不讀 `Date` 算經過時間，一律用 timer 計。
@@ -12,6 +13,12 @@ export type PlanFlowState =
   | { readonly kind: 'failed'; readonly failure: PlanFailure }
   | { readonly kind: 'retrying'; readonly failure: PlanFailure }
   | { readonly kind: 'ready'; readonly plan: ReadyPlan };
+
+/** 掛載時的第一個狀態：有同一天的快取 `ready` 計畫就直接是 `ready`，否則 `checking`（T-071）。 */
+export function initialPlanState(): PlanFlowState {
+  const plan = peekPlan();
+  return plan === null ? { kind: 'checking' } : { kind: 'ready', plan };
+}
 
 export const PLAN_POLL_MS = 5_000;
 export const PLAN_POLL_MAX_MS = 180_000;
@@ -54,7 +61,8 @@ function toState(result: Result<DailyPlan, AppError>): PlanFlowState {
  */
 export function startPlanFlow(client: ApiClient, emit: (state: PlanFlowState) => void): PlanFlow {
   let cancelled = false;
-  let current: PlanFlowState = { kind: 'checking' };
+  const cached = peekPlan();
+  let current: PlanFlowState = cached === null ? { kind: 'checking' } : { kind: 'ready', plan: cached };
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
   /** 函式呼叫讓 TypeScript 不把 `cancelled` 在 await 之後還當成 false。 */
@@ -81,6 +89,7 @@ export function startPlanFlow(client: ApiClient, emit: (state: PlanFlowState) =>
     for (;;) {
       const state = toState(result);
       set(state);
+      if (state.kind === 'ready') rememberPlan(client, result);
       if (isCancelled() || state.kind === 'ready') return;
       if (state.kind === 'failed') {
         if (retried) return;
@@ -101,7 +110,12 @@ export function startPlanFlow(client: ApiClient, emit: (state: PlanFlowState) =>
     }
   }
 
-  void call().then((first) => (isCancelled() ? undefined : drive(first, false)));
+  if (cached === null) {
+    void call().then((first) => (isCancelled() ? undefined : drive(first, false)));
+  } else {
+    // 已用快取顯示：背景只呼叫一次，結果不同才換；失敗或沒備好都保留已顯示的計畫。
+    void refreshCachedPlan(client, cached, call).then((outcome) => (isCancelled() || outcome.kind === 'keep' ? undefined : drive(outcome.result, false)));
+  }
 
   return {
     retry: () => {

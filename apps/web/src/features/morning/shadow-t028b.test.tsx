@@ -19,7 +19,7 @@ import {
 import type { ApiErrorBody, Result, TtsResponse } from '@english-coach/contracts';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import type { ApiClient } from '../../api';
@@ -32,6 +32,11 @@ import type { ShadowDeps } from './shadow-session';
 
 type PlayerError = ApiErrorBody['error'];
 type PlayResult = Result<'ended' | 'stopped', PlayerError>;
+
+// T-071：這個檔測的是播放流程，不下載語音（沒有 createObjectURL 時快取退回 signed URL，AC-T71-2）。
+beforeEach(() => {
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: undefined });
+});
 
 afterEach(() => {
   cleanup();
@@ -527,7 +532,7 @@ describe('T-028b 閱讀頁跟唸', () => {
       fakes.utterance();
     });
     await press(manual());
-    expect(tts).toHaveBeenCalledTimes(1);
+    // T-071：計畫 ready 後會背景預載各語塊句子，所以 tts 不只呼叫 1 次；每次呼叫的都是計畫裡的句子。
     expect(tts).toHaveBeenCalledWith(sentenceOf(1));
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(uploadEveningAudio).not.toHaveBeenCalled();

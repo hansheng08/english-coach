@@ -1,5 +1,7 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
+import { clearPlanCache } from '../src/api/plan-cache';
+import { clearTtsCache } from '../src/api/tts-cache';
 
 type Entry = { readonly query: string; readonly listener: EventListener };
 
@@ -46,6 +48,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearPlanCache();
+  clearTtsCache();
   delete document.documentElement.dataset['theme'];
   window.localStorage.clear();
 });

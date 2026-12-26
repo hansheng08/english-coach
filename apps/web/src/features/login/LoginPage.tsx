@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useApi } from '../../api';
+import { clearAllUserCaches } from '../../api/plan-cache';
 import { AlertIcon } from '../../ui/icons';
 import styles from './LoginPage.module.css';
 import { validateLogin } from './validate';
@@ -29,6 +30,11 @@ export function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
+  // 進入登入頁就清掉前一位使用者的計畫與語音快取。
+  useEffect(() => {
+    clearAllUserCaches();
+  }, []);
+
   // 表單訊息出現、按鈕恢復可按之後，焦點才能移到「登入」（disabled 的按鈕不能取得焦點）。
   useEffect(() => {
     if (problems.notice !== null && !busy) submitRef.current?.focus();
@@ -53,6 +59,7 @@ export function LoginPage() {
     void client.signInWithPassword(email.trim(), password).then((result) => {
       setBusy(false);
       if (result.ok) {
+        clearAllUserCaches();
         void navigate('/', { replace: true });
       } else if (result.error.kind === 'unauthenticated') {
         setProblems({ email: null, password: 'Email 或密碼不對，再試一次。', notice: null });

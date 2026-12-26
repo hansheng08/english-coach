@@ -5,7 +5,7 @@ import { stripBreaks } from '@english-coach/contracts';
 import type { AppError, NewsChunk, PlanDate, ShadowItem } from '@english-coach/contracts';
 import { maskWords } from '@english-coach/domain';
 import { useApi } from '../../api';
-import { ttsResolver } from '../../api/tts-resolve';
+import { cachedTtsResolver } from '../../api/tts-cache';
 import type { PlaySource } from '../../audio/player';
 import type { Recorder, RecorderState } from '../../audio/recorder';
 import { ErrorCard } from '../../ui/ErrorCard';
@@ -116,7 +116,7 @@ export function ChallengeSentence(p: SentenceProps) {
   useEffect(() => {
     let cancelled = false;
     setOriginal({ kind: 'loading' });
-    const player = shadowDeps.createPlayer(ttsResolver(client));
+    const player = shadowDeps.createPlayer(cachedTtsResolver(client));
     const off = player.subscribe((s) => {
       if (cancelled) return;
       if (s.kind === 'loading') setOriginal({ kind: 'loading' });

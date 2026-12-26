@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { stripBreaks } from '@english-coach/contracts';
 import type { NewsCategory, SettingsResponse } from '@english-coach/contracts';
 import { slotAt, taipeiMinuteOfDay } from '@english-coach/domain';
 import { useApi } from '../../api';
+import { preloadTts } from '../../api/tts-cache';
 import { AccountMenu } from '../../ui/AccountMenu';
+import { PlanLoading } from '../../ui/LoadState';
 import { fallbackReasonMessage } from '../../ui/error-messages';
 import { slotEyebrow } from '../../ui/noon-list';
 import { ChunkSheet } from './ChunkSheet';
@@ -11,7 +14,7 @@ import { LookupPanel } from './LookupPanel';
 import styles from './Morning.module.css';
 import { PrepCard } from './PrepCard';
 import { PrepMetaLine } from './PrepMetaLine';
-import { startPlanFlow } from './planFlow';
+import { initialPlanState, startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
 import { Pips, SayBar } from './SayBar';
 import { WIDE_MIN_PX } from './selection';
@@ -41,10 +44,10 @@ function fireAndForget(p: Promise<unknown> | undefined): void {
 
 function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void } {
   const { client } = useApi();
-  const [state, setState] = useState<PlanFlowState>({ kind: 'checking' });
+  const [state, setState] = useState<PlanFlowState>(initialPlanState);
   const flowRef = useRef<PlanFlow | null>(null);
   useEffect(() => {
-    setState({ kind: 'checking' });
+    setState(initialPlanState());
     const flow = startPlanFlow(client, setState);
     flowRef.current = flow;
     return () => {
@@ -124,6 +127,14 @@ function Reader({ plan, shadow }: { readonly plan: ReadyPlan; readonly shadow: S
   const onAllDone = useCallback(() => {
     fireAndForget(client.checkin({ planDate, slot: 'morning', step: 'reading', status: 'completed' }));
   }, [client, planDate]);
+  // 計畫 `ready` 後背景預載 5 個語塊句子的語音（與按播放時同一個來源：`stripBreaks` 後的句子文字）；離開頁面或快取清空時取消，失敗靜默。
+  useEffect(() => {
+    const texts = chunks.flatMap((c) => {
+      const sentence = article.sentences[c.sentence_index];
+      return sentence === undefined ? [] : [stripBreaks(sentence)];
+    });
+    return preloadTts(client, texts);
+  }, [client, chunks, article.sentences]);
   const { session, view } = useShadowSession({ client, chunks, sentences: article.sentences, deps: shadow, onAllDone });
   const current = currentChunk(view.counts, view.active);
   const doneCount = view.counts.filter((c) => c >= SHADOW_TARGET).length;
@@ -367,6 +378,8 @@ export function MorningPage({ shadow }: { readonly shadow?: ShadowDeps } = {}) {
       <main className={styles['main']}>
         {state.kind === 'ready' ? (
           <Reader plan={state.plan} shadow={shadow} />
+        ) : state.kind === 'checking' ? (
+          <PlanLoading />
         ) : (
           <PrepCard
             eyebrow={eyebrow}

@@ -2,6 +2,8 @@ import type { AppError, SettingsResponse } from '@english-coach/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useApi } from '../../api';
+import { clearAllUserCaches } from '../../api/plan-cache';
+import { clearTtsCache } from '../../api/tts-cache';
 import { readThemePreference, setThemePreference } from '../../ui/theme';
 import type { ThemePreference } from '../../ui/theme';
 import { PaidSection } from './PaidSection';
@@ -89,6 +91,7 @@ function AccountSection() {
           className={styles['secondary']}
           onClick={() => {
             void client.signOut().then(() => {
+              clearAllUserCaches();
               void navigate('/login');
             });
           }}
@@ -119,7 +122,10 @@ export function SettingsPage() {
   const save: SaveSettings = useCallback(
     async (patch) => {
       const r = await client.saveSettings(patch);
-      if (r.ok) setState({ kind: 'ready', data: r.value });
+      if (r.ok) {
+        if ('tts' in patch) clearTtsCache();
+        setState({ kind: 'ready', data: r.value });
+      }
       return r;
     },
     [client],

@@ -15,6 +15,20 @@
   height: var(--space-3);
 }
 
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-callout);
+  line-height: var(--font-leading-body);
+}
+
+.loadingTitle {
+  font-weight: var(--font-weight-bold);
+}
+
 .loaderr {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,7 @@ import { AnswerIdSchema } from '@english-coach/contracts';
 import type { AnswerId, AppError, PlanDate, QuestionId } from '@english-coach/contracts';
 import { toTaipeiPlanDate } from '@english-coach/domain';
 import type { ApiClient, EveningRetellSource } from '../../api/client';
+import { peekPlan, rememberPlan } from '../../api/plan-cache';
 
 export type RetellSourceState =
   | { readonly kind: 'loading' }
@@ -46,8 +47,14 @@ export function useQuestionText(client: ApiClient, questionId: QuestionId | null
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     if (questionId === null) return undefined;
+    const cached = peekPlan()?.tonightQuestion;
+    if (cached !== undefined && cached !== null && cached.id === questionId) {
+      setText(cached.text);
+      return undefined;
+    }
     let cancelled = false;
     void client.planToday().then((r) => {
+      rememberPlan(client, r);
       if (cancelled) return;
       const q = r.ok && r.value.status === 'ready' ? r.value.tonightQuestion : null;
       setText(q !== null && q.id === questionId ? q.text : null);
