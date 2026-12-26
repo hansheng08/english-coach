@@ -1,5 +1,6 @@
-import type { AppError, NoonToday, PlanFailure, Result } from '@english-coach/contracts';
+import type { AppError, DailyPlan, NoonToday, PlanFailure, Result } from '@english-coach/contracts';
 import type { ApiClient } from '../../api/client';
+import { peekPlan, refreshCachedPlan, rememberPlan } from '../../api/plan-cache';
 
 // 中午名單的檢查流程（ARCHITECTURE §4.14.6、§5.9.1；`noon.md` §0b）。不讀 `Date` 算經過時間：一律用 timer 計。
 
@@ -45,10 +46,17 @@ function readyList(source: NoonList): NoonList {
   };
 }
 
+/** 掛載時的第一個狀態：計畫快取有同一天的 `ready` 計畫就直接是 `frozen`（T-071），否則 `checking`。 */
+export function initialNoonState(): NoonListState {
+  const plan = peekPlan();
+  return plan === null ? { kind: 'checking' } : { kind: 'frozen', list: readyList(plan) };
+}
+
 /** 進入流程：先 `planToday`，沒備好改問 `noonToday`；`emit` 收每一次狀態變化。 */
 export function startNoonFlow(client: ApiClient, emit: (state: NoonListState) => void): NoonFlow {
   let cancelled = false;
-  let current: NoonListState = { kind: 'checking' };
+  const cached = peekPlan();
+  let current: NoonListState = initialNoonState();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let controller: AbortController | null = null;
 
@@ -110,7 +118,19 @@ export function startNoonFlow(client: ApiClient, emit: (state: NoonListState) =>
 
   async function enter(): Promise<void> {
     const { planToday } = client;
-    let plan = await planToday();
+    if (cached === null) {
+      await enterWith(await planToday());
+      return;
+    }
+    // 已用快取的名單顯示：背景呼叫一次 `planToday`，結果不同才換；失敗或沒備好都保留。
+    const outcome = await refreshCachedPlan(client, cached, planToday);
+    if (isCancelled() || outcome.kind === 'keep') return;
+    await enterWith(outcome.result);
+  }
+
+  async function enterWith(first: Result<DailyPlan, AppError>): Promise<void> {
+    const { planToday } = client;
+    let plan = first;
     for (let waited = 0; ; waited += PLAN_POLL_MS) {
       if (isCancelled()) return;
       if (!plan.ok) {
@@ -118,6 +138,7 @@ export function startNoonFlow(client: ApiClient, emit: (state: NoonListState) =>
         return;
       }
       if (plan.value.status === 'ready') {
+        rememberPlan(client, plan);
         set({ kind: 'frozen', list: readyList(plan.value) });
         return;
       }

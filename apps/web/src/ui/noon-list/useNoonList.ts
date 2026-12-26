@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from '../../api';
-import { startNoonFlow } from './flow';
+import { initialNoonState, startNoonFlow } from './flow';
 import type { NoonFlow, NoonListState } from './flow';
 
 /**
@@ -10,12 +10,12 @@ import type { NoonFlow, NoonListState } from './flow';
  */
 export function useNoonList(enabled = true): { readonly state: NoonListState; readonly retry: () => void } {
   const { client } = useApi();
-  const [state, setState] = useState<NoonListState>({ kind: 'checking' });
+  const [state, setState] = useState<NoonListState>(() => (enabled ? initialNoonState() : { kind: 'checking' }));
   const [attempt, setAttempt] = useState(0);
   const flowRef = useRef<NoonFlow | null>(null);
 
   useEffect(() => {
-    setState({ kind: 'checking' });
+    setState(enabled ? initialNoonState() : { kind: 'checking' });
     if (!enabled) return undefined;
     const flow = startNoonFlow(client, setState);
     flowRef.current = flow;

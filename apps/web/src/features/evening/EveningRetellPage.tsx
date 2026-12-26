@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import type { AnswerId } from '@english-coach/contracts';
 import { useApi } from '../../api';
 import type { EveningRetellSource } from '../../api/client';
-import { ttsResolver } from '../../api/tts-resolve';
+import { cachedTtsResolver } from '../../api/tts-cache';
 import { AlertIcon, CheckIcon, PlayIcon } from '../../ui/icons';
 import { MicHelp } from '../../ui/MicHelp';
 import { parseAnswerId, useEveningCheckin, useRetellSource } from './EveningRetellData';
@@ -54,7 +54,7 @@ function Runner({ answerId, source, deps }: { readonly answerId: AnswerId; reado
   const navigate = useNavigate();
   const checkin = useEveningCheckin(client);
   const ref = useRef<RetellShadow | null>(null);
-  ref.current ??= createRetellShadow({ deps: deps ?? browserRetellDeps(), sentences: source.senior, resolve: ttsResolver(client) });
+  ref.current ??= createRetellShadow({ deps: deps ?? browserRetellDeps(), sentences: source.senior, resolve: cachedTtsResolver(client) });
   const shadow = ref.current;
   const view = useSyncExternalStore(shadow.subscribe, shadow.getView);
   // 離開頁面時停播並釋放麥克風。

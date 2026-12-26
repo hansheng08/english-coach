@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { stripBreaks } from '@english-coach/contracts';
 import type { NewsChunk } from '@english-coach/contracts';
 import type { ApiClient } from '../../api';
-import { ttsResolver } from '../../api/tts-resolve';
+import { cachedTtsResolver } from '../../api/tts-cache';
 import { browserShadowDeps, createShadowSession } from './shadow-session';
 import type { ShadowDeps, ShadowSession, ShadowView } from './shadow-session';
 
@@ -23,7 +23,7 @@ export function useShadowSession(opts: {
   ref.current ??= createShadowSession({
     deps: opts.deps ?? browserShadowDeps(),
     chunks: opts.chunks.map((c) => ({ sentence: stripBreaks(opts.sentences[c.sentence_index] ?? '') })),
-    resolve: ttsResolver(opts.client),
+    resolve: cachedTtsResolver(opts.client),
     onAllDone: () => {
       onAllDone.current();
     },

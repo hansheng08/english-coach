@@ -16,7 +16,7 @@ import type { ApiClient } from '../../api';
 import type { AppError, ProviderError, Result, TtsResponse } from '@english-coach/contracts';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import { makeTestApiRuntime } from '../../api/test/fakes';
@@ -26,6 +26,11 @@ import { MorningPage } from './MorningPage';
 import type { ReadyPlan } from './planFlow';
 import type { ShadowDeps } from './shadow-session';
 
+
+// T-071：這個檔測的是播放流程，不下載語音（沒有 createObjectURL 時快取退回 signed URL，AC-T71-2）。
+beforeEach(() => {
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: undefined });
+});
 
 afterEach(() => {
   cleanup();

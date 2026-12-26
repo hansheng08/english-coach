@@ -11,7 +11,7 @@ import { FocusCard } from './FocusCard';
 import type { NoonStats } from './FocusCard';
 import styles from './HomePage.module.css';
 import { GREETINGS } from './labels';
-import { startPlanFlow } from './planFlow';
+import { initialPlanState, startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState } from './planFlow';
 import { SlotPanels } from './SlotPanels';
 import { StatsRail } from './StatsRail';
@@ -66,10 +66,10 @@ function useSettings(): { readonly state: Loaded<SettingsResponse>; readonly ret
 
 function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void } {
   const { client } = useApi();
-  const [state, setState] = useState<PlanFlowState>({ kind: 'checking' });
+  const [state, setState] = useState<PlanFlowState>(initialPlanState);
   const flowRef = useRef<PlanFlow | null>(null);
   useEffect(() => {
-    setState({ kind: 'checking' });
+    setState(initialPlanState());
     const flow = startPlanFlow(client, setState);
     flowRef.current = flow;
     return () => {
@@ -253,7 +253,9 @@ function View({
   const prep =
     plan.kind === 'ready'
       ? null
-      : plan.kind === 'failed' || plan.kind === 'retrying'
+      : plan.kind === 'checking'
+        ? ({ kind: 'loading' } as const)
+        : plan.kind === 'failed' || plan.kind === 'retrying'
         ? ({ kind: 'failed', failure: plan.failure, retrying: plan.kind === 'retrying' } as const)
         : ({ kind: 'pending' } as const);
 

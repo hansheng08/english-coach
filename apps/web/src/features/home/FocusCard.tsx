@@ -4,6 +4,7 @@ import type { CheckinRecord, NewsCategory, PlanFailure, Slot, SlotStart } from '
 import { NoonListCard, SimplifiedNote, slotEyebrow } from '../../ui/noon-list';
 import type { NoonList, NoonListCardState } from '../../ui/noon-list';
 import { planFailureMessage } from '../../ui/error-messages';
+import { PlanLoading } from '../../ui/LoadState';
 import styles from './FocusCard.module.css';
 import { CATEGORY_NAMES, SLOT_MINUTES, SLOT_TITLES, STEP_NAMES } from './labels';
 import type { ReadyPlan } from './planFlow';
@@ -21,7 +22,7 @@ export type FocusProps = {
   readonly events: readonly CheckinRecord[];
   readonly capNtd: number | null;
   /** 計畫不是 `ready` 時的原因；`ready` 時為 `null`。 */
-  readonly prep: { readonly kind: 'pending' } | { readonly kind: 'failed'; readonly failure: PlanFailure; readonly retrying: boolean } | null;
+  readonly prep: { readonly kind: 'loading' } | { readonly kind: 'pending' } | { readonly kind: 'failed'; readonly failure: PlanFailure; readonly retrying: boolean } | null;
   readonly plan: ReadyPlan | null;
   /** 中午名單已凍結時的內容（計畫 `ready` 時就是計畫的名單）。 */
   readonly frozen: NoonList | null;
@@ -123,6 +124,13 @@ function PrepCard({ p }: { readonly p: FocusProps }) {
   const eyebrow = eyebrowOf(p.slot, p.start);
   const prep = p.prep ?? { kind: 'pending' as const };
   const noonNote = p.frozen !== null;
+  if (prep.kind === 'loading') {
+    return (
+      <Shell eyebrow={eyebrow} title="今天的內容" busy>
+        <PlanLoading />
+      </Shell>
+    );
+  }
   if (prep.kind === 'pending') {
     return (
       <Shell

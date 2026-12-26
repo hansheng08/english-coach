@@ -4,12 +4,13 @@ import type { NewsChunk, SettingsResponse } from '@english-coach/contracts';
 import { useApi } from '../../api';
 import type { RecorderDeps } from '../../audio/recorder';
 import { AccountMenu } from '../../ui/AccountMenu';
+import { PlanLoading } from '../../ui/LoadState';
 import styles from './Challenge.module.css';
 import { ChallengeSentence } from './ChallengeSentence';
 import { useChallengeRecorder } from './ChallengeRecorder';
 import { coreChunkOf, sentenceLabel } from './ChallengeState';
 import { PrepCard } from './PrepCard';
-import { startPlanFlow } from './planFlow';
+import { initialPlanState, startPlanFlow } from './planFlow';
 import type { PlanFlow, PlanFlowState, ReadyPlan } from './planFlow';
 import { WIDE_MIN_PX } from './selection';
 import { browserShadowDeps } from './shadow-session';
@@ -18,10 +19,10 @@ import { useShadowSession } from './useShadowSession';
 
 function usePlan(): { readonly state: PlanFlowState; readonly retry: () => void } {
   const { client } = useApi();
-  const [state, setState] = useState<PlanFlowState>({ kind: 'checking' });
+  const [state, setState] = useState<PlanFlowState>(initialPlanState);
   const flowRef = useRef<PlanFlow | null>(null);
   useEffect(() => {
-    setState({ kind: 'checking' });
+    setState(initialPlanState());
     const flow = startPlanFlow(client, setState);
     flowRef.current = flow;
     return () => {
@@ -146,6 +147,8 @@ export function ChallengePage({ shadow, recorder }: { readonly shadow?: ShadowDe
       <main className={styles['main']}>
         {state.kind === 'ready' ? (
           <Runner plan={state.plan} shadow={shadow} recorder={recorder} />
+        ) : state.kind === 'checking' ? (
+          <PlanLoading />
         ) : (
           <PrepCard
             eyebrow={null}

@@ -34,3 +34,15 @@ export function LoadError({ title, note, onRetry }: { readonly title: string; re
     </div>
   );
 }
+
+/** 計畫第一次檢查還沒回來時的「讀取中」（T-071）：不是「素材還在準備」；`aria-busy`＋骨架線，版面高度固定。 */
+export function PlanLoading() {
+  return (
+    <div className={styles['loading']} role="status" aria-busy="true">
+      <strong className={styles['loadingTitle']}>讀取中</strong>
+      <SkelLine />
+      <SkelLine />
+      <SkelLine />
+    </div>
+  );
+}
