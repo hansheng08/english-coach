@@ -1,16 +1,45 @@
 // @vitest-environment jsdom
-import { err, ok } from '@english-coach/contracts';
+import { ArticleIdSchema, PlanDateSchema, UserIdSchema, err, ok } from '@english-coach/contracts';
+import type { DailyPlan } from '@english-coach/contracts';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../../test/setup';
 import { ApiProvider } from '../../api';
 import type { ApiClient } from '../../api';
+import { peekPlan, rememberPlan } from '../../api/plan-cache';
+import type { CachedPlan } from '../../api/plan-cache';
 import { makeTestApiClient } from '../../api/test/fakes';
 import { LoginPage } from './LoginPage';
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+const readyPlan = (): CachedPlan => ({
+  status: 'ready',
+  planDate: PlanDateSchema.parse('2026-12-26'),
+  plannedCategory: 'ai',
+  actualCategory: 'ai',
+  categorySkipped: [],
+  isFallbackArticle: false,
+  article: {
+    id: ArticleIdSchema.parse('00000000-0000-4000-9000-000000000001'),
+    title: 't',
+    sourceName: 's',
+    originalUrl: 'https://e.example',
+    rewrittenText: 'x',
+    sentences: [],
+    chunks: [],
+  },
+  shadowItems: [],
+  noonItems: [],
+  cardIds: [],
+  tonightQuestion: null,
+  seedRemaining: null,
+  meta: null,
+  fallbackReason: null,
+  noonFallbackReason: null,
 });
 
 const EMAIL_FORMAT = 'Email 格式不對，例如 name@example.com。';
@@ -44,6 +73,19 @@ function renderLogin(signIn: ApiClient['signInWithPassword']) {
 
 const internalError = () => Promise.resolve(err({ kind: 'internal' as const, message: 'x' }));
 const badCredentials = () => Promise.resolve(err({ kind: 'unauthenticated' as const, message: 'x' }));
+
+describe('LoginPage cache clearing', () => {
+  it('(AC-T71-5) (TC-2) entering /login clears the previous user plan and tts caches', async () => {
+    const A = UserIdSchema.parse('11111111-1111-4111-8111-111111111111');
+    const aClient = makeTestApiClient({ getSession: () => Promise.resolve(ok({ userId: A, email: 'a@b.c' })) });
+    rememberPlan(aClient, ok<DailyPlan>(readyPlan()));
+    await vi.waitFor(() => {
+      expect(peekPlan(new Date('2026-12-26T02:00:00Z'))).not.toBeNull();
+    });
+    renderLogin(internalError);
+    expect(peekPlan(new Date('2026-12-26T02:00:00Z'))).toBeNull();
+  });
+});
 
 describe('LoginPage errors', () => {
   it('(AC-T52-2) (TC-3) a malformed email shows the field message, does not submit, focuses Email', () => {

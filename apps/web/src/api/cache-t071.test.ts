@@ -219,6 +219,61 @@ describe('T-071 計畫快取', () => {
   });
 });
 
+describe('T-071-fix1 回歸', () => {
+  const session = (id: string) => () => Promise.resolve(ok({ userId: UserIdSchema.parse(id), email: 'a@b.c' }));
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('(AC-T71-4) (TC-1) 預載與播放競爭同一 path，後完成者不得 revoke 既有網址', async () => {
+    const resolvers: (() => void)[] = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((res) => {
+          resolvers.push(() => {
+            res({ ok: true, blob: () => Promise.resolve(new Blob(['x'])) });
+          });
+        }),
+    );
+    const client = makeTestApiClient({ tts: () => Promise.resolve(ok(ttsResponse(5))) });
+    const playing = cachedTtsResolver(client)({ kind: 'text', text: 'race' });
+    preloadTts(client, ['race']);
+    await vi.waitFor(() => {
+      expect(resolvers).toHaveLength(2);
+    });
+    resolvers[0]?.();
+    const first = await playing;
+    const playUrl = first.ok ? first.value.url : '';
+    expect(playUrl.startsWith('blob:')).toBe(true);
+    resolvers[1]?.();
+    await vi.waitFor(() => {
+      expect(created).toHaveLength(2);
+    });
+    expect(revoked).not.toContain(playUrl);
+    const again = await cachedTtsResolver(client)({ kind: 'text', text: 'race' });
+    expect(again.ok && again.value.url).toBe(playUrl);
+  });
+
+  it('(AC-T71-6) (TC-3) getSession 失敗時清空計畫與語音快取並採用本次結果', async () => {
+    const shown = plan('2026-12-26');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T02:00:00Z'));
+    try {
+      rememberPlan(makeTestApiClient({ getSession: session(UID) }), ok<DailyPlan>(shown));
+      await flush();
+      expect(peekPlan(new Date(), UID)).not.toBeNull();
+      expect(peekPlan(new Date(), '22222222-2222-4222-8222-222222222222')).toBeNull();
+      await cachedTtsResolver(makeTestApiClient({ tts: () => Promise.resolve(ok(ttsResponse(3))) }))({ kind: 'text', text: 'mine' });
+      const broken = makeTestApiClient({ getSession: () => Promise.resolve(err({ kind: 'internal', message: 'x' })) });
+      const pending = ok<DailyPlan>({ status: 'pending', planDate: PlanDateSchema.parse('2026-12-26') });
+      const out = await refreshCachedPlan(broken, shown, () => Promise.resolve(pending));
+      expect(out.kind).toBe('use');
+      expect(peekPlan()).toBeNull();
+      expect(revoked).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('T-071 測試隔離', () => {
   it('(AC-T71-9) (TC-10) 寫入快取後，下一個測試開始時是空的', async () => {
     const client = makeTestApiClient({ getSession: () => Promise.resolve(ok({ userId: UserIdSchema.parse(UID), email: 'a@b.c' })) });

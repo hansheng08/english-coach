@@ -76,10 +76,14 @@ async function fetchAndStore(path: string, text: string | null, signedUrl: strin
   } catch {
     return null;
   }
+  // 同一 path 已有快取（預載與播放競爭）：沿用既有網址，它可能正被 <audio> 播放；只釋放這次多建的網址。
+  const existing = touch(path);
+  if (existing !== undefined) {
+    revoke(url);
+    if (text !== null) textToPath.set(text, path);
+    return existing;
+  }
   const stored: Entry = { url, durationMs };
-  const old = entries.get(path);
-  if (old !== undefined) revoke(old.url);
-  entries.delete(path);
   entries.set(path, stored);
   if (text !== null) textToPath.set(text, path);
   evictOverflow();
