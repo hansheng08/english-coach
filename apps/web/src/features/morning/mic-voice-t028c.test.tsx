@@ -123,7 +123,7 @@ async function renderMorning(fakes: Fakes, tts: () => Promise<Result<TtsResponse
   const client: Partial<ApiClient> = {
     planToday: () => Promise.resolve(ok(PLAN)),
     getSettings: () =>
-      Promise.resolve(ok({ settings: SettingsSchema.parse({}), slotStart: SlotStartSchema.parse({}), paidUsageThisMonthNtd: NtdSchema.parse(0) })),
+      Promise.resolve(ok({ settings: SettingsSchema.parse({ ui: { shadow_auto_listen: true } }), slotStart: SlotStartSchema.parse({}), paidUsageThisMonthNtd: NtdSchema.parse(0) })),
     noonToday: () => Promise.resolve(err({ kind: 'internal', message: 'x' })),
     getArticlePublishedAt: () => Promise.resolve(ok('2026-11-24T04:00:00+00:00')),
     checkin: () => Promise.resolve(ok(null)),

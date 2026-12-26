@@ -143,7 +143,8 @@ export function recordLlmCalls(
     tier: inner.tier,
     displayName: inner.displayName,
     generate: async <T>(req: LlmRequest<T>): Promise<Result<T, ProviderError>> => {
-      sent ??= { provider: inner.id, model: req.model };
+      // 備料名稱記使用者選的模型（改寫用），不是第一個請求的分類模型；provider_call 仍記該請求實際的 model。
+      sent ??= { provider: inner.id, model };
       const startedAt = deps.now().getTime();
       const r = await inner.generate(req);
       const recorded = await deps.recordCall({

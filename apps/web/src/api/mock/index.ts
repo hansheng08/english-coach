@@ -84,7 +84,10 @@ function mergeMockPatch(current: Settings, patch: SettingsPatch): Settings {
     cards: overlay(current.cards, patch.cards),
     srs: patch.srs ?? current.srs,
     news: patch.news ?? current.news,
-    ui: { m2_seen: [...new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])].sort((a, b) => a - b) },
+    ui: {
+      m2_seen: [...new Set([...current.ui.m2_seen, ...(patch.ui?.m2_seen ?? [])])].sort((a, b) => a - b),
+      shadow_auto_listen: patch.ui?.shadow_auto_listen ?? current.ui.shadow_auto_listen,
+    },
   };
 }
 
@@ -371,7 +374,7 @@ export function createMockApi(search: string): ApiRuntime {
   const promoteCount = Math.min(hintCount, Math.max(0, Number.parseInt(params.get('evpromote') ?? '0', 10) || 0));
   const m2SaveFails = params.get('m2save') === 'fail';
   const seenM2 = (params.get('m2seen') ?? '').split(',').flatMap((s) => (s === '15' ? [15 as const] : s === '60' ? [60 as const] : []));
-  if (seenM2.length > 0) settings = { ...settings, ui: { m2_seen: seenM2 } };
+  if (seenM2.length > 0) settings = { ...settings, ui: { ...settings.ui, m2_seen: seenM2 } };
   let chunksComputed = false;
   const noScriptHits = (): readonly ChunkHitEntry[] => {
     const chunks = mockDiagnosis(settings.llm.model).diagnosis.upgrade_chunks;

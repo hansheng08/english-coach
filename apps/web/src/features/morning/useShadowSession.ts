@@ -16,9 +16,13 @@ export function useShadowSession(opts: {
   readonly sentences: readonly string[];
   readonly deps: ShadowDeps | undefined;
   readonly onAllDone: () => void;
+  /** 播完自動開始聽（`settings.ui.shadow_auto_listen`）；沒傳就是自動（早上第 2 步挑戰頁的流程不變）。 */
+  readonly autoListen?: boolean;
 }): { readonly session: ShadowSession; readonly view: ShadowView } {
   const onAllDone = useRef(opts.onAllDone);
   onAllDone.current = opts.onAllDone;
+  const autoListen = useRef(opts.autoListen ?? true);
+  autoListen.current = opts.autoListen ?? true;
   const ref = useRef<ShadowSession | null>(null);
   ref.current ??= createShadowSession({
     deps: opts.deps ?? browserShadowDeps(),
@@ -27,6 +31,7 @@ export function useShadowSession(opts: {
     onAllDone: () => {
       onAllDone.current();
     },
+    autoListen: () => autoListen.current,
   });
   const session = ref.current;
   const view = useSyncExternalStore(session.subscribe, session.getView);

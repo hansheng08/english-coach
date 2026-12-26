@@ -238,6 +238,12 @@ export function ProviderSection({ settings, save }: { readonly settings: Setting
         toPatch={(prefetch) => ({ cards: { prefetch } })}
         save={save}
       />
+      <ToggleGroup
+        label="語音播完後自動開始跟唸"
+        checked={settings.ui.shadow_auto_listen}
+        toPatch={(shadow_auto_listen) => ({ ui: { shadow_auto_listen } })}
+        save={save}
+      />
     </section>
   );
 }

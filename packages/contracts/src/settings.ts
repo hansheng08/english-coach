@@ -127,7 +127,7 @@ export const SettingsSchema = ProviderSettingsSchema.extend({
   srs: SrsSettingsSchema.prefault({}),
   news: NewsSettingsSchema.prefault({}),
   cards: z.object({ prefetch: z.boolean().default(true) }).prefault({}),
-  ui: z.object({ m2_seen: M2SeenSchema.default([]) }).prefault({}),
+  ui: z.object({ m2_seen: M2SeenSchema.default([]), shadow_auto_listen: z.boolean().default(false) }).prefault({}),
   paid_consent_at: z.iso.datetime({ offset: true }).nullable().default(null),
   monthly_paid_cap_ntd: MonthlyPaidCapNtdSchema.nullable().default(null),
 }).superRefine((s, ctx) => {
@@ -183,7 +183,11 @@ export const SettingsPatchSchema = z
     cards: z.object({ prefetch: z.boolean() }).partial().strict().optional(),
     srs: SrsSettingsSchema.optional(),
     news: NewsSettingsSchema.optional(),
-    ui: z.object({ m2_seen: M2SeenSchema }).strict().optional(),
+    ui: z
+      .object({ m2_seen: M2SeenSchema.optional(), shadow_auto_listen: z.boolean().optional() })
+      .strict()
+      .refine((u) => u.m2_seen !== undefined || u.shadow_auto_listen !== undefined, { message: 'ui needs at least one key' })
+      .optional(),
     slot_start: SlotStartSchema.optional(),
     paid: z
       .object({

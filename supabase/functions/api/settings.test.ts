@@ -52,6 +52,20 @@ describe('GET／POST /settings', () => {
     expect(t.write).not.toHaveBeenCalled();
   });
 
+  it('(AC-T72-3) (TC-4) ui.shadow_auto_listen: a boolean is written and kept next to m2_seen; a non-boolean is 400 validation', async () => {
+    const t = setup({ ui: { m2_seen: [15] } });
+    const ok1 = await t.post({ ui: { shadow_auto_listen: true } });
+    expect(ok1.status).toBe(200);
+    expect(t.write).toHaveBeenCalledTimes(1);
+    expect(t.write.mock.calls[0]?.[0].ui).toEqual({ m2_seen: [15], shadow_auto_listen: true });
+    for (const bad of ['yes', 1, null]) {
+      const res = await t.post({ ui: { shadow_auto_listen: bad } });
+      expect(res.status).toBe(400);
+      expect(ApiErrorBodySchema.parse(await res.json()).error.kind).toBe('validation');
+    }
+    expect(t.write).toHaveBeenCalledTimes(1);
+  });
+
   it('(AC-T20-3) (TC-4) a non-increasing srs.step_days is 400 with the path, and neither write nor setPaidConsent runs', async () => {
     const t = setup({});
     const res = await t.post({ srs: { step_days: [3, 2, 14] }, paid: { consent: true, monthly_cap_ntd: 100 } });

@@ -246,8 +246,9 @@ async function renderMorning(fakes: Fakes, o: RenderOpts = {}) {
   const plan = o.plan ?? makePlan();
   const client: Partial<ApiClient> = {
     planToday: () => Promise.resolve(ok(plan)),
+    // 這個檔測的是播完自動開始聽的流程（AC-T72-2）；預設手動的流程在 shadow-t072.test.tsx。
     getSettings: () =>
-      Promise.resolve(ok({ settings: SettingsSchema.parse({}), slotStart: SlotStartSchema.parse({}), paidUsageThisMonthNtd: NtdSchema.parse(0) })),
+      Promise.resolve(ok({ settings: SettingsSchema.parse({ ui: { shadow_auto_listen: true } }), slotStart: SlotStartSchema.parse({}), paidUsageThisMonthNtd: NtdSchema.parse(0) })),
     noonToday: () => Promise.resolve(err({ kind: 'internal', message: 'x' })),
     getArticlePublishedAt: () => Promise.resolve(ok('2026-11-24T04:00:00+00:00')),
     checkin: () => Promise.resolve(ok(null)),

@@ -726,6 +726,18 @@ describe('mock api: evening result (T-042b)', () => {
     expect(r.ok && r.value.mastered).toBe(49);
   });
 
+  it('(AC-T72-2) (TC-3) mock settings: shadow_auto_listen starts false, saving it sticks, and saving m2_seen keeps it', async () => {
+    const api = createMockApi('');
+    const first = await api.client.getSettings();
+    expect(first.ok && first.value.settings.ui.shadow_auto_listen).toBe(false);
+    const saved = await api.client.saveSettings({ ui: { shadow_auto_listen: true } });
+    expect(saved.ok && saved.value.settings.ui.shadow_auto_listen).toBe(true);
+    const seen = await api.client.saveSettings({ ui: { m2_seen: [15] } });
+    expect(seen.ok && seen.value.settings.ui).toEqual({ m2_seen: [15], shadow_auto_listen: true });
+    const again = await api.client.getSettings();
+    expect(again.ok && again.value.settings.ui.shadow_auto_listen).toBe(true);
+  });
+
   it('(AC-T42-12) (TC-13) ?m2seen seeds ui.m2_seen, saves union it, and ?m2save=fail rejects the ui patch', async () => {
     const seeded = await createMockApi('?m2seen=15').client.getSettings();
     expect(seeded.ok && seeded.value.settings.ui.m2_seen).toEqual([15]);
